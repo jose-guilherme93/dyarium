@@ -37,6 +37,9 @@ import { runVaultSync, setVaultWriteHook, type SyncResult } from "./folderSync";
 import { ATTACHMENTS_STORE, COVERS_STORE, storeGet, storeList, storeSetMany } from "../lib/idb";
 import { saveAttachmentBlob, type StoredAttachment } from "./attachments";
 import { saveCoverBlob, type StoredCover } from "./covers";
+import { getRecording, upsertRecording } from "../../../mobile/src/core/repo";
+import { DEFAULT_NOTEBOOK_ID } from "../../../mobile/src/core/notebooks";
+import type { Recording } from "../../../mobile/src/core/types";
 import {
   beginVaultActivity,
   endVaultActivity,
@@ -197,6 +200,75 @@ export async function syncVaultToDrive(
 }
 
 /**
+ * Titulo legivel a partir do nome do arquivo do layout:
+ * `notes/2026-11-18-reuniao-de-quinta.md.enc` -> "reuniao de quinta".
+ */
+function tituloDoCaminho(path: string): string {
+  const nome = path.split("/").pop() ?? "";
+  const semExtensao = nome.replace(/\.md\.enc$/i, "");
+  // Nota solta: `2026-11-18-titulo`; capitulo: `001-titulo`.
+  const semData = semExtensao.replace(/^\d{4}-\d{2}-\d{2}-/, "");
+  const semNumero = semData.replace(/^\d{3,}-/, "");
+  const titulo = semNumero.replace(/-+/g, " ").trim();
+  return titulo ? titulo.charAt(0).toUpperCase() + titulo.slice(1) : "Nota recuperada";
+}
+
+/** Dia do nome do arquivo (`2026-11-18-...`) ou o do manifest. */
+function diaDoCaminho(path: string, padrao: string): string {
+  const nome = path.split("/").pop() ?? "";
+  return /^\d{4}-\d{2}-\d{2}/.test(nome) ? nome.slice(0, 10) : padrao;
+}
+
+/**
+ * Ultimo recurso do login: o cofre do Drive e uma pasta com um `.md.enc` por
+ * nota, e o retrato pode ter sido reescrito vazio (sync de uma sessao sem o
+ * banco local). Se o retrato nao trouxe uma nota que o manifest lista, o texto
+ * dela ainda esta no arquivo, cifrado com a mesma chave do `key.txt`: aqui ele
+ * volta para o banco com id, dia e titulo do proprio caminho.
+ *
+ * Nao baixa nada quando o retrato ja trouxe a nota: o `id` e a chave.
+ */
+async function recuperarNotasDoLayout(
+  folder: VaultFolderLike,
+  manifest: VaultManifest | null,
+  chave: CryptoKey,
+): Promise<number> {
+  if (!manifest || manifest.version < 4) return 0;
+  let recuperadas = 0;
+  for (const entry of manifest.files) {
+    if (entry.kind !== "note" && entry.kind !== "chapter") continue;
+    if (typeof entry.id !== "string" || entry.id.length === 0) continue;
+    if (typeof entry.path !== "string" || !entry.path.endsWith(".md.enc")) continue;
+    if ((await getRecording(entry.id)) !== null) continue;
+    try {
+      const bytes = await readVaultFile(folder, entry.path, chave);
+      const texto = new TextDecoder().decode(bytes);
+      const dia = diaDoCaminho(entry.path, entry.updated_at);
+      const nota: Recording = {
+        id: entry.id,
+        title: tituloDoCaminho(entry.path),
+        recordedAt: dia,
+        dir: "",
+        segmentCount: 0,
+        status: "completed",
+        source: "text",
+        offset: 0,
+        attempts: 0,
+        notebookId: DEFAULT_NOTEBOOK_ID,
+        createdAt: entry.updated_at,
+        updatedAt: entry.updated_at,
+        text: texto,
+      };
+      await upsertRecording(nota);
+      recuperadas += 1;
+    } catch {
+      // Arquivo ausente/corrompido nao impede os outros nem a abertura.
+    }
+  }
+  return recuperadas;
+}
+
+/**
  * Adota o cofre que esta no Drive: a chave do `key.txt` substitui a deste
  * navegador, o retrato entra sem passar por cima de trabalho local mais novo e,
  * conforme `attachments`, os anexos entram inteiros ou so como metadado.
@@ -238,6 +310,13 @@ export async function restoreVaultFromDrive(
 
   avisarStage(options, "aplicando");
   const resumo = await applySnapshot(snapshot, { onProgress: options.onProgress });
+
+  // O retrato pode estar vazio ou faltar nota que o layout tem: sem isto, um
+  // sync antigo feito num navegador sem o banco escondia o cofre inteiro.
+  const recuperadas = await recuperarNotasDoLayout(alvo, manifest, chave);
+  if (recuperadas > 0) {
+    resumo.created += recuperadas;
+  }
 
   const modoAnexos = options.attachments ?? "skip";
   let attachments: AttachmentRestoreResult;
@@ -306,6 +385,16 @@ export async function openDriveVault(
 ): Promise<OpenDriveVaultResult> {
   const existe = await driveVaultExists(root);
   const manifest = await readVaultManifest(root);
+  // Pasta com notas no layout e sem `key.txt` nao e cofre novo: e um cofre que
+  // perdeu a chave. Criar outro aqui sobrescreveria o retrato e a chave de um
+  // cofre cheio. Melhor parar e dizer o que falta.
+  if (
+    !existe &&
+    manifest !== null &&
+    manifest.files.some((arquivo) => arquivo.kind === "note" || arquivo.kind === "chapter")
+  ) {
+    throw new Error("o cofre do Drive está sem key.txt");
+  }
   const restored = existe
     ? await restoreVaultFromDrive(root, { attachments: "skip", ...options, manifest })
     : null;
