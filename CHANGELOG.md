@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.8.3](https://github.com/jose-guilherme93/dyarium/compare/v0.8.2...v0.8.3) (2026-11-30)
+
+
+### Bug Fixes
+
+* sem manifest, a pasta e a lista (0.8.3) ([b2498cc](https://github.com/jose-guilherme93/dyarium/commit/b2498cc8c4e384c7d740c1b63218e462f7f73f7e))
+* **web:** sem manifest, a pasta e a lista de notas ([3f3586d](https://github.com/jose-guilherme93/dyarium/commit/3f3586d0624ba1bfb149caf8a2abee01dc05dd43))
+
 ## [0.8.2](https://github.com/jose-guilherme93/dyarium/compare/v0.8.1...v0.8.2) (2026-11-30)
 
 
