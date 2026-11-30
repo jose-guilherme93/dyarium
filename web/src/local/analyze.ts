@@ -23,6 +23,19 @@ import {
 import { PROVIDER_PRESETS, providerFromSettings } from "../lib/modelCatalog";
 import { chatRequest } from "../lib/aiProxy";
 
+/**
+ * Id de sessao do gateway do OpenCode. Sem este cabecalho o endpoint responde
+ * 400 MissingSessionID mesmo com chave valida (o backend Go faz o mesmo em
+ * `internal/analyze`). Um id por execucao basta: ele roteia e cacheia a
+ * conversa, nao e credencial.
+ */
+function opencodeSessionId(): string {
+  const hex = (globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`)
+    .replace(/-/g, "")
+    .slice(0, 32);
+  return `dyarium-${hex}`;
+}
+
 import { getEntry, listNotes } from "./notes";
 import { transcriptOf } from "./transcribe";
 
@@ -519,6 +532,9 @@ export async function analyzeEntryLocally(
         // A chave so vai no cabecalho: nunca na URL, nunca na mensagem de erro.
         Authorization: `Bearer ${config.apiKey.trim()}`,
         "Content-Type": "application/json",
+        ...(baseUrl.includes("opencode.ai")
+          ? { "x-opencode-session": opencodeSessionId() }
+          : {}),
         ...cabecalhosProxy,
       },
       body: JSON.stringify(corpo),
