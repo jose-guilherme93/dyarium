@@ -87,7 +87,7 @@ function semCorpo(status = 204): Response {
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
-  "Access-Control-Allow-Headers": "Authorization, Content-Type, X-Provider-Base",
+  "Access-Control-Allow-Headers": "Authorization, Content-Type, X-Provider-Base, X-Opencode-Session",
   "Access-Control-Max-Age": "86400",
 };
 
@@ -159,6 +159,9 @@ async function ia(request: Request, tipo: "chat" | "transcribe"): Promise<Respon
   if (autorizacao) cabecalhos.set("Authorization", autorizacao);
   const tipoConteudo = request.headers.get("Content-Type");
   if (tipoConteudo) cabecalhos.set("Content-Type", tipoConteudo);
+  // O gateway do OpenCode exige o id de sessao; sem ele, 400 MissingSessionID.
+  const sessao = request.headers.get("X-Opencode-Session");
+  if (sessao) cabecalhos.set("x-opencode-session", sessao);
 
   const resposta = await fetch(destino, {
     method: "POST",

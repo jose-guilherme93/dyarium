@@ -100,6 +100,28 @@ const RESPOSTA = {
 };
 
 describe("analise local", () => {
+  it("manda o id de sessao que o gateway do OpenCode exige", async () => {
+    // Sem `x-opencode-session` o provedor responde 400 MissingSessionID mesmo
+    // com chave valida (o backend Go faz o mesmo em internal/analyze).
+    await configurarProvedor({ analyze_base_url: "https://opencode.ai/inference/go/openai/v1" });
+    const id = await notaComTexto();
+    const { fetchImpl, chamadas } = provedorFalso("{}", { ok: false, status: 400 });
+
+    await expect(analyzeEntryLocally(id, { fetchImpl })).rejects.toThrow();
+    const headers = chamadas[0].init.headers as Record<string, string>;
+    expect(headers["x-opencode-session"]).toMatch(/^dyarium-[0-9a-f]{8,32}$|^dyarium-/);
+  });
+
+  it("nao manda o id de sessao para outro provedor", async () => {
+    await configurarProvedor();
+    const id = await notaComTexto();
+    const { fetchImpl, chamadas } = provedorFalso("{}", { ok: false, status: 400 });
+
+    await expect(analyzeEntryLocally(id, { fetchImpl })).rejects.toThrow();
+    const headers = chamadas[0].init.headers as Record<string, string>;
+    expect(headers["x-opencode-session"]).toBeUndefined();
+  });
+
   it("le a configuracao crua com a chave e os temas", async () => {
     await configurarProvedor({ analysis_themes: "Casa, Fe", whisper_language: "en" });
 
