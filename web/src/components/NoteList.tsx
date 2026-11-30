@@ -137,17 +137,20 @@ export function NoteList({
     // resolve depois e sobrescreve a nova com o estado vazio.
     const seq = ++loadSeq.current;
     const atual = () => seq === loadSeq.current;
-    const cached = await api.listEntriesCached({ limit: 1000, exclude_books: true });
-    if (cached && atual()) {
-      setEntries(cached.entries ?? []);
-      setLoaded(true);
-    }
+    let cached: { entries: Entry[] } | null | undefined;
     try {
+      cached = await api.listEntriesCached({ limit: 1000, exclude_books: true });
+      if (cached && atual()) {
+        setEntries(cached.entries ?? []);
+        setLoaded(true);
+      }
       const result = await api.listAllEntries({ exclude_books: true });
       if (!atual()) return;
       setEntries(result.entries ?? []);
       setError("");
     } catch (err) {
+      // Falha de leitura nunca vira "Nenhuma nota": o cofre pode estar cheio e
+      // a tela diria que esta vazio. A linha de erro diz o que aconteceu.
       if (!atual()) return;
       if (!cached) {
         setError(err instanceof Error ? err.message : "falha ao carregar");

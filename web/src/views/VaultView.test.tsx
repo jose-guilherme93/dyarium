@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, act } from "@testing-library/react";
 import { VaultView } from "./VaultView";
 import { connectAccount } from "../local/accountConnect";
-import { syncVaultToDrive } from "../local/vaultCloud";
+import { driveVaultExists, syncVaultToDrive, vaultSummary } from "../local/vaultCloud";
 import { driveSessionState, driveProfile } from "../local/driveSession";
 import { flushVaultSync, lastSyncSummary } from "../local/folderSync";
 import {
@@ -20,6 +20,7 @@ vi.mock("../local/driveSession", async (importOriginal) => {
     driveConfigured: vi.fn(() => true),
     driveSessionState: vi.fn(() => "off"),
     driveProfile: vi.fn(() => null),
+    driveVaultRoot: vi.fn(async () => ({}) as never),
     disconnectDrive: vi.fn(),
   };
 });
@@ -30,7 +31,12 @@ vi.mock("../local/accountConnect", () => ({
 
 vi.mock("../local/vaultCloud", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../local/vaultCloud")>();
-  return { ...actual, syncVaultToDrive: vi.fn(async () => null) };
+  return {
+    ...actual,
+    syncVaultToDrive: vi.fn(async () => null),
+    driveVaultExists: vi.fn(async () => true),
+    vaultSummary: vi.fn(async () => ({ notes: 0, attachments: 0, bytes: 0 })),
+  };
 });
 
 vi.mock("../local/folderSync", async (importOriginal) => {
@@ -200,6 +206,29 @@ describe("VaultView", () => {
       "A sessão do Google venceu. Conecte de novo.",
     );
     log.mockRestore();
+  });
+
+  it("mostra o tamanho do cofre no Drive, nao o do banco local", async () => {
+    // O banco local pode estar vazio (navegador novo) enquanto a pasta tem
+    // centenas de notas. O painel precisa dizer o que a nuvem tem.
+    vi.mocked(driveSessionState).mockReturnValue("connected");
+    vi.mocked(driveVaultExists).mockResolvedValue(true);
+    vi.mocked(vaultSummary).mockResolvedValue({ notes: 432, attachments: 3, bytes: 9_000_000 });
+
+    render(<VaultView onBack={() => undefined} />);
+
+    expect(await screen.findByText("432 notas · 8,6 MB")).toBeInTheDocument();
+  });
+
+  it("pasta com notas e sem key.txt avisa em vez de mostrar zero", async () => {
+    vi.mocked(driveSessionState).mockReturnValue("connected");
+    vi.mocked(driveVaultExists).mockResolvedValue(false);
+    vi.mocked(vaultSummary).mockResolvedValue({ notes: 432, attachments: 0, bytes: 9_000_000 });
+
+    render(<VaultView onBack={() => undefined} />);
+
+    const aviso = await screen.findByRole("alert");
+    expect(aviso).toHaveTextContent("key.txt");
   });
 
   it("progresso durante conexao mostra VaultBoot", async () => {
