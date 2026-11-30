@@ -152,6 +152,17 @@ function pastaEmMemoria(): VaultFolderLike & { arquivos: Map<string, Uint8Array>
       async removeEntry(nome) {
         if (!arquivos.delete(completo(nome))) throw new Error(`arquivo ausente: ${completo(nome)}`);
       },
+      async entries() {
+        const prefixo = caminho ? `${caminho}/` : "";
+        const nomes = new Set<string>();
+        for (const chave of arquivos.keys()) {
+          if (!chave.startsWith(prefixo)) continue;
+          const resto = chave.slice(prefixo.length);
+          if (!resto) continue;
+          nomes.add(resto.split("/")[0]);
+        }
+        return [...nomes];
+      },
     };
   };
   return { arquivos, ...pasta("") };
@@ -355,6 +366,42 @@ describe("cofre no Google Drive", () => {
     expect((await getRecording(primeira))?.text).toBe("texto que so existe no arquivo");
     expect((await getRecording(segunda))?.text).toBe("segundo corpo");
     expect((await getRecording(primeira))?.title).toBe("Reuniao de quinta");
+  });
+
+  it("sem manifest, recupera as notas lendo a propria pasta", async () => {
+    // Pasta cheia e manifest ausente: o retrato nao lista nada e o cartao
+    // mostrava zero notas. A pasta e a lista; cada .md.enc tem o corpo.
+    const pasta = pastaEmMemoria();
+    await novaNota("Primeira", "corpo um");
+    await novaNota("Segunda", "corpo dois");
+    await escreverCofreCompleto(pasta);
+    const codigo = normalizeRecoveryCode(decoder.decode(pasta.arquivos.get(KEY_FILE)!));
+    const chave = await vaultKeyFromCode(codigo);
+    pasta.arquivos.delete(MANIFEST_FILE);
+    pasta.arquivos.delete(BACKUP_FILE);
+    pasta.arquivos.set(
+      STATE_FILE,
+      await sealSnapshot(
+        {
+          version: 2,
+          vaultId: await vaultIdFromCode(codigo),
+          createdAt: new Date().toISOString(),
+          notes: [],
+          notebooks: [],
+          analyses: [],
+        },
+        chave,
+      ),
+    );
+    await registerNodeDatabase();
+
+    const resumo = await restoreVaultFromDrive(pasta);
+
+    expect(resumo.created).toBe(2);
+    expect((await local.listEntries()).map((item) => item.preview).sort()).toEqual([
+      "corpo dois",
+      "corpo um",
+    ]);
   });
 
   it("retrato completo nao recupera nem rebaixa as notas que ja vieram", async () => {

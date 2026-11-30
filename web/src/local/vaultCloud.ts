@@ -228,6 +228,41 @@ function diaDoCaminho(path: string, padrao: string): string {
  *
  * Nao baixa nada quando o retrato ja trouxe a nota: o `id` e a chave.
  */
+function ehArquivoDeNota(path: string): boolean {
+  return path.endsWith(".md.enc") || path.endsWith(".md");
+}
+
+/** Grava a nota a partir do arquivo do layout; false quando ja existe. */
+async function notaDoArquivo(
+  folder: VaultFolderLike,
+  chave: CryptoKey,
+  id: string,
+  path: string,
+  atualizado: string,
+): Promise<boolean> {
+  if ((await getRecording(id)) !== null) return false;
+  const bytes = await readVaultFile(folder, path, chave);
+  const texto = new TextDecoder().decode(bytes);
+  const dia = diaDoCaminho(path, atualizado);
+  const nota: Recording = {
+    id,
+    title: tituloDoCaminho(path),
+    recordedAt: dia,
+    dir: "",
+    segmentCount: 0,
+    status: "completed",
+    source: "text",
+    offset: 0,
+    attempts: 0,
+    notebookId: DEFAULT_NOTEBOOK_ID,
+    createdAt: atualizado,
+    updatedAt: atualizado,
+    text: texto,
+  };
+  await upsertRecording(nota);
+  return true;
+}
+
 async function recuperarNotasDoLayout(
   folder: VaultFolderLike,
   manifest: VaultManifest | null,
@@ -238,31 +273,71 @@ async function recuperarNotasDoLayout(
   for (const entry of manifest.files) {
     if (entry.kind !== "note" && entry.kind !== "chapter") continue;
     if (typeof entry.id !== "string" || entry.id.length === 0) continue;
-    if (typeof entry.path !== "string" || !entry.path.endsWith(".md.enc")) continue;
-    if ((await getRecording(entry.id)) !== null) continue;
+    if (typeof entry.path !== "string" || !ehArquivoDeNota(entry.path)) continue;
     try {
-      const bytes = await readVaultFile(folder, entry.path, chave);
-      const texto = new TextDecoder().decode(bytes);
-      const dia = diaDoCaminho(entry.path, entry.updated_at);
-      const nota: Recording = {
-        id: entry.id,
-        title: tituloDoCaminho(entry.path),
-        recordedAt: dia,
-        dir: "",
-        segmentCount: 0,
-        status: "completed",
-        source: "text",
-        offset: 0,
-        attempts: 0,
-        notebookId: DEFAULT_NOTEBOOK_ID,
-        createdAt: entry.updated_at,
-        updatedAt: entry.updated_at,
-        text: texto,
-      };
-      await upsertRecording(nota);
-      recuperadas += 1;
+      if (await notaDoArquivo(folder, chave, entry.id, entry.path, entry.updated_at)) {
+        recuperadas += 1;
+      }
     } catch {
       // Arquivo ausente/corrompido nao impede os outros nem a abertura.
+    }
+  }
+  return recuperadas;
+}
+
+/** Id estavel da nota recuperada sem manifest: o caminho do arquivo e a chave. */
+async function idDoCaminho(path: string): Promise<string> {
+  const digest = new Uint8Array(
+    await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`dyarium.layout:${path}`)),
+  );
+  const hex = [...digest.slice(0, 8)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+  return `note_${hex}`;
+}
+
+/**
+ * Ultimo recurso quando nao ha manifest: a pasta e a propria lista. Le
+ * `notes/` e as subpastas de `books/` e `projects/` e recupera toda nota que o
+ * banco nao tem. Sem isto, uma pasta cheia e um manifest ausente se pareciam
+ * com um cofre vazio.
+ */
+async function recuperarDaArvore(
+  folder: VaultFolderLike,
+  chave: CryptoKey,
+): Promise<number> {
+  if (!folder.getDirectoryHandle || !folder.entries) return 0;
+  const arquivos: string[] = [];
+  const visitar = async (dir: string, profundidade: number): Promise<void> => {
+    if (profundidade > 4) return;
+    const pasta = dir
+      ? await folder.getDirectoryHandle!(dir).catch(() => null)
+      : folder;
+    if (!pasta?.entries) return;
+    const nomes = await pasta.entries();
+    for (const nome of nomes.sort()) {
+      const caminho = dir ? `${dir}/${nome}` : nome;
+      if (ehArquivoDeNota(caminho)) {
+        arquivos.push(caminho);
+      } else if (!nome.includes(".") && (dir === "" || dir === "notes")) {
+        // Subpasta de primeiro nivel: books/, projects/ (e nada mais fundo).
+        if (nome === "books" || nome === "projects" || nome === "notes") {
+          await visitar(caminho, profundidade + 1);
+        }
+      } else if (profundidade === 1 && (dir === "books" || dir === "projects")) {
+        await visitar(caminho, profundidade + 1);
+      }
+    }
+  };
+  await visitar("", 0);
+
+  let recuperadas = 0;
+  for (const caminho of arquivos) {
+    try {
+      const id = await idDoCaminho(caminho);
+      const dia = diaDoCaminho(caminho, new Date().toISOString());
+      const atualizado = /^\d{4}-\d{2}-\d{2}$/.test(dia) ? `${dia}T00:00:00.000Z` : dia;
+      if (await notaDoArquivo(folder, chave, id, caminho, atualizado)) recuperadas += 1;
+    } catch {
+      // Um arquivo ilegivel nao impede os outros.
     }
   }
   return recuperadas;
@@ -313,7 +388,14 @@ export async function restoreVaultFromDrive(
 
   // O retrato pode estar vazio ou faltar nota que o layout tem: sem isto, um
   // sync antigo feito num navegador sem o banco escondia o cofre inteiro.
-  const recuperadas = await recuperarNotasDoLayout(alvo, manifest, chave);
+  let recuperadas = await recuperarNotasDoLayout(alvo, manifest, chave);
+  const manifestTemNotas =
+    manifest?.files.some((arquivo) => arquivo.kind === "note" || arquivo.kind === "chapter") ??
+    false;
+  if (snapshot.notes.length === 0 && !manifestTemNotas) {
+    // Sem retrato e sem manifest de nota, a pasta e a lista.
+    recuperadas += await recuperarDaArvore(alvo, chave);
+  }
   if (recuperadas > 0) {
     resumo.created += recuperadas;
   }
