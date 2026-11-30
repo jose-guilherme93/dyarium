@@ -886,7 +886,7 @@ async function escreverDiagnostico(
     const linhas = [
       "dyarium - diagnostico do cofre (o app escreve este arquivo ao abrir)",
       `quando: ${new Date().toISOString()}`,
-      `pasta: ${alvo.name}`,
+      `pasta: ${alvo.name}${"id" in alvo ? ` (id ${String((alvo as { id?: string }).id)})` : ""}`,
       `entradas na raiz: ${entradas.length}`,
       `nomes: ${entradas.slice(0, 60).join(", ") || "(nenhum)"}`,
       `key.txt: ${entradas.includes(KEY_FILE) ? "sim" : "nao"}`,

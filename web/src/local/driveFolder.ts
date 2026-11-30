@@ -110,6 +110,8 @@ class DriveFileHandle implements FileHandleLike {
 
 export class DriveFolder implements VaultFolderLike {
   readonly name: string;
+  /** Id da pasta no Drive; vai no diagnostico do cofre. */
+  readonly id: string;
   readonly #client: DriveClient;
   readonly #id: string;
   #entradas: Map<string, DriveFile> | null = null;
@@ -118,6 +120,7 @@ export class DriveFolder implements VaultFolderLike {
   constructor(client: DriveClient, id: string, name: string) {
     this.#client = client;
     this.#id = id;
+    this.id = id;
     this.name = name;
   }
 
