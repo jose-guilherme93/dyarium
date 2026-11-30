@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.8.4](https://github.com/jose-guilherme93/dyarium/compare/v0.8.3...v0.8.4) (2026-11-30)
+
+
+### Bug Fixes
+
+* sincronizar puxa do Drive antes de subir (0.8.4) ([ff6e1a8](https://github.com/jose-guilherme93/dyarium/commit/ff6e1a8f856163fc6f47f7a1ac1b8739f5bf27d4))
+* **web:** sincronizar le o cofre antes de subir ([f93e062](https://github.com/jose-guilherme93/dyarium/commit/f93e06250a79a5ed6e2beb84f835421f8057a719))
+
 ## [0.8.3](https://github.com/jose-guilherme93/dyarium/compare/v0.8.2...v0.8.3) (2026-11-30)
 
 
