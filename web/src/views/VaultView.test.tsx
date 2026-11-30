@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, act } from "@testing-library/react";
 import { VaultView } from "./VaultView";
 import { connectAccount } from "../local/accountConnect";
-import { driveVaultExists, syncVaultToDrive, vaultSummary } from "../local/vaultCloud";
+import { driveVaultExists, openDriveVault, vaultSummary } from "../local/vaultCloud";
 import { driveSessionState, driveProfile } from "../local/driveSession";
 import { flushVaultSync, lastSyncSummary } from "../local/folderSync";
 import {
@@ -33,7 +33,7 @@ vi.mock("../local/vaultCloud", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../local/vaultCloud")>();
   return {
     ...actual,
-    syncVaultToDrive: vi.fn(async () => null),
+    openDriveVault: vi.fn(async () => aberto),
     driveVaultExists: vi.fn(async () => true),
     vaultSummary: vi.fn(async () => ({ notes: 0, attachments: 0, bytes: 0 })),
   };
@@ -83,7 +83,7 @@ beforeEach(async () => {
   vi.mocked(driveSessionState).mockReturnValue("off");
   vi.mocked(driveProfile).mockReturnValue(null);
   vi.mocked(connectAccount).mockResolvedValue(aberto as never);
-  vi.mocked(syncVaultToDrive).mockResolvedValue(null as never);
+  vi.mocked(openDriveVault).mockResolvedValue(aberto as never);
   vi.mocked(flushVaultSync).mockResolvedValue(null as never);
   vi.mocked(lastSyncSummary).mockReturnValue(null);
 });
@@ -149,14 +149,19 @@ describe("VaultView", () => {
     await waitFor(() => expect(onConnected).toHaveBeenCalledTimes(1));
   });
 
-  it("sincronizar chama syncVaultToDrive", async () => {
+  it("sincronizar abre o cofre e sobe o que mudou", async () => {
     rememberDriveVault(RESUMO);
     vi.mocked(driveSessionState).mockReturnValue("connected");
     vi.mocked(driveProfile).mockReturnValue({ name: "Ada", email: "ada@example.com", picture: "" });
     render(<VaultView onBack={() => undefined} />);
     const botao = await screen.findByRole("button", { name: "sincronizar" });
     fireEvent.click(botao);
-    await waitFor(() => expect(syncVaultToDrive).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      expect(openDriveVault).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ sync: "now" }),
+      ),
+    );
   });
 
   it("desconectar chama disconnectDrive", async () => {

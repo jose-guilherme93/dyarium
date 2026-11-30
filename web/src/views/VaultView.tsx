@@ -19,7 +19,7 @@ import { connectAccount } from "../local/accountConnect";
 import { accountInitials } from "../components/AccountGate";
 import { signOutAccount } from "../local/driveSession";
 import { isVaultDirty } from "../local/folderSync";
-import { driveVaultExists, syncVaultToDrive, vaultSummary } from "../local/vaultCloud";
+import { driveVaultExists, openDriveVault, vaultSummary } from "../local/vaultCloud";
 import type { VaultStage, VaultSummary } from "../local/vaultCloud";
 import { lastSyncSummary, flushVaultSync } from "../local/folderSync";
 import {
@@ -155,10 +155,19 @@ export function VaultView({
   const sincronizar = async () => {
     setError("");
     setWorking(true);
-    setStage("sincronizando");
+    setStage("lendo");
     setProgress(undefined);
     try {
-      await syncVaultToDrive();
+      // Sincronizar e nos dois sentidos: abre o cofre (aplica o que esta no
+      // Drive) e sobe o que so existe aqui. So empurrar escondia pasta cheia.
+      const raiz = await driveVaultRoot();
+      const aberto = await openDriveVault(raiz, {
+        attachments: "skip",
+        sync: "now",
+        onStage: (proxima) => setStage(proxima),
+        onProgress: (contagem) => setProgress(contagem),
+      });
+      rememberDriveVault(aberto.summary);
       clearVaultActivityError();
       onConnected?.();
       if (!alive.current) return;

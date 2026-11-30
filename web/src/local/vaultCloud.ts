@@ -187,6 +187,19 @@ export async function syncVaultToDrive(
   options: VaultOptions = {},
 ): Promise<SyncResult | null> {
   const alvo = root ?? (await driveVaultRoot());
+  // A chave local precisa ser a do cofre que esta na pasta. Sem esta guarda, um
+  // navegador que gerou um codigo novo (cache limpo) subia a chave dele por
+  // cima do key.txt e tornava os arquivos antigos ilegiveis.
+  const chaveRemota = await alvo.getFileHandle(KEY_FILE).catch(() => null);
+  if (chaveRemota) {
+    const codigoRemoto = normalizeRecoveryCode((await (await chaveRemota.getFile()).text()).trim());
+    if (await isValidRecoveryCode(codigoRemoto)) {
+      const codigoLocal = await ensureVaultCode();
+      if (codigoRemoto !== codigoLocal) {
+        throw new Error("a chave do cofre do Drive e outra; abra o cofre antes de sincronizar");
+      }
+    }
+  }
   avisarStage(options, "sincronizando");
   const resultado = await runVaultSync(alvo);
   const completo =
