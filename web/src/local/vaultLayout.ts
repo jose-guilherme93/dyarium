@@ -47,6 +47,12 @@ export interface VaultFolderLike extends FolderLike {
     options?: { create?: boolean },
   ): Promise<VaultFolderLike>;
   removeEntry?(name: string, options?: { recursive?: boolean }): Promise<void>;
+  /**
+   * Nomes dos filhos diretos. Opcional porque o File System Access ja tem o
+   * iterador dele; o Drive precisa expor o cache da listagem. E o que permite
+   * ler a pasta sem depender do `manifest.json`.
+   */
+  entries?(): Promise<string[]>;
 }
 
 export interface VaultFileEntry {
@@ -541,5 +547,6 @@ export async function readVaultFile(
   const pasta = await subpasta(folder as VaultFolderLike, segmentos.slice(0, -1), false);
   const handle = await pasta.getFileHandle(segmentos[segmentos.length - 1]);
   const sealed = new Uint8Array(await (await handle.getFile()).arrayBuffer());
-  return openBytes(sealed, key);
+  // O v5 grava em claro; o `.enc` antigo continua legivel.
+  return path.endsWith(".enc") ? openBytes(sealed, key) : sealed;
 }

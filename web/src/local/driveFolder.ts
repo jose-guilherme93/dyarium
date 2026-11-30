@@ -147,6 +147,11 @@ export class DriveFolder implements VaultFolderLike {
     this.#entradas?.set(arquivo.name, arquivo);
   }
 
+  /** Nomes dos filhos diretos, do cache da listagem (uma requisicao). */
+  async entries(): Promise<string[]> {
+    return [...(await this.#cache()).keys()];
+  }
+
   async getDirectoryHandle(
     name: string,
     options: { create?: boolean } = {},
