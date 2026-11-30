@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.10.1](https://github.com/jose-guilherme93/dyarium/compare/v0.10.0...v0.10.1) (2026-11-30)
+
+
+### Bug Fixes
+
+* análise no OpenCode com x-opencode-session (0.10.1) ([006293d](https://github.com/jose-guilherme93/dyarium/commit/006293d8de9bb1cd504acea899e947c09e4e703d))
+* **web:** analise no OpenCode manda x-opencode-session ([ec5b0b1](https://github.com/jose-guilherme93/dyarium/commit/ec5b0b14cb2d3bfe82ae018df37ed91c63b7dd11))
+
 ## [0.10.0](https://github.com/jose-guilherme93/dyarium/compare/v0.9.0...v0.10.0) (2026-11-30)
 
 
