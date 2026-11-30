@@ -8,6 +8,10 @@
  * navegador e, SO no login com Google, o e-mail da conta. Nunca leva nota,
  * audio, token, IP (nao lemos `CF-Connecting-IP`) nem header. O corpo nao e
  * logado em lugar nenhum e a resposta do painel e `no-store`.
+ *
+ * Este Worker tambem e o backend minimo do site: `/ai/chat` e
+ * `/ai/transcribe` repassam a chamada ao provedor do usuario (CORS). Nada
+ * disso toca o D1, e corpo, chave e header nao sao lidos nem registrados.
  */
 
 interface D1Result<T = Record<string, unknown>> {
@@ -83,9 +87,95 @@ function semCorpo(status = 204): Response {
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
-  "Access-Control-Allow-Headers": "Authorization, Content-Type",
+  "Access-Control-Allow-Headers": "Authorization, Content-Type, X-Provider-Base",
   "Access-Control-Max-Age": "86400",
 };
+
+/**
+ * Hosts de provedor que o proxy de IA aceita. Sem esta lista o Worker vira
+ * relay aberto para qualquer host da internet.
+ */
+const PROVEDORES = new Set([
+  "openrouter.ai",
+  "opencode.ai",
+  "generativelanguage.googleapis.com",
+  "api.groq.com",
+  "api.deepseek.com",
+  "api.mistral.ai",
+  "api.x.ai",
+  "api.openai.com",
+]);
+const DEEPGRAM = "https://api.deepgram.com";
+const LIMITE_CHAT = 2 * 1024 * 1024;
+const LIMITE_AUDIO = 30 * 1024 * 1024;
+
+function erroProxy(status: number, mensagem: string): Response {
+  return new Response(JSON.stringify({ error: mensagem }), {
+    status,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+      ...CORS,
+    },
+  });
+}
+
+/**
+ * Repassa a chamada ao provedor do usuario pelo servidor.
+ *
+ * Existe por CORS: o navegador nao le a resposta de provedor que nao devolve
+ * `Access-Control-Allow-Origin` (opencode.ai, por exemplo). O Worker nao le
+ * `CF-Connecting-IP`, nao grava corpo, chave ou header, e nao toca no D1: a
+ * chave e do usuario e passa em memoria. `no-store` no que volta.
+ */
+async function ia(request: Request, tipo: "chat" | "transcribe"): Promise<Response> {
+  if (request.method !== "POST") return erroProxy(405, "metodo invalido");
+  const limite = tipo === "chat" ? LIMITE_CHAT : LIMITE_AUDIO;
+  const tamanho = Number(request.headers.get("Content-Length") ?? "0");
+  if (!Number.isFinite(tamanho) || tamanho <= 0 || tamanho > limite) {
+    return erroProxy(413, "corpo grande demais");
+  }
+
+  let destino: string;
+  if (tipo === "chat") {
+    const base = (request.headers.get("X-Provider-Base") ?? "").trim();
+    let alvo: URL;
+    try {
+      alvo = new URL(base);
+    } catch {
+      return erroProxy(400, "provedor invalido");
+    }
+    if (alvo.protocol !== "https:" || !PROVEDORES.has(alvo.hostname)) {
+      return erroProxy(400, "provedor fora da lista");
+    }
+    destino = `${base.replace(/\/+$/, "")}/chat/completions`;
+  } else {
+    const parametros = new URL(request.url).searchParams.toString();
+    destino = parametros ? `${DEEPGRAM}/v1/listen?${parametros}` : `${DEEPGRAM}/v1/listen`;
+  }
+
+  const cabecalhos = new Headers();
+  const autorizacao = request.headers.get("Authorization");
+  if (autorizacao) cabecalhos.set("Authorization", autorizacao);
+  const tipoConteudo = request.headers.get("Content-Type");
+  if (tipoConteudo) cabecalhos.set("Content-Type", tipoConteudo);
+
+  const resposta = await fetch(destino, {
+    method: "POST",
+    headers: cabecalhos,
+    body: request.body,
+  });
+
+  // O corpo volta como veio; a chave nunca e lida nem ecoada.
+  return new Response(resposta.body, {
+    status: resposta.status,
+    headers: {
+      "Content-Type": resposta.headers.get("Content-Type") ?? "application/json",
+      "Cache-Control": "no-store",
+      ...CORS,
+    },
+  });
+}
 
 /** Compara em tempo constante: o tamanho vaza, o conteudo nao. */
 function iguais(a: string, b: string): boolean {
@@ -361,8 +451,12 @@ export default {
     const api =
       url.pathname === "/pulse" ||
       url.pathname === "/admin-api/stats" ||
-      url.pathname === "/admin-api/account";
+      url.pathname === "/admin-api/account" ||
+      url.pathname === "/ai/chat" ||
+      url.pathname === "/ai/transcribe";
     if (api && request.method === "OPTIONS") return semCorpo();
+    if (url.pathname === "/ai/chat") return ia(request, "chat");
+    if (url.pathname === "/ai/transcribe") return ia(request, "transcribe");
     if (url.pathname === "/pulse") return pulso(request, env, url);
     if (url.pathname === "/admin-api/stats") return estatisticas(request, env, url);
     if (url.pathname === "/admin-api/account") return removerConta(request, env, url);

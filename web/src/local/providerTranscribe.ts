@@ -17,6 +17,7 @@ import type { Segment, Transcript } from "../types";
 
 import { audioBlobOf } from "./audio";
 import { loadTranscribeConfig, type TranscribeConfig } from "./settings";
+import { transcribeRequest } from "../lib/aiProxy";
 
 export interface ProviderTranscribeOptions {
   /** Idioma pedido a API; padrao: o do cofre. */
@@ -162,12 +163,15 @@ export async function transcribeWithProvider(
   url.searchParams.set("punctuate", "true");
   url.searchParams.set("utterances", "true");
 
+  // No site publicado o audio passa pelo Worker (CORS); no app vai direto.
+  const { url: destino, headers: cabecalhosProxy } = transcribeRequest(url.toString());
   const enviar = options.fetchImpl ?? fetch;
-  const resposta = await enviar(url.toString(), {
+  const resposta = await enviar(destino, {
     method: "POST",
     headers: {
       Authorization: `Token ${apiKey}`,
       "Content-Type": blob.type || "audio/wav",
+      ...cabecalhosProxy,
     },
     body: blob,
   });
