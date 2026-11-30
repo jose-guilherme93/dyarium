@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.8.5](https://github.com/jose-guilherme93/dyarium/compare/v0.8.4...v0.8.5) (2026-11-30)
+
+
+### Bug Fixes
+
+* le os dois retratos e mostra arquivo ilegivel (0.8.5) ([f7d84e2](https://github.com/jose-guilherme93/dyarium/commit/f7d84e22eb89b9d0890b392ea62dc53d88806045))
+* **web:** le os dois retratos e conta arquivo ilegivel ([153ac1e](https://github.com/jose-guilherme93/dyarium/commit/153ac1e474ab79d6685c06e0da54d6322fed85df))
+
 ## [0.8.4](https://github.com/jose-guilherme93/dyarium/compare/v0.8.3...v0.8.4) (2026-11-30)
 
 
