@@ -11,6 +11,7 @@ import type { StepProgress } from "../local/backup";
 import {
   driveConfigured,
   driveSessionState,
+  driveVaultRoot,
   onDriveSessionChange,
   driveProfile,
 } from "../local/driveSession";
@@ -18,15 +19,15 @@ import { connectAccount } from "../local/accountConnect";
 import { accountInitials } from "../components/AccountGate";
 import { signOutAccount } from "../local/driveSession";
 import { isVaultDirty } from "../local/folderSync";
-import { syncVaultToDrive } from "../local/vaultCloud";
-import type { VaultStage } from "../local/vaultCloud";
+import { driveVaultExists, syncVaultToDrive, vaultSummary } from "../local/vaultCloud";
+import type { VaultStage, VaultSummary } from "../local/vaultCloud";
 import { lastSyncSummary, flushVaultSync } from "../local/folderSync";
 import {
   clearVaultActivityError,
   subscribeVaultActivity,
   vaultActivity,
 } from "../local/vaultActivity";
-import { rememberDriveVault, driveMarked } from "../local/driveMark";
+import { cachedSummary, rememberDriveVault, driveMarked } from "../local/driveMark";
 import { rememberFolder } from "../local/folder";
 import { vaultStats, type LocalVaultStats } from "../local/vaultStats";
 
@@ -51,6 +52,12 @@ export function VaultView({
     vaultActivity,
   );
   const [stats, setStats] = useState<LocalVaultStats | null>(null);
+  /**
+   * O que a pasta do Drive diz ter (manifest em claro). E o numero do cofre de
+   * verdade: o local pode estar vazio sem que a nuvem esteja, e mostrar so o
+   * local fazia o painel parecer que o cofre sumiu.
+   */
+  const [cloud, setCloud] = useState<VaultSummary | null>(() => cachedSummary());
   const [profileEmail, setProfileEmail] = useState<string | null>(() => driveProfile()?.email ?? null);
   const [logoutConfirm, setLogoutConfirm] = useState(false);
   const logoutCardRef = useRef<HTMLDivElement>(null);
@@ -80,6 +87,32 @@ export function VaultView({
       .catch(() => setRememberedFolder(null));
   }, []);
 
+  // O numero da nuvem vem do manifest da pasta, nunca do banco local. Pasta
+  // com arquivos e sem `key.txt` nao abre o cofre: o painel diz isso em vez de
+  // mostrar zero sem motivo.
+  const [cloudKey, setCloudKey] = useState(0);
+  useEffect(() => {
+    if (!fresh) return;
+    let vivo = true;
+    void (async () => {
+      try {
+        const raiz = await driveVaultRoot();
+        const existe = await driveVaultExists(raiz);
+        const resumo = await vaultSummary(raiz);
+        if (!vivo) return;
+        setCloud(resumo);
+        if (!existe && resumo.notes + resumo.attachments > 0) {
+          setError("o cofre do Drive está sem key.txt");
+        }
+      } catch {
+        // Sem sessao viva: fica o ultimo resumo conhecido.
+      }
+    })();
+    return () => {
+      vivo = false;
+    };
+  }, [fresh, cloudKey]);
+
   const configured = driveConfigured();
 
   const conectar = async () => {
@@ -105,6 +138,7 @@ export function VaultView({
       setFresh(true);
       setWorking(false);
       void vaultStats().then(setStats);
+      setCloudKey((key) => key + 1);
     } catch (causa) {
       console.error("[drive] falha ao conectar", causa);
       if (!alive.current) return;
@@ -129,6 +163,7 @@ export function VaultView({
       onConnected?.();
       if (!alive.current) return;
       void vaultStats().then(setStats);
+      setCloudKey((key) => key + 1);
       setWorking(false);
     } catch (causa) {
       console.error("[drive] falha ao sincronizar", causa);
@@ -274,6 +309,14 @@ export function VaultView({
               <div className="vault-line">
                 <span className="vault-line-label vault-line-muted">Pasta</span>
                 <span className="vault-line-value">{pastaLabel}</span>
+              </div>
+              <div className="vault-line">
+                <span className="vault-line-label vault-line-muted">No Drive</span>
+                <span className="vault-line-value">
+                  {cloud
+                    ? `${cloud.notes} ${cloud.notes === 1 ? "nota" : "notas"} · ${formatBytes(cloud.bytes)}`
+                    : "—"}
+                </span>
               </div>
               <div className="vault-line">
                 <span className="vault-line-label vault-line-muted">Enviado</span>

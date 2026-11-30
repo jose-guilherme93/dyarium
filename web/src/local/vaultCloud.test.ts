@@ -319,6 +319,57 @@ describe("cofre no Google Drive", () => {
       "o cofre do Drive nao tem retrato (backup.enc)",
     );
   });
+
+  it("retrato vazio recupera as notas dos arquivos .md.enc do layout", async () => {
+    // Cenario real: o cofre tem um arquivo por nota, mas o retrato foi
+    // reescrito vazio por um sync feito num navegador sem o banco local. O
+    // texto continua em `notes/*.md.enc`, cifrado com a chave do key.txt.
+    const pasta = pastaEmMemoria();
+    const primeira = await novaNota("Reuniao de quinta", "texto que so existe no arquivo");
+    const segunda = await novaNota("Outra nota", "segundo corpo");
+    await escreverCofreCompleto(pasta);
+
+    const codigo = normalizeRecoveryCode(decoder.decode(pasta.arquivos.get(KEY_FILE)!));
+    const chave = await vaultKeyFromCode(codigo);
+    pasta.arquivos.set(
+      STATE_FILE,
+      await sealSnapshot(
+        {
+          version: 2,
+          vaultId: await vaultIdFromCode(codigo),
+          createdAt: new Date().toISOString(),
+          notes: [],
+          notebooks: [],
+          analyses: [],
+        },
+        chave,
+      ),
+    );
+    // Navegador novo: banco vazio.
+    await registerNodeDatabase();
+
+    const resumo = await restoreVaultFromDrive(pasta);
+
+    expect(resumo.source).toBe("state");
+    expect(resumo.created).toBe(2);
+    expect((await getRecording(primeira))?.text).toBe("texto que so existe no arquivo");
+    expect((await getRecording(segunda))?.text).toBe("segundo corpo");
+    expect((await getRecording(primeira))?.title).toBe("Reuniao de quinta");
+  });
+
+  it("retrato completo nao recupera nem rebaixa as notas que ja vieram", async () => {
+    const pasta = pastaEmMemoria();
+    const primeira = await novaNota("Com retrato", "corpo do retrato");
+    await escreverCofreCompleto(pasta);
+    await registerNodeDatabase();
+
+    const resumo = await restoreVaultFromDrive(pasta);
+
+    expect(resumo.created).toBe(1);
+    const nota = await getRecording(primeira);
+    expect(nota?.title).toBe("Com retrato");
+    expect(nota?.text).toBe("corpo do retrato");
+  });
 });
 
 describe("abrir o cofre do Drive", () => {
@@ -477,6 +528,20 @@ describe("abrir o cofre do Drive", () => {
     );
     expect(new Set(idsCadernos).size).toBe(idsCadernos.length);
     expect(soLocal.id).toBe("nb-local");
+  });
+
+  it("pasta com notas e sem key.txt nao vira cofre novo nem escreve nada", async () => {
+    // Um sync antigo pode ter deixado o layout sem a chave. Criar outro cofre
+    // aqui sobrescreveria retrato e key.txt de um cofre cheio.
+    const pasta = pastaEmMemoria();
+    await novaNota("Nota no layout", "corpo");
+    await escreverCofreCompleto(pasta);
+    pasta.arquivos.delete(KEY_FILE);
+    const antes = new Map(pasta.arquivos);
+
+    await expect(openDriveVault(pasta)).rejects.toThrow(/sem key.txt/);
+    expect([...pasta.arquivos.keys()].sort()).toEqual([...antes.keys()].sort());
+    expect(pasta.arquivos.has(KEY_FILE)).toBe(false);
   });
 
   it("cofre novo, sem key.txt, nao restaura e ja grava o banco local", async () => {
