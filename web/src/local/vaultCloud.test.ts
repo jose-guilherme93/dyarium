@@ -252,6 +252,19 @@ describe("cofre no Google Drive", () => {
     expect(manifest.files.map((arquivo) => arquivo.path)).toEqual(["notes/2026-11-18-no-drive.md.enc"]);
   });
 
+  it("recusa sincronizar com a chave de outro cofre", async () => {
+    // Navegador com cache limpo gera um codigo novo; subir essa chave por cima
+    // do key.txt tornaria os arquivos antigos ilegiveis.
+    const pasta = pastaEmMemoria();
+    await novaNota("Do cofre", "corpo");
+    await escreverCofreCompleto(pasta);
+    const retratoAntes = pasta.arquivos.get(STATE_FILE);
+    pasta.arquivos.set(KEY_FILE, encoder.encode(formatRecoveryCode(await newRecoveryCode())));
+
+    await expect(syncVaultToDrive(pasta)).rejects.toThrow(/chave do cofre do Drive e outra/);
+    expect(pasta.arquivos.get(STATE_FILE)).toBe(retratoAntes);
+  });
+
   it("segundo sync sem mudanca nao reescreve key.txt nem os retratos", async () => {
     const pasta = pastaEmMemoria();
     await novaNota("estavel", "sem mudanca");
