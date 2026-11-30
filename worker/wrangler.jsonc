@@ -1,12 +1,16 @@
 {
-  // Worker da API do /admin: pulso anonimo, painel e cadastro de contas.
+  // Backend minimo do site: pulso anonimo, painel /admin e o proxy de IA
+  // (/ai/chat e /ai/transcribe) que existe por causa do CORS dos provedores.
   // O site (assets) continua no wrangler.jsonc da raiz; este Worker e separado
-  // para o painel funcionar sem republicar o site.
+  // para o painel e o proxy funcionarem sem republicar o site.
+  //
+  // O banco D1 continua com o nome antigo (dyarium-admin): renomear o Worker
+  // nao renomeia o banco, e o binding e por id.
   //
   //   npx wrangler -c worker/wrangler.jsonc d1 migrations apply dyarium-admin --remote
   //   npx wrangler -c worker/wrangler.jsonc secret put ADMIN_TOKEN
   //   npx wrangler -c worker/wrangler.jsonc deploy
-  "name": "dyarium-admin",
+  "name": "dyarium-api",
   "main": "index.ts",
   "compatibility_date": "2026-11-13",
   "observability": {

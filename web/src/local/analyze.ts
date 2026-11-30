@@ -21,6 +21,7 @@ import {
   storeSet,
 } from "../lib/idb";
 import { PROVIDER_PRESETS, providerFromSettings } from "../lib/modelCatalog";
+import { chatRequest } from "../lib/aiProxy";
 
 import { getEntry, listNotes } from "./notes";
 import { transcriptOf } from "./transcribe";
@@ -490,9 +491,10 @@ export async function analyzeEntryLocally(
     throw new Error("Sem provedor de analise. Escolha o provedor e salve a chave em Configuracoes.");
   }
 
-  // Sem barra final duplicada: o endpoint e sempre /chat/completions.
+  // Sem barra final duplicada: o endpoint e sempre /chat/completions. No site
+  // publicado a chamada passa pelo Worker (CORS); no app/self-hosted vai direto.
   const baseUrl = config.baseUrl.trim().replace(/\/+$/, "");
-  const url = `${baseUrl}/chat/completions`;
+  const { url, headers: cabecalhosProxy } = chatRequest(config.baseUrl);
   const modelo = config.model.trim() || PROVIDER_PRESETS[providerFromSettings(provider, baseUrl, "")]?.model || "";
   const corpo = {
     model: modelo,
@@ -517,6 +519,7 @@ export async function analyzeEntryLocally(
         // A chave so vai no cabecalho: nunca na URL, nunca na mensagem de erro.
         Authorization: `Bearer ${config.apiKey.trim()}`,
         "Content-Type": "application/json",
+        ...cabecalhosProxy,
       },
       body: JSON.stringify(corpo),
       signal: timeout.signal,
