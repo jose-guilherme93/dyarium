@@ -34,7 +34,6 @@ const WorkerKeepAlive = LAB_ENABLED
 import { FirstRun, describeDriveError } from "./components/FirstRun";
 import { VaultBoot } from "./components/VaultBoot";
 import { PulseBoot } from "./components/PulseBoot";
-import { AccountGate } from "./components/AccountGate";
 import { VaultView } from "./views/VaultView";
 import { subscribeVaultActivity, vaultActivity } from "./local/vaultActivity";
 
@@ -45,13 +44,12 @@ import { ImportJobStrip } from "./components/ImportJobStrip";
 import { importJobState, subscribeImportJob, type ImportJobState } from "./local/importJob";
 import { markVaultDirty, runVaultSync, setVaultTarget, flushVaultSync } from "./local/folderSync";
 import { rememberFolder } from "./local/folder";
-import { connectDrive, driveClient, driveConfigured, driveProfile, driveSessionExpiresAt, driveSessionState, driveVaultRoot, onDriveSessionChange, signOutAccount, takeDriveLoginReturn } from "./local/driveSession";
+import { connectDrive, driveClient, driveConfigured, driveProfile, driveSessionExpiresAt, driveSessionState, driveVaultRoot, onDriveSessionChange, takeDriveLoginReturn } from "./local/driveSession";
 import { cachedProfile as cachedAccountProfile, onAccountChange } from "./local/account";
 import { preloadGoogle } from "./local/google";
 import { driveMarked, rememberDriveVault } from "./local/driveMark";
 import { connectAccount } from "./local/accountConnect";
 import { openDriveVault, type VaultStage } from "./local/vaultCloud";
-import { reloadPage } from "./lib/page";
 import type { StepProgress } from "./local/backup";
 import { TokenGate } from "./components/TokenGate";
 import { SetupGate } from "./components/SetupGate";
@@ -190,11 +188,26 @@ export function App() {
     setDriveScopeDenied(value);
     writeDriveScopeDenied(value);
   };
+  const readOfflineMode = () => {
+    try {
+      return localStorage.getItem("dyarium.mode") === "offline";
+    } catch {
+      return false;
+    }
+  };
+  /**
+   * Ja entrou (Google com sessao viva ou modo offline escolhido). Fora disso a
+   * tela de entrada pede Google ou offline; nao existe terceira origem.
+   */
+  const [entered, setEntered] = useState(
+    () => localOnly || driveSessionState() === "connected" || readOfflineMode(),
+  );
   const [accountLocked, setAccountLocked] = useState(
     () =>
       driveMarked() &&
       driveSessionState() !== "connected" &&
-      localStorage.getItem("dyarium.driveScopeDenied") !== "1",
+      localStorage.getItem("dyarium.driveScopeDenied") !== "1" &&
+      !readOfflineMode(),
   );
   /**
    * Com token de servidor as notas vem da API, nao do cache da conta: a trava
@@ -211,9 +224,8 @@ export function App() {
   const renovarSilenciosoRef = useRef<((auto?: boolean) => void) | null>(null);
   /** Aponta para `entrarPelaContaTravada`, usada quando o redirect volta. */
   const entrarPelaContaRef = useRef<(() => Promise<void>) | null>(null);
-  const [gateError, setGateError] = useState("");
   // "Ja tenho uma instalacao propria" troca a apresentacao pelo portao do token.
-  const [forceTokenGate, setForceTokenGate] = useState(false);
+  const [forceTokenGate] = useState(false);
   // Cofre do Drive abrindo: em vez do botao parado, a tela conta a etapa.
   // `done` e o fim do trabalho; quem desmonta e a entrada no app.
   const [vaultBoot, setVaultBoot] = useState<{
@@ -613,12 +625,10 @@ export function App() {
     loginReturn.current = null;
     if (!retorno) return;
     if ("erro" in retorno) {
-      const causa = describeDriveError(new Error(retorno.erro));
-      setGateError(causa);
-      notify(causa, "error");
+      notify(describeDriveError(new Error(retorno.erro)), "error");
       return;
     }
-    void entrarPelaContaRef.current?.();
+    void entrarPelaContaRef.current?.().catch(() => undefined);
   }, [serverChecked, notify]);
 
   // A token already stored may be stale (rotated on the server) or simply
@@ -844,10 +854,20 @@ export function App() {
    * Sair da conta: grava o pendente, apaga o cache local e recarrega vazio. Se
    * a gravacao falhar, so a confirmacao destrutiva passa.
    */
-  const sairDaConta = async () => {
-    if (!account && !driveMarked()) return;
-    await signOutAccount();
-    reloadPage();
+  /** Offline: as notas ficam neste navegador, sem Drive e sem pasta. */
+  const entrarOffline = () => {
+    setDriveScopeDeniedPersisted(false);
+    try {
+      localStorage.setItem("dyarium.mode", "offline");
+    } catch {
+      // sem storage o modo vale so para esta aba
+    }
+    setAccountLocked(false);
+    setEntered(true);
+    setVaultTarget(async () => null);
+    setAccount(driveProfile() ?? cachedAccountProfile());
+    finishOnboarding();
+    recarregarNotas();
   };
 
   /**
@@ -859,9 +879,14 @@ export function App() {
     // pendente pode cair na pasta lembrada por causa da trava.
     setVaultTarget(async () => driveVaultRoot());
     setVaultBoot(null);
-    setGateError("");
     setAccountLocked(false);
+    setEntered(true);
     setDriveScopeDeniedPersisted(false);
+    try {
+      localStorage.removeItem("dyarium.mode");
+    } catch {
+      // sem storage o modo vale so para esta aba
+    }
     setAccount(driveProfile() ?? cachedAccountProfile());
     finishOnboarding();
     // O retrato entrou no banco agora: a lista que ja estava montada (tela do
@@ -876,7 +901,6 @@ export function App() {
   const entrarPelaContaTravada = async () => {
     if (unlockInFlight.current) return;
     unlockInFlight.current = true;
-    setGateError("");
     setVaultBoot({ stage: "conectando", done: false });
     try {
       await connectAccount({
@@ -899,14 +923,13 @@ export function App() {
         unlockInFlight.current = false;
         return;
       }
-      // O motivo tecnico fica no console; na tela, uma linha acionavel.
+      // O motivo tecnico fica no console; a tela de escolha (ou o aviso) mostra
+      // a causa em uma linha. A falha nunca passa em silencio.
       console.error("[drive] falha ao entrar pela conta", causa);
       setVaultBoot(null);
       const motivo = describeDriveError(causa);
-      setGateError(motivo);
-      // Sem a trava na tela (tela do Drive, app aberto) o erro nao teria onde
-      // aparecer; o aviso garante que a falha nao passe em silencio.
-      if (!locked) notify(motivo, "error");
+      notify(motivo, "error");
+      throw causa;
     } finally {
       unlockInFlight.current = false;
     }
@@ -933,7 +956,6 @@ export function App() {
     if (!cachedAccountProfile()?.picture) return;
     if (!auto) silentTried.current = true;
     unlockInFlight.current = true;
-    setGateError("");
     setVaultBoot({ stage: "conectando", done: false });
     void (async () => {
       try {
@@ -992,21 +1014,17 @@ export function App() {
       );
     }
     return (
-      <AccountGate
-        profile={account}
-        configured={driveConfigured()}
-        error={gateError}
-        onFirstTouch={renovarContaEmSilencio}
-        onConnect={() => void entrarPelaContaTravada()}
-        onSignOut={() => void sairDaConta()}
+      <FirstRun
+        googleReady={driveConfigured()}
+        onDriveChosen={entrarPelaContaTravada}
+        onUseBrowserOnly={entrarOffline}
       />
     );
   }
 
-  // Site estatico ainda sem cofre escolhido: a primeira tela apresenta o
-  // produto e pergunta onde as notas vao morar. Com conta lembrada (marca do
-  // Drive + perfil), o reload abre o cache em vez de voltar a apresentacao.
-  if (!token && !serverAvailable && !onboarded && !forceTokenGate && !accountRemembered) {
+  // Entrada do site: sem sessao viva e sem o modo offline escolhido, a tela
+  // pede Google ou offline. E o unico lugar que decide de onde vem o dado.
+  if (!token && !serverAvailable && !forceTokenGate && !entered && !driveScopeDenied) {
     return (
       <>
         {/* A primeira tela fica montada e escondida enquanto o cofre abre: e
@@ -1015,12 +1033,6 @@ export function App() {
         <div className="vault-boot-underlay" hidden={vaultBoot !== null}>
           <FirstRun
             googleReady={driveConfigured()}
-            onFolderChosen={async (folder) => {
-              // O primeiro backup e parte de "criar o cofre": se a pasta recusar a
-              // escrita, a tela mostra o erro em vez de seguir como se tivesse dado.
-              await runVaultSync(folder);
-              finishOnboarding();
-            }}
             onDriveChosen={async () => {
               // "conectando" entra antes do clique virar promessa: a tela de
               // carregamento nao espera o Google responder para aparecer.
@@ -1060,8 +1072,7 @@ export function App() {
                 throw causa;
               }
             }}
-            onUseBrowserOnly={finishOnboarding}
-            onSelfHosted={() => setForceTokenGate(true)}
+            onUseBrowserOnly={entrarOffline}
           />
         </div>
         {vaultBoot && (

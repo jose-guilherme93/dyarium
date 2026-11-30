@@ -1,38 +1,12 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { FirstRun, describeDriveError } from "./FirstRun";
-import type { FolderLike } from "../local/folder";
-import { pickFolder, supportsFolder } from "../local/folder";
-
-vi.mock("../local/folder", () => ({
-  pickFolder: vi.fn(),
-  supportsFolder: vi.fn(() => true),
-}));
-
-const folder: FolderLike = {
-  name: "Meus Documentos",
-  getFileHandle: vi.fn(),
-};
 
 function gates() {
-  const onFolderChosen = vi.fn();
   const onUseBrowserOnly = vi.fn();
-  const onSelfHosted = vi.fn();
-  render(
-    <FirstRun
-      onFolderChosen={onFolderChosen}
-      onUseBrowserOnly={onUseBrowserOnly}
-      onSelfHosted={onSelfHosted}
-    />,
-  );
-  return { onFolderChosen, onUseBrowserOnly, onSelfHosted };
+  render(<FirstRun onUseBrowserOnly={onUseBrowserOnly} />);
+  return { onUseBrowserOnly };
 }
-
-beforeEach(() => {
-  vi.clearAllMocks();
-  vi.mocked(supportsFolder).mockReturnValue(true);
-  vi.mocked(pickFolder).mockResolvedValue(folder);
-});
 
 describe("FirstRun", () => {
   it("mantem o botao do Google visivel e inerte enquanto o login nao liga", () => {
@@ -44,9 +18,7 @@ describe("FirstRun", () => {
   it("libera o botao quando googleReady, sem a etiqueta", () => {
     render(
       <FirstRun
-        onFolderChosen={vi.fn()}
         onUseBrowserOnly={vi.fn()}
-        onSelfHosted={vi.fn()}
         googleReady
       />,
     );
@@ -54,54 +26,16 @@ describe("FirstRun", () => {
     expect(screen.queryByText("em breve")).not.toBeInTheDocument();
   });
 
-  it("escolher pasta mostra o nome e criar o cofre usa o handle escolhido", async () => {
-    const { onFolderChosen } = gates();
-    fireEvent.click(screen.getByRole("button", { name: /^Escolher pasta/ }));
-
-    expect(await screen.findByText("Meus Documentos")).toBeInTheDocument();
-    expect(screen.getByText("escolhida")).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: "Criar cofre aqui" }));
-    await waitFor(() => expect(onFolderChosen).toHaveBeenCalledWith(folder));
-  });
-
-  it("cancelar o seletor volta ao inicio sem erro e sem criar cofre", async () => {
-    vi.mocked(pickFolder).mockRejectedValueOnce(new DOMException("cancelado", "AbortError"));
-    const { onFolderChosen } = gates();
-    fireEvent.click(screen.getByRole("button", { name: /^Escolher pasta/ }));
-
-    await waitFor(() => expect(pickFolder).toHaveBeenCalledTimes(1));
-    expect(screen.getByRole("button", { name: /^Escolher pasta/ })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Criar cofre aqui" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    expect(onFolderChosen).not.toHaveBeenCalled();
-  });
-
-  it("navegador sem File System Access oferece seguir neste navegador e confirma", async () => {
-    vi.mocked(supportsFolder).mockReturnValue(false);
+  it("continuar offline segue sem pasta e sem conta", () => {
     const { onUseBrowserOnly } = gates();
-
-    expect(screen.queryByRole("button", { name: /^Escolher pasta/ })).not.toBeInTheDocument();
-    expect(screen.getByText(/o backup é um arquivo que você baixa/)).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: "Seguir neste navegador" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Continuar" }));
-    expect(onUseBrowserOnly).toHaveBeenCalledTimes(1);
-    expect(pickFolder).not.toHaveBeenCalled();
-  });
-
-  it("usar so neste navegador com seletor disponivel tambem confirma antes", async () => {
-    const { onUseBrowserOnly } = gates();
-    fireEvent.click(screen.getByRole("button", { name: "Usar só neste navegador" }));
-    expect(screen.getByText(/outro computador não as recupera/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continuar offline" }));
     expect(onUseBrowserOnly).toHaveBeenCalledTimes(1);
   });
 
-  it("o rodape abre o caminho da instalacao propria", () => {
-    const { onSelfHosted } = gates();
-    fireEvent.click(screen.getByRole("button", { name: "Já tenho uma instalação própria" }));
-    expect(onSelfHosted).toHaveBeenCalledTimes(1);
+  it("diz que no offline as notas ficam neste navegador", () => {
+    gates();
+    expect(screen.getByText(/ficam neste navegador/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Escolher pasta/ })).not.toBeInTheDocument();
   });
 
   it("com googleReady e onDriveChosen, conectar mostra ocupado e o erro", async () => {
@@ -114,9 +48,7 @@ describe("FirstRun", () => {
     );
     render(
       <FirstRun
-        onFolderChosen={vi.fn()}
         onUseBrowserOnly={vi.fn()}
-        onSelfHosted={vi.fn()}
         googleReady
         onDriveChosen={onDriveChosen}
       />,
@@ -140,9 +72,7 @@ describe("FirstRun", () => {
     });
     render(
       <FirstRun
-        onFolderChosen={vi.fn()}
         onUseBrowserOnly={vi.fn()}
-        onSelfHosted={vi.fn()}
         googleReady
         onDriveChosen={onDriveChosen}
       />,

@@ -2,22 +2,14 @@ import { useEffect, useState } from "react";
 import { preloadGoogle } from "../local/google";
 import { takeDriveLoginReturn } from "../local/driveSession";
 import { BRAND, brandClass } from "../lib/brand";
-import { pickFolder, supportsFolder, type FolderLike } from "../local/folder";
-
 interface FirstRunProps {
-  /** Pasta escolhida e pronta para virar cofre. */
-  onFolderChosen: (folder: FolderLike) => void | Promise<void>;
-  /** Seguir sem cofre em pasta (só neste navegador). */
+  /** Seguir sem conta: as notas ficam neste navegador. */
   onUseBrowserOnly: () => void;
-  /** Abrir o caminho da instância própria (token). */
-  onSelfHosted: () => void;
   /** Google ainda desligado: botão visível e inerte. */
   googleReady?: boolean;
   /** Login no Google deu certo e o cofre precisa abrir no Drive. */
   onDriveChosen?: () => Promise<void>;
 }
-
-type View = "entry" | "folder" | "browser";
 
 /** Waveform determinística do protótipo: mesmas barras, mesma posição. */
 function waveBars(): { x: number; y: number; h: number; played: boolean }[] {
@@ -31,15 +23,6 @@ function waveBars(): { x: number; y: number; h: number; played: boolean }[] {
   return bars;
 }
 const WAVE_BARS = waveBars();
-
-/** O seletor do Chromium rejeita com DOMException("...", "AbortError") no cancelamento. */
-function isAbortError(error: unknown): boolean {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    (error as { name?: string }).name === "AbortError"
-  );
-}
 
 /**
  * Causa do Drive em uma linha. As mensagens do DriveClient comecam com o
@@ -67,77 +50,15 @@ export function describeDriveError(causa: unknown): string {
 // Com client id configurado o Google abre o cofre no Drive; sem ele o botão
 // aparece desligado, como a promessa aprovada no protótipo. Quem decide o que
 // vem depois de cada escolha é o App.
-export function FirstRun({
-  onFolderChosen,
-  onUseBrowserOnly,
-  onSelfHosted,
-  googleReady = false,
-  onDriveChosen,
-}: FirstRunProps) {
-  const [view, setView] = useState<View>("entry");
-  const [folder, setFolder] = useState<FolderLike | null>(null);
-  const [picking, setPicking] = useState(false);
-  const [creating, setCreating] = useState(false);
+export function FirstRun({ onUseBrowserOnly, googleReady = false, onDriveChosen }: FirstRunProps) {
   const [driveBusy, setDriveBusy] = useState(false);
   const [error, setError] = useState("");
-
-  const folderCapable = supportsFolder();
-
-  // Esc volta à entrada, como no protótipo.
-  useEffect(() => {
-    if (view === "entry") return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setView("entry");
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [view]);
 
   // O popup do Google so abre dentro do gesto do usuario: o script do GIS
   // precisa chegar antes do clique, nao durante.
   useEffect(() => {
     if (googleReady) void preloadGoogle();
   }, [googleReady]);
-
-  const chooseFolder = async () => {
-    setError("");
-    setView("folder");
-    setPicking(true);
-    try {
-      setFolder(await pickFolder());
-    } catch (err) {
-      // Cancelar não é falha: volta ao estado inicial sem erro.
-      setView("entry");
-      if (!isAbortError(err)) setError("Não foi possível abrir a pasta. Tente de novo.");
-    } finally {
-      setPicking(false);
-    }
-  };
-
-  const repickFolder = async () => {
-    setError("");
-    setPicking(true);
-    try {
-      setFolder(await pickFolder());
-    } catch (err) {
-      if (!isAbortError(err)) setError("Não foi possível abrir a pasta. Tente de novo.");
-    } finally {
-      setPicking(false);
-    }
-  };
-
-  const createVault = async () => {
-    if (!folder) return;
-    setCreating(true);
-    setError("");
-    try {
-      await onFolderChosen(folder);
-    } catch {
-      setError("Não foi possível criar o cofre. Tente de novo.");
-    } finally {
-      setCreating(false);
-    }
-  };
 
   const chooseDrive = async () => {
     if (!onDriveChosen) return;
@@ -433,8 +354,8 @@ export function FirstRun({
 
       <section className="first-run-access" aria-live="polite">
         <div className="first-run-access-inner">
-          <div className="first-run-stage" key={view}>
-            {view === "entry" && (
+          <div className="first-run-stage">
+            {(
               <>
                 <div className="first-run-google-row">
                   <button
@@ -456,175 +377,29 @@ export function FirstRun({
                   {!googleReady && <span className="first-run-soon">em breve</span>}
                 </div>
 
-                <div className="first-run-rule">ou use só neste computador</div>
+                <button
+                  type="button"
+                  className="first-run-btn"
+                  onClick={onUseBrowserOnly}
+                >
+                  Continuar offline
+                </button>
 
-                {folderCapable ? (
-                  <button
-                    type="button"
-                    className="first-run-linkbtn"
-                    onClick={chooseFolder}
-                  >
-                    Escolher pasta…
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    className="first-run-linkbtn"
-                    onClick={() => setView("browser")}
-                  >
-                    Seguir neste navegador
-                  </button>
-                )}
-
-                {folderCapable ? (
-                  <p className="first-run-fine">
-                    As notas ficam só neste navegador; outro computador não as recupera. Entrar
-                    com Google depois leva tudo para o Drive.
-                  </p>
-                ) : (
-                  <p className="first-run-fine">
-                    O cofre fica só aqui, e o backup é um arquivo que você baixa; outro
-                    computador não as recupera.
-                  </p>
-                )}
+                <p className="first-run-fine">
+                  Offline: as notas, os áudios e as imagens ficam neste navegador, neste
+                  computador. Para levar para outro aparelho, entre com o Google.
+                </p>
 
                 {error && (
                   <p className="first-run-error" role="alert">
                     {error}
                   </p>
                 )}
-
-                {folderCapable && (
-                  <div className="first-run-tiny-links">
-                    <button
-                      type="button"
-                      className="first-run-linkbtn"
-                      onClick={() => setView("browser")}
-                    >
-                      Usar só neste navegador
-                    </button>
-                  </div>
-                )}
               </>
             )}
 
-            {view === "folder" && (
-              <>
-                <button
-                  type="button"
-                  className="first-run-linkbtn first-run-back"
-                  onClick={() => setView("entry")}
-                >
-                  ← Voltar
-                </button>
-
-                {picking ? (
-                  <div className="first-run-thinking">
-                    <span className="first-run-spinner" aria-hidden="true" />
-                    Abrindo seletor de pasta…
-                  </div>
-                ) : (
-                  folder && (
-                    <>
-                      <div className="first-run-pathbox">
-                        <svg
-                          width="16"
-                          height="16"
-                          viewBox="0 0 16 16"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="1.3"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          aria-hidden="true"
-                        >
-                          <path d="M1.8 12.6V3.4c0-.6.5-1.2 1.2-1.2h3l1.6 1.8h4.8c.7 0 1.2.6 1.2 1.2v7.4c0 .7-.5 1.2-1.2 1.2H3c-.7 0-1.2-.5-1.2-1.2z" />
-                        </svg>
-                        <span className="first-run-path">{folder.name}</span>
-                        <span className="first-run-state">
-                          <svg
-                            width="13"
-                            height="13"
-                            viewBox="0 0 16 16"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="1.7"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            aria-hidden="true"
-                          >
-                            <path d="M3 8.5 6.3 12 13 4.8" />
-                          </svg>
-                          escolhida
-                        </span>
-                      </div>
-
-                      <p className="first-run-fine">
-                        O cofre fica espelhado nesta pasta. Nada sobe enquanto você não entrar
-                        com Google.
-                      </p>
-
-                      {error && (
-                        <p className="first-run-error" role="alert">
-                          {error}
-                        </p>
-                      )}
-
-                      <div className="first-run-folder-actions">
-                        <button
-                          type="button"
-                          className="first-run-btn first-run-btn-primary"
-                          autoFocus
-                          disabled={creating}
-                          onClick={createVault}
-                        >
-                          {creating ? "Criando cofre…" : "Criar cofre aqui"}
-                        </button>
-                        <button type="button" className="first-run-linkbtn" onClick={repickFolder}>
-                          Trocar pasta
-                        </button>
-                      </div>
-                    </>
-                  )
-                )}
-              </>
-            )}
-
-            {view === "browser" && (
-              <>
-                <button
-                  type="button"
-                  className="first-run-linkbtn first-run-back"
-                  onClick={() => setView("entry")}
-                >
-                  ← Voltar
-                </button>
-
-                <p className="first-run-fine">
-                  As notas ficam só neste navegador; outro computador não as recupera.
-                </p>
-
-                <button
-                  type="button"
-                  className="first-run-btn first-run-btn-primary"
-                  autoFocus
-                  onClick={onUseBrowserOnly}
-                >
-                  Continuar
-                </button>
-              </>
-            )}
           </div>
 
-          <div className="first-run-own-row">
-            <button
-              type="button"
-              className="first-run-linkbtn first-run-own"
-              onClick={onSelfHosted}
-            >
-              Já tenho uma instalação própria
-            </button>
-          </div>
           <p className="first-run-legal">
             <a className="first-run-linkbtn" href="/privacidade">
               Privacidade
