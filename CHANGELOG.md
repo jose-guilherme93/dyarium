@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.10.0](https://github.com/jose-guilherme93/dyarium/compare/v0.9.0...v0.10.0) (2026-11-30)
+
+
+### Features
+
+* proxy de IA no Worker e Worker renomeado (0.9.1) ([fd0a403](https://github.com/jose-guilherme93/dyarium/commit/fd0a4039bd8a81fabe87e5aab93a0ff34f23f434))
+* **worker:** proxy de IA para quebrar o CORS e Worker renomeado ([07cc34a](https://github.com/jose-guilherme93/dyarium/commit/07cc34acff039849fa1966e50d5befe27e1bafe1))
+
 ## [0.9.0](https://github.com/jose-guilherme93/dyarium/compare/v0.8.6...v0.9.0) (2026-11-30)
 
 
