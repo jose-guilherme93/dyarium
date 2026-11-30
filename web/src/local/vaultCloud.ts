@@ -543,13 +543,17 @@ export async function openDriveVault(
   if (!existe || options.sync === "now") {
     const synced = await syncVaultToDrive(root, options);
     // O sync acabou de gravar o cofre: o resumo lido agora e o de verdade.
+    const depois = await readVaultManifest(root);
+    await escreverDiagnostico(root, depois, restored, restored?.ilegiveis ?? 0);
     return {
       restored,
       synced,
-      summary: resumoDoManifest(await readVaultManifest(root)),
+      summary: resumoDoManifest(depois),
       background: null,
     };
   }
+
+  await escreverDiagnostico(root, manifest, restored, restored?.ilegiveis ?? 0);
 
   return {
     restored,
@@ -860,6 +864,47 @@ export async function restoreCoversFromVault(
     avisarProgresso(options, done, total);
   }
   return { restored, skipped };
+}
+
+/**
+ * Escreve o que o app enxerga nesta pasta. Serve para separar "a pasta esta
+ * vazia" de "a pasta e outra": o arquivo aparece no Drive do usuario e diz
+ * quantos filhos, quais nomes, se ha key.txt/manifest e quantas notas vieram.
+ */
+async function escreverDiagnostico(
+  alvo: VaultFolderLike,
+  manifest: VaultManifest | null,
+  resumo: RestoreDriveResult | null,
+  ilegiveis: number,
+): Promise<void> {
+  try {
+    const entradas = alvo.entries ? await alvo.entries() : [];
+    const notasManifest = manifest
+      ? manifest.files.filter((arquivo) => arquivo.kind === "note" || arquivo.kind === "chapter")
+          .length
+      : 0;
+    const linhas = [
+      "dyarium - diagnostico do cofre (o app escreve este arquivo ao abrir)",
+      `quando: ${new Date().toISOString()}`,
+      `pasta: ${alvo.name}`,
+      `entradas na raiz: ${entradas.length}`,
+      `nomes: ${entradas.slice(0, 60).join(", ") || "(nenhum)"}`,
+      `key.txt: ${entradas.includes(KEY_FILE) ? "sim" : "nao"}`,
+      `manifest: ${manifest ? `${manifest.files.length} arquivos, ${notasManifest} notas` : "ausente"}`,
+      `retrato: ${
+        resumo
+          ? `created=${resumo.created} updated=${resumo.updated} notebooks=${
+              resumo.notebooks.created + resumo.notebooks.updated
+            } analyses=${resumo.analyses}`
+          : "nao lido"
+      }`,
+      `ilegiveis: ${ilegiveis}`,
+    ];
+    await escrever(alvo, "dyarium-diagnostico.txt", linhas.join("\n"));
+  } catch (causa) {
+    // Diagnostico nao pode derrubar a abertura.
+    console.warn("[drive] nao foi possivel escrever o diagnostico", causa);
+  }
 }
 
 /** Ha cofre do Dyarium nesta pasta? O `key.txt` e a marca. */
