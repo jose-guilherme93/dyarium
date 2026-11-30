@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.8.2](https://github.com/jose-guilherme93/dyarium/compare/v0.8.1...v0.8.2) (2026-11-30)
+
+
+### Bug Fixes
+
+* cofre abre com o que esta na pasta (0.8.2) ([8d4f05f](https://github.com/jose-guilherme93/dyarium/commit/8d4f05fed66b43ba75f88e6313adb76f022dfbe1))
+* **web:** cofre recupera nota do arquivo quando o retrato nao a tem ([d4e3caa](https://github.com/jose-guilherme93/dyarium/commit/d4e3caa9afe87c417a00a5f2f06421398f0c913c))
+* **web:** painel do Drive mostra o cofre da nuvem e nao esconde falha ([2abbffa](https://github.com/jose-guilherme93/dyarium/commit/2abbffab7988f2aa2e7ef2d2b2bbe21a654df7af))
+
 ## [0.8.1](https://github.com/jose-guilherme93/dyarium/compare/v0.8.0...v0.8.1) (2026-11-27)
 
 
