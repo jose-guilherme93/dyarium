@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.9.0](https://github.com/jose-guilherme93/dyarium/compare/v0.8.6...v0.9.0) (2026-11-30)
+
+
+### Features
+
+* entrada só com Google ou offline (0.9.0) ([d2006fa](https://github.com/jose-guilherme93/dyarium/commit/d2006fac4d86777223a0c1c29e9317dec4601d03))
+* **web:** entrada so com Google ou offline, sem pasta e sem token ([9872a43](https://github.com/jose-guilherme93/dyarium/commit/9872a43a68dc539b9c431f3b11ab97227b9960d7))
+
 ## [0.8.6](https://github.com/jose-guilherme93/dyarium/compare/v0.8.5...v0.8.6) (2026-11-30)
 
 
