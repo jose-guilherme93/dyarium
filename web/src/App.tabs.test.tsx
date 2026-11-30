@@ -40,7 +40,7 @@ async function abrirApp(esperando = "Primeira"): Promise<{
   vista: ReturnType<typeof render>;
   sidebar: HTMLElement;
 }> {
-  localStorage.setItem("dyarium.onboarded", "1");
+  localStorage.setItem("dyarium.mode", "offline");
   const vista = render(<App />);
   const sidebar = await screen.findByRole("complementary", { name: /Navegação principal/ });
   await within(sidebar).findByText(esperando);

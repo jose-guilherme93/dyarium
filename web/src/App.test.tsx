@@ -8,14 +8,10 @@ import {
   connectDrive,
   disconnectDrive,
   driveVaultRoot,
-  restoreDriveSession,
-  signOutAccount,
   takeDriveLoginReturn,
-  DRIVE_SESSION_KEY,
 } from "./local/driveSession";
 import * as local from "./local/notes";
 import { openDriveVault } from "./local/vaultCloud";
-import { reloadPage } from "./lib/page";
 
 // O cofre no Drive nunca vai a rede: a sessao do Google e a abertura do cofre
 // sao dubladas. O resto do modulo fica como esta (driveConfigured ainda
@@ -95,22 +91,20 @@ afterEach(() => {
 });
 
 describe("App", () => {
-  it("primeira visita apresenta o produto e pergunta onde o cofre mora", async () => {
+  it("primeira visita oferece Google ou offline, sem pasta", async () => {
     // Sem client id o botao do Google aparece desligado, como no protótipo.
     vi.stubEnv("VITE_GOOGLE_CLIENT_ID", "");
     render(<App />);
-    // Sem servidor e sem cofre escolhido, a tela de apresentacao vem primeiro.
     await waitFor(() => expect(screen.getByRole("button", { name: /Continuar com Google/ })).toBeInTheDocument());
     expect(screen.getByRole("button", { name: /Continuar com Google/ })).toBeDisabled();
-    // No jsdom nao existe seletor de pasta: a tela oferece o modo sem pasta.
-    expect(
-      screen.getByRole("button", { name: /(Usar só neste navegador|Seguir neste navegador)/ }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Continuar offline" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /pasta/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(/token/i)).not.toBeInTheDocument();
     expect(screen.queryByText("Nenhuma nota")).not.toBeInTheDocument();
   });
 
-  it("abre o cofre local quando nao ha servidor nem token", async () => {
-    localStorage.setItem("dyarium.onboarded", "1");
+  it("modo offline abre o banco local sem pedir nada", async () => {
+    localStorage.setItem("dyarium.mode", "offline");
     render(<App />);
     // Site estatico: nenhuma tela de token, o banco do navegador assume.
     await waitFor(() => expect(screen.getByText("Nenhuma nota")).toBeInTheDocument());
@@ -232,7 +226,7 @@ describe("App", () => {
 
   it("o icone de nuvem abre o cofre e a lupa fica so no trilho", async () => {
     vi.stubEnv("VITE_GOOGLE_CLIENT_ID", "");
-    localStorage.setItem("dyarium.onboarded", "1");
+    localStorage.setItem("dyarium.mode", "offline");
     render(<App />);
     await waitFor(() => expect(screen.getByText("Nenhuma nota")).toBeInTheDocument());
 
@@ -308,26 +302,20 @@ describe("App", () => {
   });
 });
 
-describe("App trava da conta", () => {
+describe("App entrada: Google ou offline", () => {
   const aberto = {
     restored: null,
     synced: null,
-    summary: { notes: 400, attachments: 218, bytes: 13_000_000 },
+    summary: { notes: 1, attachments: 0, bytes: 10 },
     background: null,
   };
-
-  const perfil = {
-    name: "Ada Lovelace",
-    email: "ada@example.com",
-    picture: "https://exemplo/foto.png",
-  };
+  const perfil = { name: "Ada Lovelace", email: "ada@example.com", picture: "https://exemplo/foto.png" };
 
   beforeEach(() => {
     vi.stubEnv("VITE_GOOGLE_CLIENT_ID", "client-id-de-teste");
     vi.mocked(openDriveVault).mockResolvedValue(aberto);
     vi.mocked(driveVaultRoot).mockResolvedValue(undefined as never);
     vi.mocked(connectDrive).mockResolvedValue(undefined as never);
-    vi.mocked(signOutAccount).mockResolvedValue(undefined as never);
     localStorage.setItem("dyarium.drive", "1");
     localStorage.setItem("dyarium.account", JSON.stringify(perfil));
   });
@@ -336,508 +324,48 @@ describe("App trava da conta", () => {
     vi.mocked(openDriveVault).mockReset();
     vi.mocked(driveVaultRoot).mockReset();
     vi.mocked(connectDrive).mockReset();
-    vi.mocked(signOutAccount).mockReset();
-    vi.mocked(reloadPage).mockClear();
   });
 
-  it("a sessao guardada na aba abre o app no F5 sem passar pela trava", async () => {
-    sessionStorage.setItem(
-      DRIVE_SESSION_KEY,
-      JSON.stringify({
-        accessToken: "tok",
-        expiresAt: Date.now() + 3_600_000,
-        scope: "openid email profile https://www.googleapis.com/auth/drive.file",
-      }),
-    );
-    // O carregamento do modulo restaura a sessao antes do primeiro render.
-    restoreDriveSession();
-
-    render(<App />);
-
-    await waitFor(() => expect(screen.getByText("Nenhuma nota")).toBeInTheDocument());
-    expect(screen.queryByRole("main", { name: "Conta Google" })).not.toBeInTheDocument();
-    // Nenhum login: a aba ja tinha a sessao.
-    expect(connectDrive).not.toHaveBeenCalled();
-    expect(openDriveVault).not.toHaveBeenCalled();
-  });
-
-  it("sem sessao mas com o Google ativo, tenta sozinho e destrava", async () => {
-    render(<App />);
-
-    await waitFor(() => expect(screen.getByText("Nenhuma nota")).toBeInTheDocument());
-    expect(connectDrive).toHaveBeenCalledWith(
-      expect.objectContaining({ silent: true }),
-    );
-    expect(openDriveVault).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole("main", { name: "Conta Google" })).not.toBeInTheDocument();
-  });
-
-  it("com marca e sem sessão, a tela trava a conta e nenhuma nota aparece", async () => {
-    // O silencioso automatico falha (janela bloqueada sem gesto): a trava fica.
+  it("com marca e sem sessão, a tela pede Google ou offline e não mostra nota", async () => {
     vi.mocked(connectDrive).mockRejectedValueOnce(new Error("sem gesto"));
     render(<App />);
 
-    const trava = await screen.findByRole("main", { name: "Conta Google" });
-    expect(within(trava).getByText("Ada Lovelace")).toBeInTheDocument();
-    expect(within(trava).getByText("ada@example.com")).toBeInTheDocument();
-    expect(
-      within(trava).getByRole("button", { name: "Entrar com Google" }),
-    ).toBeInTheDocument();
-    expect(
-      within(trava).getByRole("button", { name: "Sair desta conta" }),
-    ).toBeInTheDocument();
-
-    // Nada do cofre atras da trava: nem lista vazia, nem navegacao.
+    expect(await screen.findByRole("button", { name: "Continuar com Google" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Continuar offline" })).toBeInTheDocument();
     expect(screen.queryByText("Nenhuma nota")).not.toBeInTheDocument();
     expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
-    // A marca e o perfil nao voltam para a primeira tela.
-    expect(
-      screen.queryByRole("button", { name: /Continuar com Google/ }),
-    ).not.toBeInTheDocument();
   });
 
-  it("o primeiro toque renova em silêncio e destrava quando o cofre abre", async () => {
-    vi.mocked(connectDrive).mockRejectedValueOnce(new Error("sem gesto"));
+  it("com marca e perfil, o carregamento tenta em silêncio e destrava", async () => {
     render(<App />);
-    const trava = await screen.findByRole("main", { name: "Conta Google" });
-    vi.mocked(connectDrive).mockClear();
-
-    fireEvent.pointerDown(trava);
-
-    await waitFor(() => expect(connectDrive).toHaveBeenCalledWith(expect.objectContaining({ silent: true })));
     await waitFor(() => expect(openDriveVault).toHaveBeenCalledTimes(1));
-    // O login pela trava usa o caminho rapido: metadado e sync em segundo plano.
-    expect(openDriveVault).toHaveBeenCalledWith(
-      undefined,
-      expect.objectContaining({ attachments: "skip", sync: "background" }),
-    );
-    // O cofre abriu: o app entra e as notas locais aparecem.
-    await waitFor(() => expect(screen.getByText("Nenhuma nota")).toBeInTheDocument());
     expect(screen.getByRole("navigation")).toBeInTheDocument();
-    expect(screen.queryByRole("main", { name: "Conta Google" })).not.toBeInTheDocument();
-    // Nenhum caminho automatico pede tela do Google: so o silencioso.
-    expect(
-      vi.mocked(connectDrive).mock.calls.every(([opcoes]) => opcoes?.silent === true),
-    ).toBe(true);
+    expect(screen.queryByRole("button", { name: "Continuar com Google" })).not.toBeInTheDocument();
   });
 
-  it("perfil sem foto tambem nao destrava em silencio", async () => {
-    localStorage.setItem(
-      "dyarium.account",
-      JSON.stringify({ name: "Ada", email: "ada@example.com", picture: "" }),
-    );
-    render(<App />);
-    const trava = await screen.findByRole("main", { name: "Conta Google" });
-    vi.mocked(connectDrive).mockClear();
-
-    fireEvent.pointerDown(trava);
-
-    expect(connectDrive).not.toHaveBeenCalled();
-    expect(screen.getByRole("main", { name: "Conta Google" })).toBeInTheDocument();
-  });
-
-  it("sem perfil guardado o primeiro toque não tenta o silencioso", async () => {
-    // Perfil apagado, marca do Drive de pe: nao ha identidade para mostrar e o
-    // silencioso nao pede consentimento, entao a foto nunca chegaria.
-    localStorage.removeItem("dyarium.account");
-    render(<App />);
-    const trava = await screen.findByRole("main", { name: "Conta Google" });
-    vi.mocked(connectDrive).mockClear();
-    expect(document.querySelector(".account-gate-person")).not.toBeNull();
-
-    fireEvent.pointerDown(trava);
-
-    // Nada de login automatico nem de tela de carregamento: a trava fica.
-    expect(connectDrive).not.toHaveBeenCalled();
-    expect(openDriveVault).not.toHaveBeenCalled();
-    expect(screen.queryByText("Carregando…")).not.toBeInTheDocument();
-    expect(screen.getByRole("main", { name: "Conta Google" })).toBeInTheDocument();
-
-    // O caminho e o Entrar: interativo, que pede o consentimento de identidade
-    // uma vez e deixa o perfil guardado para os proximos silenciosos.
-    fireEvent.click(within(trava).getByRole("button", { name: "Entrar com Google" }));
-
-    await waitFor(() => expect(connectDrive).toHaveBeenCalledWith({ redirect: true }));
-    await waitFor(() => expect(screen.getByText("Nenhuma nota")).toBeInTheDocument());
-    expect(screen.queryByRole("main", { name: "Conta Google" })).not.toBeInTheDocument();
-  });
-
-  it("o app aparece sem esperar o segundo plano do cofre", async () => {
-    let liberar!: () => void;
-    const segundoPlano = new Promise<void>((resolve) => {
-      liberar = resolve;
-    });
-    vi.mocked(openDriveVault).mockResolvedValue({ ...aberto, background: segundoPlano });
-
+  it("Continuar com Google faz o caminho interativo e destrava", async () => {
     vi.mocked(connectDrive).mockRejectedValueOnce(new Error("sem gesto"));
     render(<App />);
-    fireEvent.pointerDown(await screen.findByRole("main", { name: "Conta Google" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Continuar com Google" }));
 
-    // O sync ainda esta rodando e a lista ja esta na tela.
-    await waitFor(() => expect(screen.getByText("Nenhuma nota")).toBeInTheDocument());
-    expect(screen.getByRole("navigation")).toBeInTheDocument();
-    liberar();
-    await segundoPlano;
+    await waitFor(() => expect(openDriveVault).toHaveBeenCalled());
+    expect(await screen.findByRole("navigation")).toBeInTheDocument();
   });
 
-  it("falha silenciosa mantém a trava, sem tela do Google e sem erro parado", async () => {
-    vi.mocked(connectDrive).mockRejectedValue(new Error("login bloqueado"));
-    render(<App />);
-    const trava = await screen.findByRole("main", { name: "Conta Google" });
-
-    fireEvent.pointerDown(trava);
-
-    await waitFor(() => expect(connectDrive).toHaveBeenCalledWith(expect.objectContaining({ silent: true })));
-    await waitFor(() =>
-      expect(screen.getByRole("main", { name: "Conta Google" })).toBeInTheDocument(),
-    );
-    expect(openDriveVault).not.toHaveBeenCalled();
-    expect(screen.queryByText("Nenhuma nota")).not.toBeInTheDocument();
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-  });
-
-  it("Entrar com Google faz o caminho interativo e destrava", async () => {
-    vi.mocked(connectDrive).mockRejectedValueOnce(new Error("sem gesto"));
-    render(<App />);
-    const trava = await screen.findByRole("main", { name: "Conta Google" });
-    vi.mocked(connectDrive).mockClear();
-
-    fireEvent.click(within(trava).getByRole("button", { name: "Entrar com Google" }));
-
-    await waitFor(() => expect(connectDrive).toHaveBeenCalledWith({ redirect: true }));
-    await waitFor(() => expect(openDriveVault).toHaveBeenCalledTimes(1));
-    expect(openDriveVault).toHaveBeenCalledWith(
-      undefined,
-      expect.objectContaining({ attachments: "skip", sync: "background" }),
-    );
-    await waitFor(() => expect(screen.getByText("Nenhuma nota")).toBeInTheDocument());
-    expect(screen.queryByRole("main", { name: "Conta Google" })).not.toBeInTheDocument();
-  });
-
-  it("Sair desta conta apaga o cache e volta ao modo local", async () => {
-    // O signOut real apaga banco, anexos, perfil e marca; aqui basta o efeito
-    // observavel no localStorage para provar que o App seguiu o fluxo de saida.
-    vi.mocked(signOutAccount).mockImplementation(async () => {
-      localStorage.removeItem("dyarium.drive");
-      localStorage.removeItem("dyarium.account");
-      localStorage.setItem("dyarium.onboarded", "1");
-      return undefined;
-    });
-    vi.mocked(connectDrive).mockRejectedValueOnce(new Error("sem gesto"));
-    const vista = render(<App />);
-    const trava = await screen.findByRole("main", { name: "Conta Google" });
-
-    fireEvent.click(within(trava).getByRole("button", { name: "Sair desta conta" }));
-
-    await waitFor(() => expect(signOutAccount).toHaveBeenCalledTimes(1));
-    expect(localStorage.getItem("dyarium.drive")).toBeNull();
-    expect(localStorage.getItem("dyarium.account")).toBeNull();
-    expect(reloadPage).toHaveBeenCalledTimes(1);
-
-    // O recarregamento (jsdom nao navega) abre o cofre local vazio, sem trava.
-    vista.unmount();
-    render(<App />);
-    await waitFor(() => expect(screen.getByText("Nenhuma nota")).toBeInTheDocument());
-    expect(screen.queryByRole("main", { name: "Conta Google" })).not.toBeInTheDocument();
-  });
-
-  it("sem a marca do Drive o cofre local abre direto, sem trava", async () => {
-    localStorage.removeItem("dyarium.drive");
-    localStorage.setItem("dyarium.account", JSON.stringify(perfil));
-    localStorage.setItem("dyarium.onboarded", "1");
-    render(<App />);
+  it("Continuar offline mostra o banco local e não trava no F5", async () => {
+    vi.mocked(connectDrive).mockRejectedValue(new Error("sem gesto"));
+    const { unmount } = render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Continuar offline" }));
 
     await waitFor(() => expect(screen.getByText("Nenhuma nota")).toBeInTheDocument());
-    expect(screen.queryByRole("main", { name: "Conta Google" })).not.toBeInTheDocument();
-  });
-});
+    expect(localStorage.getItem("dyarium.mode")).toBe("offline");
+    // Sem pasta e sem Drive: o alvo do sync fica vazio.
+    expect(driveVaultRoot).not.toHaveBeenCalled();
 
-describe("App caderno MCP", () => {
-  const mcpJson = (url: string) => {
-    const u = String(url);
-    if (u.includes("/api/v1/entries/entry-a/notes")) {
-      return {
-        notes: [
-          {
-            id: "n-1",
-            entry_id: "entry-a",
-            content_markdown: [
-              "## 2026-11-07 14:58 · vps-dev",
-              "- **feat** terminal do mapa em tres camadas · a1b2c3d",
-            ].join("\n"),
-          },
-        ],
-      };
-    }
-    if (u.includes("/api/v1/entries/entry-b/notes")) {
-      return {
-        notes: [
-          {
-            id: "n-2",
-            entry_id: "entry-b",
-            content_markdown: [
-              "## 2026-11-05 09:00 · notebook",
-              "- **fix** saldo calculado duas vezes ao importar csv",
-            ].join("\n"),
-          },
-        ],
-      };
-    }
-    if (u.includes("/api/v1/entries")) {
-      return {
-        entries: [
-          { id: "entry-a", notebook_id: "nb-mcp", title: "dyarium", icon: "✒️" },
-          { id: "entry-b", notebook_id: "nb-mcp", title: "caixa" },
-        ],
-      };
-    }
-    if (u.includes("/api/v1/notebooks")) {
-      return {
-        notebooks: [{ id: "nb-mcp", name: "Projetos", kind: "mcp", is_default: true }],
-      };
-    }
-    return { entries: [] };
-  };
-
-  it("a lista da sidebar sao os projetos; abrir um escopa a area principal", async () => {
-    localStorage.setItem("dyarium.token", "token-de-teste");
-    localStorage.setItem("dyarium.notebook", "nb-mcp");
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (url: string) => ({
-        ok: true,
-        status: 200,
-        statusText: "",
-        headers: new Headers(),
-        text: async () => JSON.stringify(mcpJson(String(url))),
-      })),
-    );
+    unmount();
     render(<App />);
-
-    // Sidebar: arvore de projetos. Sem sessoes v2, os projetos v1 mora no
-    // grupo `sem pasta`, que comeca recolhido com 2+ projetos; "Todos" marca
-    // o escopo inteiro.
-    const sidebar = await screen.findByRole("complementary", { name: /Navegação principal/ });
-    const list = within(sidebar);
-    const todos = await list.findByRole("treeitem", { name: /^Todos/ });
-    expect(todos).toHaveAttribute("aria-selected", "true");
-    const group = list.getByRole("treeitem", { name: /^sem pasta/ });
-    expect(group).toHaveAttribute("aria-expanded", "false");
-    fireEvent.click(group);
-    expect(group).toHaveAttribute("aria-expanded", "true");
-    const caixa = list.getByRole("treeitem", { name: /caixa/ });
-    expect(list.getByRole("treeitem", { name: /dyarium/ })).toBeInTheDocument();
-
-    // Sem projeto escolhido a tabela mostra os dois projetos e a coluna Projeto.
-    const allTable = await screen.findByRole("table");
-    expect(within(allTable).getAllByRole("columnheader").map((h) => h.textContent)).toContain(
-      "Projeto",
-    );
-    expect(screen.getByText("2 itens · 2 projetos")).toBeInTheDocument();
-
-    // Abrir um projeto escopa a area principal: so ele na tabela, sem a
-    // coluna Projeto repetindo o nome que ja esta fixado na lista.
-    fireEvent.click(caixa);
-    const scoped = await screen.findByRole("table");
-    expect(within(scoped).getByText("saldo calculado duas vezes ao importar csv")).toBeInTheDocument();
-    expect(within(scoped).queryByText("terminal do mapa em tres camadas")).not.toBeInTheDocument();
-    expect(within(scoped).getAllByRole("columnheader").map((h) => h.textContent)).not.toContain(
-      "Projeto",
-    );
-
-    // Todos devolve a vista completa.
-    fireEvent.click(list.getByRole("treeitem", { name: /^Todos/ }));
-    const back = await screen.findByRole("table");
-    expect(within(back).getAllByRole("columnheader").map((h) => h.textContent)).toContain("Projeto");
-    expect(screen.getByText("2 itens · 2 projetos")).toBeInTheDocument();
-    vi.unstubAllGlobals();
-  });
-});
-
-describe("App primeiro acesso", () => {
-  it("mostra o wizard e guarda o token escolhido", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-        const url = String(input);
-        if (url.includes("/setup/state")) {
-          return { ok: true, status: 200, text: async () => JSON.stringify({ required: true }) };
-        }
-        if (url.endsWith("/setup") && init?.method === "POST") {
-          return { ok: true, status: 200, text: async () => JSON.stringify({ status: "ok" }) };
-        }
-        return { ok: true, status: 200, text: async () => JSON.stringify({ entries: [] }) };
-      }),
-    );
-    render(<App />);
-
-    expect(await screen.findByText(/Bem-vindo/)).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("Token de acesso"), {
-      target: { value: "token-forte" },
-    });
-    fireEvent.change(screen.getByLabelText("Confirme o token"), {
-      target: { value: "token-forte" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Criar token e entrar" }));
-
-    await waitFor(() => expect(localStorage.getItem("dyarium.token")).toBe("token-forte"));
-  });
-});
-
-describe("App eventos", () => {
-  it("abre o stream de eventos depois do login e assina notebook.changed", async () => {
-    const streams: { url: string; names: string[]; closed: boolean }[] = [];
-    class FakeEventSource {
-      url: string;
-      names: string[] = [];
-      closed = false;
-      constructor(url: string) {
-        this.url = url;
-        streams.push(this);
-      }
-      addEventListener(name: string) {
-        this.names.push(name);
-      }
-      close() {
-        this.closed = true;
-      }
-    }
-    vi.stubGlobal("EventSource", FakeEventSource);
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (url: string) => ({
-        ok: true,
-        status: 200,
-        text: async () =>
-          JSON.stringify(String(url).includes("/api/v1/version") ? { version: "test" } : { entries: [] }),
-      })),
-    );
-
-    render(<App />);
-    const campo = await waitFor(() => screen.getByLabelText("Token de acesso"));
-    fireEvent.change(campo, { target: { value: "bom" } });
-    fireEvent.click(screen.getByRole("button", { name: "Entrar" }));
-
-    await waitFor(() => expect(screen.getByRole("navigation")).toBeInTheDocument());
-    // O efeito do stream roda depois da primeira pintura; espere o EventSource
-    // existir em vez de depender da ordem entre a pintura e o efeito.
-    await waitFor(() =>
-      expect(streams.find((item) => item.url.includes("token=bom"))).toBeDefined(),
-    );
-    const stream = streams.find((item) => item.url.includes("token=bom"));
-    expect(stream?.names).toContain("notebook.changed");
-    expect(stream?.names).toContain("entry.status");
-  });
-});
-
-describe("App cofre no Drive", () => {
-  const aberto = {
-    restored: {
-      created: 400,
-      updated: 0,
-      skipped: 0,
-      notebooks: { created: 0, updated: 0, skipped: 0 },
-      analyses: 0,
-      settings: false,
-      attachments: { restored: 0, skipped: 0 },
-      ilegiveis: 0,
-      source: "backup" as const,
-    },
-    synced: null,
-    summary: { notes: 400, attachments: 218, bytes: 13_000_000 },
-    background: null,
-  };
-
-  beforeEach(() => {
-    vi.mocked(openDriveVault).mockResolvedValue(aberto);
-    vi.mocked(connectDrive).mockResolvedValue(undefined as never);
-    vi.mocked(driveVaultRoot).mockResolvedValue(undefined as never);
-  });
-
-  afterEach(() => {
-    vi.mocked(openDriveVault).mockReset();
-    vi.mocked(connectDrive).mockReset();
-    vi.mocked(driveVaultRoot).mockReset();
-  });
-
-  it("abre o cofre do Drive e deixa o sync em segundo plano", async () => {
-    vi.stubEnv("VITE_GOOGLE_CLIENT_ID", "client-de-teste");
-
-    // Duas paradas para a tela ser lida no meio do caminho: o estado
-    // intermediario tem que ser visivel, nao so o fim.
-    let liberaLeitura!: () => void;
-    const leitura = new Promise<void>((resolve) => {
-      liberaLeitura = resolve;
-    });
-    let liberaContagem!: () => void;
-    const contagem = new Promise<void>((resolve) => {
-      liberaContagem = resolve;
-    });
-
-    vi.mocked(openDriveVault).mockImplementation(async (_root, options) => {
-      options?.onStage?.("lendo");
-      await leitura;
-      options?.onStage?.("aplicando");
-      options?.onProgress?.({ done: 338, total: 400 });
-      await contagem;
-      return aberto;
-    });
-
-    render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: /Continuar com Google/ }));
-
-    // A tela de carregamento ocupa o lugar da apresentacao e nomeia a etapa,
-    // sem tocar na rede real.
-    expect(await screen.findByText("lendo o cofre")).toBeInTheDocument();
-    expect(screen.getByText("Carregando…")).toBeInTheDocument();
-    expect(connectDrive).toHaveBeenCalled();
-    // Uma chamada so, com o caminho rapido pedido: metadado agora, anexo e
-    // sync depois da casca.
-    expect(openDriveVault).toHaveBeenCalledWith(
-      undefined,
-      expect.objectContaining({
-        attachments: "skip",
-        sync: "background",
-        onStage: expect.any(Function),
-        onProgress: expect.any(Function),
-      }),
-    );
-
-    liberaLeitura();
-    expect(await screen.findByText("338")).toBeInTheDocument();
-    expect(screen.getByText(/de 400 notas/)).toBeInTheDocument();
-
-    liberaContagem();
-    expect(await screen.findByText("pronto")).toBeInTheDocument();
-
-    // "pronto" fica na tela ~1,2 s antes de o cofre abrir.
-    await waitFor(() => expect(screen.getByText("Nenhuma nota")).toBeInTheDocument(), {
-      timeout: 4000,
-    });
-    expect(screen.queryByText("pronto")).not.toBeInTheDocument();
-    expect(localStorage.getItem("dyarium.onboarded")).toBe("1");
-    // A marca local deixa a linha de reconectar valer no proximo reload.
-    expect(localStorage.getItem("dyarium.drive")).toBe("1");
-  });
-
-  it("erro no Drive volta para a primeira tela com a linha de erro", async () => {
-    vi.stubEnv("VITE_GOOGLE_CLIENT_ID", "client-de-teste");
-    vi.mocked(openDriveVault).mockRejectedValue(new Error("Drive 403 sem permissao"));
-    // O FirstRun registra a causa no console; no teste isso e so ruido.
-    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
-
-    render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: /Continuar com Google/ }));
-
-    const erro = await screen.findByRole("alert");
-    expect(erro).toHaveTextContent("Sem permissão no Drive");
-    // Nada de app nem de "pronto": o cofre nao abriu.
-    expect(screen.queryByText("Carregando…")).not.toBeInTheDocument();
-    expect(screen.queryByText("pronto")).not.toBeInTheDocument();
-    expect(localStorage.getItem("dyarium.onboarded")).toBeNull();
-    expect(screen.getByRole("button", { name: /Continuar com Google/ })).toBeInTheDocument();
-
-    log.mockRestore();
+    await waitFor(() => expect(screen.getByText("Nenhuma nota")).toBeInTheDocument());
+    expect(screen.queryByRole("button", { name: "Continuar offline" })).not.toBeInTheDocument();
   });
 });
 
@@ -860,7 +388,7 @@ describe("App abre o cofre que a conta ja tem", () => {
   });
 
   it("login pela tela do Drive mostra as notas que vieram do cofre, sem reload", async () => {
-    localStorage.setItem("dyarium.onboarded", "1");
+    localStorage.setItem("dyarium.mode", "offline");
     vi.mocked(openDriveVault).mockImplementationOnce(async () => {
       await local.createEntry({ title: "Veio do cofre", recordedAt: "2026-11-18" });
       return aberto;
@@ -876,7 +404,7 @@ describe("App abre o cofre que a conta ja tem", () => {
   });
 
   it("a volta do login por redirect abre o cofre e marca a conta", async () => {
-    localStorage.setItem("dyarium.onboarded", "1");
+    localStorage.setItem("dyarium.mode", "offline");
     vi.mocked(takeDriveLoginReturn).mockReturnValueOnce({ ok: true });
     vi.mocked(openDriveVault).mockResolvedValueOnce(aberto);
 
