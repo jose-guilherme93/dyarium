@@ -312,6 +312,7 @@ describe("cofre no Google Drive", () => {
       analyses: 0,
       settings: false,
       attachments: { restored: 0, skipped: 0 },
+      ilegiveis: 0,
       source: "backup",
     });
     expect(await ensureVaultCode()).toBe(codigo);
@@ -379,6 +380,40 @@ describe("cofre no Google Drive", () => {
     expect((await getRecording(primeira))?.text).toBe("texto que so existe no arquivo");
     expect((await getRecording(segunda))?.text).toBe("segundo corpo");
     expect((await getRecording(primeira))?.title).toBe("Reuniao de quinta");
+  });
+
+  it("state.enc vazio nao esconde o backup.enc que tem as notas", async () => {
+    // Um sync antigo num navegador sem banco reescreveu o state.enc vazio; o
+    // v1 continuava com o cofre. Ler so o state perdia tudo.
+    const pasta = pastaEmMemoria();
+    await novaNota("Do v1", "texto do v1");
+    await novaNota("Segunda", "outro corpo");
+    await escreverCofreCompleto(pasta);
+    const codigo = normalizeRecoveryCode(decoder.decode(pasta.arquivos.get(KEY_FILE)!));
+    const chave = await vaultKeyFromCode(codigo);
+    pasta.arquivos.set(
+      STATE_FILE,
+      await sealSnapshot(
+        {
+          version: 2,
+          vaultId: await vaultIdFromCode(codigo),
+          createdAt: new Date().toISOString(),
+          notes: [],
+          notebooks: [],
+          analyses: [],
+        },
+        chave,
+      ),
+    );
+    await registerNodeDatabase();
+
+    const resumo = await restoreVaultFromDrive(pasta);
+
+    expect(resumo.created).toBe(2);
+    expect((await local.listEntries()).map((item) => item.title).sort()).toEqual([
+      "Do v1",
+      "Segunda",
+    ]);
   });
 
   it("sem manifest, recupera as notas lendo a propria pasta", async () => {
@@ -470,6 +505,7 @@ describe("abrir o cofre do Drive", () => {
       analyses: 0,
       settings: false,
       attachments: { restored: 0, skipped: 0 },
+      ilegiveis: 0,
       source: "backup",
     });
     // A abertura volta antes do sync: o app aparece e o sync segue atras.
@@ -1111,6 +1147,7 @@ describe("restauracao de anexos do cofre", () => {
       analyses: 1,
       settings: true,
       attachments: { restored: 0, skipped: 0 },
+      ilegiveis: 0,
       source: "state",
     });
     const cadernoLocal = await getLocalNotebook(caderno.id);
@@ -1176,6 +1213,7 @@ describe("restauracao de anexos do cofre", () => {
       analyses: 0,
       settings: false,
       attachments: { restored: 0, skipped: 0 },
+      ilegiveis: 0,
       source: "backup",
     });
     expect((await local.listNotes(nota.id))[0].content_markdown).toBe("corpo que volta");

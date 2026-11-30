@@ -131,6 +131,11 @@ export function VaultView({
         onProgress: (contagem) => setProgress(contagem),
       });
       rememberDriveVault(aberto.summary);
+      if (aberto.restored && aberto.restored.ilegiveis > 0) {
+        setError(
+          `${aberto.restored.ilegiveis} ${aberto.restored.ilegiveis === 1 ? "arquivo" : "arquivos"} do Drive não puderam ser lidos`,
+        );
+      }
       await flushVaultSync();
       clearVaultActivityError();
       onConnected?.();
@@ -168,6 +173,11 @@ export function VaultView({
         onProgress: (contagem) => setProgress(contagem),
       });
       rememberDriveVault(aberto.summary);
+      if (aberto.restored && aberto.restored.ilegiveis > 0) {
+        setError(
+          `${aberto.restored.ilegiveis} ${aberto.restored.ilegiveis === 1 ? "arquivo" : "arquivos"} do Drive não puderam ser lidos`,
+        );
+      }
       clearVaultActivityError();
       onConnected?.();
       if (!alive.current) return;

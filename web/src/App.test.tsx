@@ -740,6 +740,7 @@ describe("App cofre no Drive", () => {
       analyses: 0,
       settings: false,
       attachments: { restored: 0, skipped: 0 },
+      ilegiveis: 0,
       source: "backup" as const,
     },
     synced: null,

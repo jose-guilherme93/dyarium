@@ -29,10 +29,11 @@ import {
   vaultIdFromCode,
   type RestoreResult,
   type StepProgress,
+  type VaultSnapshot,
 } from "./backup";
 import { rememberDriveVault } from "./driveMark";
 import { driveVaultRoot } from "./driveSession";
-import { BACKUP_FILE, KEY_FILE, STATE_FILE } from "./folder";
+import { BACKUP_FILE, KEY_FILE, STATE_FILE, type FileHandleLike } from "./folder";
 import { runVaultSync, setVaultWriteHook, type SyncResult } from "./folderSync";
 import { ATTACHMENTS_STORE, COVERS_STORE, storeGet, storeList, storeSetMany } from "../lib/idb";
 import { saveAttachmentBlob, type StoredAttachment } from "./attachments";
@@ -113,6 +114,8 @@ export interface CoverRestoreResult {
 export interface RestoreDriveResult extends RestoreResult {
   /** Anexos (audio e imagem) que voltaram do cofre para o IndexedDB. */
   attachments: AttachmentRestoreResult;
+  /** Arquivos de nota que existem na pasta e nao puderam ser lidos. */
+  ilegiveis: number;
   /** `state` quando o retrato completo existia; `backup` no cofre antigo. */
   source: "state" | "backup";
 }
@@ -316,8 +319,8 @@ async function idDoCaminho(path: string): Promise<string> {
 async function recuperarDaArvore(
   folder: VaultFolderLike,
   chave: CryptoKey,
-): Promise<number> {
-  if (!folder.getDirectoryHandle || !folder.entries) return 0;
+): Promise<{ recuperadas: number; ilegiveis: number }> {
+  if (!folder.getDirectoryHandle || !folder.entries) return { recuperadas: 0, ilegiveis: 0 };
   const arquivos: string[] = [];
   const visitar = async (dir: string, profundidade: number): Promise<void> => {
     if (profundidade > 4) return;
@@ -343,6 +346,7 @@ async function recuperarDaArvore(
   await visitar("", 0);
 
   let recuperadas = 0;
+  let ilegiveis = 0;
   for (const caminho of arquivos) {
     try {
       const id = await idDoCaminho(caminho);
@@ -350,10 +354,27 @@ async function recuperarDaArvore(
       const atualizado = /^\d{4}-\d{2}-\d{2}$/.test(dia) ? `${dia}T00:00:00.000Z` : dia;
       if (await notaDoArquivo(folder, chave, id, caminho, atualizado)) recuperadas += 1;
     } catch {
-      // Um arquivo ilegivel nao impede os outros.
+      // Arquivo ilegivel: conta e segue; a tela mostra o numero.
+      ilegiveis += 1;
     }
   }
-  return recuperadas;
+  return { recuperadas, ilegiveis };
+}
+
+/** Soma dois resumos de restauracao (um por retrato lido). */
+function somarResumos(a: RestoreResult, b: RestoreResult): RestoreResult {
+  return {
+    created: a.created + b.created,
+    updated: a.updated + b.updated,
+    skipped: a.skipped + b.skipped,
+    notebooks: {
+      created: a.notebooks.created + b.notebooks.created,
+      updated: a.notebooks.updated + b.notebooks.updated,
+      skipped: a.notebooks.skipped + b.notebooks.skipped,
+    },
+    analyses: a.analyses + b.analyses,
+    settings: a.settings || b.settings,
+  };
 }
 
 /**
@@ -380,34 +401,58 @@ export async function restoreVaultFromDrive(
   await setVaultCode(codigo);
 
   const stateHandle = await alvo.getFileHandle(STATE_FILE).catch(() => null);
-  const backupHandle = stateHandle
-    ? null
-    : await alvo.getFileHandle(BACKUP_FILE).catch(() => {
-        throw new Error("o cofre do Drive nao tem retrato (backup.enc)");
-      });
-  const retratoHandle = stateHandle ?? backupHandle;
-  if (!retratoHandle) throw new Error("o cofre do Drive nao tem retrato");
-  const sealed = new Uint8Array(await (await retratoHandle.getFile()).arrayBuffer());
-  if (sealed.length === 0) throw new Error(`${stateHandle ? STATE_FILE : BACKUP_FILE} esta vazio`);
+  const backupHandle = await alvo.getFileHandle(BACKUP_FILE).catch(() => null);
+  if (!stateHandle && !backupHandle) throw new Error("o cofre do Drive nao tem retrato (backup.enc)");
 
   avisarStage(options, "decifrando");
   const chave = await vaultKeyFromCode(codigo);
-  const snapshot = await openSnapshot(sealed, chave);
   const manifest =
     options.manifest !== undefined ? options.manifest : await readVaultManifest(alvo);
 
-  avisarStage(options, "aplicando");
-  const resumo = await applySnapshot(snapshot, { onProgress: options.onProgress });
+  // O `state.enc` manda quando tem nota. O `backup.enc` v1 ainda entra quando
+  // lista mais notas que o v2: um sync antigo num navegador sem banco reescrevia
+  // o `state.enc` vazio e o v1 continuava com o cofre inteiro.
+  const lerRetrato = async (handle: FileHandleLike | null): Promise<VaultSnapshot | null> => {
+    if (!handle) return null;
+    try {
+      const sealed = new Uint8Array(await (await handle.getFile()).arrayBuffer());
+      return sealed.length === 0 ? null : await openSnapshot(sealed, chave);
+    } catch (causa) {
+      console.warn("[drive] retrato ilegivel", causa);
+      return null;
+    }
+  };
+  const estado = await lerRetrato(stateHandle);
+  const backup = await lerRetrato(backupHandle);
+  const retratos = [estado];
+  if (backup && (!estado || backup.notes.length > estado.notes.length)) {
+    retratos.push(backup);
+  }
+  let resumo: RestoreResult | null = null;
+  let notasNosRetratos = 0;
+  for (const snapshot of retratos) {
+    if (!snapshot) continue;
+    notasNosRetratos = Math.max(notasNosRetratos, snapshot.notes.length);
+    avisarStage(options, "aplicando");
+    const parcial = await applySnapshot(snapshot, { onProgress: options.onProgress });
+    resumo = resumo ? somarResumos(resumo, parcial) : parcial;
+  }
+  if (!resumo) {
+    throw new Error("o cofre do Drive nao tem retrato legivel");
+  }
 
   // O retrato pode estar vazio ou faltar nota que o layout tem: sem isto, um
   // sync antigo feito num navegador sem o banco escondia o cofre inteiro.
   let recuperadas = await recuperarNotasDoLayout(alvo, manifest, chave);
+  let ilegiveis = 0;
   const manifestTemNotas =
     manifest?.files.some((arquivo) => arquivo.kind === "note" || arquivo.kind === "chapter") ??
     false;
-  if (snapshot.notes.length === 0 && !manifestTemNotas) {
+  if (notasNosRetratos === 0 && !manifestTemNotas) {
     // Sem retrato e sem manifest de nota, a pasta e a lista.
-    recuperadas += await recuperarDaArvore(alvo, chave);
+    const arvore = await recuperarDaArvore(alvo, chave);
+    recuperadas += arvore.recuperadas;
+    ilegiveis = arvore.ilegiveis;
   }
   if (recuperadas > 0) {
     resumo.created += recuperadas;
@@ -425,7 +470,7 @@ export async function restoreVaultFromDrive(
     attachments = await deferAttachmentsFromVault(alvo, manifest);
     await deferCoversFromVault(alvo, manifest);
   }
-  return { ...resumo, attachments, source: stateHandle ? "state" : "backup" };
+  return { ...resumo, attachments, ilegiveis, source: stateHandle ? "state" : "backup" };
 }
 
 /** Tamanho real do cofre, lido do manifest em claro; sem manifest, tudo zero. */
