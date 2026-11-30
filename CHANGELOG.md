@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.8.6](https://github.com/jose-guilherme93/dyarium/compare/v0.8.5...v0.8.6) (2026-11-30)
+
+
+### Bug Fixes
+
+* diagnostico identifica a pasta do Drive (0.8.6) ([c0008ce](https://github.com/jose-guilherme93/dyarium/commit/c0008cef0b27e55cc8c7ab22eb8b4bfa8816d1e6))
+* **web:** diagnostico do cofre identifica a pasta no Drive ([ce522bb](https://github.com/jose-guilherme93/dyarium/commit/ce522bb8a1d2d8194b8a5c6ab59e9e8a5f666378))
+
 ## [0.8.5](https://github.com/jose-guilherme93/dyarium/compare/v0.8.4...v0.8.5) (2026-11-30)
 
 
