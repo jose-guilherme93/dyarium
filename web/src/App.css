@@ -9989,9 +9989,9 @@ button.save-glyph:focus-visible {
   overflow-y: auto;
   overscroll-behavior: contain;
 }
-.book-dialog-body::-webkit-scrollbar { width: 8px; }
+.book-dialog-body::-webkit-scrollbar { width: 1px; }
 .book-dialog-body::-webkit-scrollbar-thumb {
-  border-radius: 4px;
+  border-radius: 1px;
   background: var(--color-border);
 }
 .book-dialog-body::-webkit-scrollbar-track { background: transparent; }
@@ -13326,3 +13326,23 @@ button.save-glyph:focus-visible {
 }
 
 .rail-cloud--off, .note-row-sync--off { color: var(--dy-danger); }
+
+/* ---------- barra de rolagem ---------- */
+/* 1px parada: a barra do sistema (~8px) roubava largura do texto. No Chromium
+   da para chegar a 1px; o Firefox tem minimo proprio (`scrollbar-width: thin`)
+   e fica com a barra do sistema. O polegar escurece no hover para dar a pega. */
+::-webkit-scrollbar {
+  width: 1px;
+  height: 1px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--color-border);
+  border-radius: 1px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--color-muted);
+}
+
