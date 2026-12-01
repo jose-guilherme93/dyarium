@@ -311,6 +311,16 @@ func (s *Server) spaHandler() http.Handler {
 			path = "index.html"
 		}
 		if _, err := fs.Stat(dist, path); err != nil {
+			// Arquivo estatico ausente (bundle velho pedindo um chunk que o
+			// deploy removeu) precisa de 404: cair no index.html devolveria HTML
+			// com 200 e, em assets/, seria cacheado como imutavel por um ano.
+			// So rota de SPA (sem extensao e fora das pastas de asset) vira
+			// index.html.
+			if missingAsset(path) {
+				w.Header().Set("Cache-Control", "no-store")
+				writeError(w, http.StatusNotFound, "not_found", "asset not found")
+				return
+			}
 			r = r.Clone(r.Context())
 			r.URL.Path = "/"
 			path = "index.html"
@@ -351,6 +361,23 @@ func (s *Server) spaHandler() http.Handler {
 		}
 		fileServer.ServeHTTP(w, r)
 	})
+}
+
+// missingAsset reports whether an unresolved path is a static asset instead of
+// an SPA route. Asset requests must 404; the index.html fallback is only for
+// client-side routes, which never carry a file extension.
+func missingAsset(path string) bool {
+	switch {
+	case strings.HasPrefix(path, "assets/"),
+		strings.HasPrefix(path, "ort/"),
+		strings.HasPrefix(path, "fonts/"):
+		return true
+	}
+	ultimo := path
+	if i := strings.LastIndex(path, "/"); i >= 0 {
+		ultimo = path[i+1:]
+	}
+	return strings.Contains(ultimo, ".")
 }
 
 // withResponseCache adds HTTP validators and gzip to JSON responses, and answers
