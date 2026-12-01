@@ -15,28 +15,16 @@ import {
   vaultIdFromCode,
 } from "../local/backup";
 import { downloadBytes, packVault, unpackVault } from "../local/bundle";
-import {
-  pickFolder,
-  readVaultFromFolder,
-  rememberFolder,
-  supportsFolder,
-  writeVaultToFolder,
-  type FolderLike,
-} from "../local/folder";
 
 export function VaultBackup() {
   const [vaultCode, setVaultCode] = useState("");
   const [backupBusy, setBackupBusy] = useState(false);
   const [backupStatus, setBackupStatus] = useState("");
-  const [folder, setFolder] = useState<FolderLike | null>(null);
   const backupFileRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     void ensureVaultCode()
       .then(setVaultCode)
-      .catch(() => undefined);
-    void rememberFolder()
-      .then(setFolder)
       .catch(() => undefined);
   }, []);
 
@@ -47,50 +35,6 @@ export function VaultBackup() {
   };
 
   const describe = (error: unknown) => (error instanceof Error ? error.message : String(error));
-
-  const backupToFolder = async () => {
-    setBackupBusy(true);
-    setBackupStatus("");
-    try {
-      const codigo = await codigoDoCofre();
-      const alvo = folder ?? (await pickFolder());
-      setFolder(alvo);
-      const chave = await vaultKeyFromCode(codigo);
-      const vaultId = await vaultIdFromCode(codigo);
-      const notas = await buildNotesSnapshot(vaultId);
-      const estado = await buildSnapshot(vaultId);
-      await writeVaultToFolder(
-        alvo,
-        codigo,
-        await sealSnapshot(notas, chave),
-        await sealSnapshot(estado, chave),
-      );
-      setBackupStatus(`pasta "${alvo.name}" · ${notas.notes.length} notas`);
-    } catch (error) {
-      setBackupStatus(describe(error));
-    } finally {
-      setBackupBusy(false);
-    }
-  };
-
-  const restoreFromFolder = async () => {
-    setBackupBusy(true);
-    setBackupStatus("");
-    try {
-      const alvo = folder ?? (await pickFolder());
-      setFolder(alvo);
-      const { code, sealed, state } = await readVaultFromFolder(alvo);
-      setVaultCode(await adoptVaultCode(code));
-      const chave = await vaultKeyFromCode(code);
-      const retrato = await openSnapshot(state ?? sealed, chave);
-      const resumo = await applySnapshot(retrato);
-      setBackupStatus(`${resumo.created} novas · ${resumo.updated} atualizadas · ${resumo.skipped} mantidas`);
-    } catch (error) {
-      setBackupStatus(describe(error));
-    } finally {
-      setBackupBusy(false);
-    }
-  };
 
   const downloadBackup = async () => {
     setBackupBusy(true);
@@ -132,17 +76,6 @@ export function VaultBackup() {
 
   return (
     <>
-      <div className="cfg-item">
-        <span className="cfg-mark" data-state={folder ? "on" : "off"} />
-        <span className="cfg-grow">Pasta</span>
-        <span className="cfg-meta">{folder ? folder.name : "não escolhida"}</span>
-        <button type="button" className="cfg-btn cfg-btn--quiet" disabled={backupBusy || !supportsFolder()} onClick={() => void backupToFolder()}>
-          enviar
-        </button>
-        <button type="button" className="cfg-btn cfg-btn--quiet" disabled={backupBusy || !supportsFolder()} onClick={() => void restoreFromFolder()}>
-          restaurar
-        </button>
-      </div>
       <div className="cfg-item">
         <span className="cfg-mark" />
         <span className="cfg-grow">Arquivo .zip</span>
