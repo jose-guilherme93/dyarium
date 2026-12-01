@@ -904,6 +904,11 @@ O web e um cliente local-first: o banco vive no navegador (wa-sqlite sobre OPFS)
 Drive do proprio usuario e a copia que sobrevive a troca de aparelho. Nao existe banco
 por usuario no backend, e o Worker nao ve conteudo de nota.
 
+**Contexto seguro e obrigatorio.** O OPFS so existe em HTTPS ou localhost; o VFS de
+IndexedDB nao substitui (ver `docs/local-first-spike.md`). Em `http` por IP o banco nao
+abre e a tela diz para usar HTTPS/localhost em vez de mostrar `disk I/O error`. Para
+testar em dev use o `tailscale serve` em `:8445` (HTTPS), nunca `http://<ip>:5173`.
+
 **Login.** Modelo de token do Google Identity Services (`google.accounts.oauth2`), pedindo
 `openid email profile` junto do escopo `drive.file`: o app so enxerga os arquivos que ele
 mesmo criou, e recebe do userinfo (`oauth2/v3/userinfo`) nome, e-mail e foto. O navegador
@@ -949,16 +954,20 @@ Dyarium/
   manifest.json              caminho, id, kind, sha256 do conteudo, tamanho e data; claro
   backup.enc                 retrato v1, so as notas: o formato que app e web entendem
   state.enc                  retrato v2: notas ricas, cadernos, analises e ajustes
-  notes/<AAAA-MM-DD>-<slug>.md.enc
-  books/<livro>/<NNN>-<capitulo>.md.enc
-  books/<livro>/capa.bin.enc
-  projects/<projeto>/<NNN>-<slug>.md.enc
-  attachments/<id>.<ext>.enc
+  notes/<AAAA-MM-DD>-<slug>.md
+  books/<livro>/<NNN>-<capitulo>.md
+  books/<livro>/capa.<ext>
+  projects/<projeto>/<NNN>-<slug>.md
+  attachments/<id>.<ext>
 ```
 
-Cada arquivo e selado com AES-256-GCM e IV aleatorio proprio. O `sha256` do manifest e do
-conteudo em claro: e o que permite saber, entre uma sincronizacao e outra, o que nao mudou
-sem decifrar nada. Titulo e corpo nunca aparecem em claro fora do nome do arquivo.
+Desde a versao 5 do manifest, o texto, a imagem e o audio ficam em claro: o Drive abre a
+nota e toca o audio sem chave. O unico segredo e a chave do provedor, que continua cifrada
+dentro do `state.enc` (AES-256-GCM, envelope `iv||ciphertext`). O `.enc` por arquivo da
+versao 4 ainda e lido, entao uma pasta antiga abre sem conversao; na primeira sincronizacao
+o arquivo em claro e escrito e o `.enc` antigo entra em `deletes`. O `sha256` do manifest e
+do conteudo em claro: e o que permite saber, entre uma sincronizacao e outra, o que nao
+mudou, e o que confere, na restauracao, que o arquivo nao foi truncado.
 
 **Dois retratos, um por cliente.** `backup.enc` e o contrato que app e web entendem (versao
 1: notas com titulo, datas, caderno, tags e texto) e os dois o leem com validador estrito. O
@@ -1012,10 +1021,11 @@ tipo serve para inspecao e para restauracao futura arquivo a arquivo; o retrato 
 de restauracao completa, porque carrega titulo, datas, caderno e texto de cada nota.
 
 **Anexo nao segura o login.** O retrato so tem metadado: o que o login guarda de cada anexo
-(ou de cada capa) e id, nota dona, tipo, tamanho e o caminho do `.enc`, sem baixar byte
-nenhum. A nota aberta ja mostra o player e a imagem como pendentes; o audio ou a imagem
-desce quando o usuario toca nela (`attachmentFetch`, em `web/src/local/attachmentFetch.ts`),
-guiado pelo `manifest.json` v4 (`entry_id` e `content_type`), e o byte fica no IndexedDB como
+(ou de cada capa) e id, nota dona, tipo, tamanho e o caminho do arquivo (`.md`, o audio em
+claro ou o `.enc` antigo), sem baixar byte nenhum. A nota aberta ja mostra o player e a
+imagem como pendentes; o audio ou a imagem desce quando o usuario toca nela
+(`attachmentFetch`, em `web/src/local/attachmentFetch.ts`), guiado pelo `manifest.json` v5
+(`entry_id`, `content_type` e o sha256 do conteudo; o v4 continua legivel), e o byte fica no IndexedDB como
 qualquer anexo local. Um arquivo corrompido falha so naquele anexo, e a proxima abertura
 tenta de novo. O metadado com caminho tambem e o que impede o sync de tratar "ainda nao
 baixado" como "apagado": o plano preserva a entrada remota enquanto o registro local
