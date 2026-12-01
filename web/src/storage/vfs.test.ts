@@ -1,11 +1,17 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { comReserva, SQLITE_IDB_NAME } from "./vfs";
+import { comReserva, opfsDisponivel, SQLITE_IDB_NAME } from "./vfs";
 
 describe("escolha do VFS do SQLite", () => {
   it("nao compartilha o IndexedDB com o cache do app", () => {
     // O cache usa `dyarium`; dividir faz o open falhar com VersionError.
     expect(SQLITE_IDB_NAME).not.toBe("dyarium");
+  });
+
+  it("OPFS so com contexto seguro e getDirectory", () => {
+    expect(opfsDisponivel(true, true)).toBe(true);
+    expect(opfsDisponivel(false, true)).toBe(false);
+    expect(opfsDisponivel(true, false)).toBe(false);
   });
 
   it("usa a via principal quando ela abre", async () => {
