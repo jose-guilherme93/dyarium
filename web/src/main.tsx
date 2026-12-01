@@ -5,6 +5,7 @@ import PrivacyView from "./views/PrivacyView";
 import { ToastProvider } from "./components/Toasts";
 import { connectLocal } from "./local/boot";
 import { initTelemetry, reportUnknownRoute } from "./lib/telemetry";
+import { installPreloadRecovery } from "./lib/preload";
 import { BRAND, iconHref } from "./lib/brand";
 import "./index.css";
 import "./ui/tokens.css";
@@ -18,6 +19,15 @@ if (!rootElement) {
 const initialPath = window.location.pathname.replace(/\/+$/, "") || "/";
 const isAdmin = initialPath === "/admin";
 const isPrivacy = initialPath === "/privacidade";
+
+// Um chunk que sumiu depois de um deploy nao deixa a aba presa: recarrega uma
+// vez para pegar o bundle novo. Ver `lib/preload.ts`.
+installPreloadRecovery({
+  target: window,
+  store: window.sessionStorage,
+  now: Date.now,
+  reload: () => window.location.reload(),
+});
 
 // O cofre do navegador abre em paralelo com a primeira pintura; toda consulta
 // local espera esta mesma promessa. /admin e /privacidade nao precisam do cofre.
