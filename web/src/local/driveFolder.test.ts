@@ -190,28 +190,28 @@ beforeEach(async () => {
 });
 
 describe("pasta do cofre no Drive", () => {
-  it("grava notes/<data>-<slug>.md.enc, le o manifest e decifra o texto", async () => {
+  it("grava notes/<data>-<slug>.md em claro, le o manifest e devolve o texto", async () => {
     const { drive, raiz } = cofreNoDrive();
     const texto = "diario guardado no drive";
     const entrada = await local.createEntry({ title: "x", recordedAt: "2026-11-18" });
     await local.saveNote(entrada.id, texto);
 
     const plano = await planVaultLayout();
-    expect(plano.writes.map((write) => write.path)).toContain("notes/2026-11-18-x.md.enc");
+    expect(plano.writes.map((write) => write.path)).toContain("notes/2026-11-18-x.md");
     await writeVaultLayout(raiz, plano);
 
     const manifest = await readVaultManifest(raiz);
-    expect(manifest?.files.map((arquivo) => arquivo.path)).toEqual(["notes/2026-11-18-x.md.enc"]);
+    expect(manifest?.files.map((arquivo) => arquivo.path)).toEqual(["notes/2026-11-18-x.md"]);
 
     const chave = await vaultKeyFromCode(await ensureVaultCode());
-    const bytes = await readVaultFile(raiz, "notes/2026-11-18-x.md.enc", chave);
+    const bytes = await readVaultFile(raiz, "notes/2026-11-18-x.md", chave);
     expect(decoder.decode(bytes)).toBe(texto);
 
-    // No Drive o byte gravado e o cifrado, nao o texto.
+    // v5: no Drive o byte gravado e o proprio texto, legivel sem chave.
     const gravado = [...drive.arquivos.values()].find(
-      (arquivo) => arquivo.name === "2026-11-18-x.md.enc",
+      (arquivo) => arquivo.name === "2026-11-18-x.md",
     );
-    expect(decoder.decode(gravado!.bytes)).not.toContain(texto);
+    expect(decoder.decode(gravado!.bytes)).toBe(texto);
   });
 
   it("plano repetido sobre o Drive nao reescreve nada", async () => {

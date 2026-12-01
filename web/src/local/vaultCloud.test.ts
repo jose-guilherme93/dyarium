@@ -233,10 +233,16 @@ describe("cofre no Google Drive", () => {
     expect(decoder.decode(pasta.arquivos.get(KEY_FILE)!).includes("-")).toBe(true);
     expect(pasta.arquivos.has(BACKUP_FILE)).toBe(true);
     expect(pasta.arquivos.has(STATE_FILE)).toBe(true);
-    // A nota sobe cifrada: o texto em claro nao aparece em nenhum arquivo.
-    for (const bytes of pasta.arquivos.values()) {
-      expect(decoder.decode(bytes)).not.toContain("texto que sobe cifrado");
-    }
+    // v5: a nota sobe em claro no Drive. So os retratos (backup.enc/state.enc)
+    // ficam opacos, porque o state.enc guarda a chave do provedor.
+    const notaPath = "notes/2026-11-18-no-drive.md";
+    expect(decoder.decode(pasta.arquivos.get(notaPath)!)).toBe("texto que sobe cifrado");
+    expect(decoder.decode(pasta.arquivos.get(BACKUP_FILE)!)).not.toContain(
+      "texto que sobe cifrado",
+    );
+    expect(decoder.decode(pasta.arquivos.get(STATE_FILE)!)).not.toContain(
+      "texto que sobe cifrado",
+    );
     const chave = await vaultKeyFromCode(codigo);
     const compartilhado = await openSnapshot(pasta.arquivos.get(BACKUP_FILE)!, chave);
     expect(compartilhado.version).toBe(1);
@@ -248,8 +254,8 @@ describe("cofre no Google Drive", () => {
       version: number;
       files: { path: string }[];
     };
-    expect(manifest.version).toBe(4);
-    expect(manifest.files.map((arquivo) => arquivo.path)).toEqual(["notes/2026-11-18-no-drive.md.enc"]);
+    expect(manifest.version).toBe(5);
+    expect(manifest.files.map((arquivo) => arquivo.path)).toEqual([notaPath]);
   });
 
   it("recusa sincronizar com a chave de outro cofre", async () => {
@@ -1046,7 +1052,7 @@ describe("restauracao de anexos do cofre", () => {
     expect(await syncVaultToDrive(pasta)).toMatchObject({ written: 5, deleted: 0 });
 
     const manifest = JSON.parse(decoder.decode(pasta.arquivos.get(MANIFEST_FILE)!)) as VaultManifest;
-    expect(manifest.version).toBe(4);
+    expect(manifest.version).toBe(5);
     expect(manifest.files.filter((arquivo) => arquivo.kind === "note")).toHaveLength(3);
     expect(manifest.files.filter((arquivo) => arquivo.kind === "attachment")).toHaveLength(2);
     // O plano sob demanda nao muda o sync repetido: sem blob lido a toa, zero.

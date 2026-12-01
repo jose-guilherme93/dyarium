@@ -57,6 +57,7 @@ import {
 import {
   readVaultFile,
   readVaultManifest,
+  sha256Hex,
   type VaultFileEntry,
   type VaultFolderLike,
   type VaultManifest,
@@ -217,11 +218,11 @@ export async function syncVaultToDrive(
 
 /**
  * Titulo legivel a partir do nome do arquivo do layout:
- * `notes/2026-11-18-reuniao-de-quinta.md.enc` -> "reuniao de quinta".
+ * `notes/2026-11-18-reuniao-de-quinta.md` -> "reuniao de quinta".
  */
 function tituloDoCaminho(path: string): string {
   const nome = path.split("/").pop() ?? "";
-  const semExtensao = nome.replace(/\.md\.enc$/i, "");
+  const semExtensao = nome.replace(/\.md(\.enc)?$/i, "");
   // Nota solta: `2026-11-18-titulo`; capitulo: `001-titulo`.
   const semData = semExtensao.replace(/^\d{4}-\d{2}-\d{2}-/, "");
   const semNumero = semData.replace(/^\d{3,}-/, "");
@@ -236,7 +237,7 @@ function diaDoCaminho(path: string, padrao: string): string {
 }
 
 /**
- * Ultimo recurso do login: o cofre do Drive e uma pasta com um `.md.enc` por
+ * Ultimo recurso do login: o cofre do Drive e uma pasta com um `.md` por
  * nota, e o retrato pode ter sido reescrito vazio (sync de uma sessao sem o
  * banco local). Se o retrato nao trouxe uma nota que o manifest lista, o texto
  * dela ainda esta no arquivo, cifrado com a mesma chave do `key.txt`: aqui ele
@@ -255,9 +256,15 @@ async function notaDoArquivo(
   id: string,
   path: string,
   atualizado: string,
+  sha?: string,
 ): Promise<boolean> {
   if ((await getRecording(id)) !== null) return false;
   const bytes = await readVaultFile(folder, path, chave);
+  // O manifest guarda o sha do conteudo em claro: um arquivo truncado ou
+  // trocado no Drive não vira nota.
+  if (sha && (await sha256Hex(bytes)) !== sha) {
+    throw new Error("nota do cofre nao confere com o manifest");
+  }
   const texto = new TextDecoder().decode(bytes);
   const dia = diaDoCaminho(path, atualizado);
   const nota: Recording = {
@@ -291,7 +298,7 @@ async function recuperarNotasDoLayout(
     if (typeof entry.id !== "string" || entry.id.length === 0) continue;
     if (typeof entry.path !== "string" || !ehArquivoDeNota(entry.path)) continue;
     try {
-      if (await notaDoArquivo(folder, chave, entry.id, entry.path, entry.updated_at)) {
+      if (await notaDoArquivo(folder, chave, entry.id, entry.path, entry.updated_at, entry.sha256)) {
         recuperadas += 1;
       }
     } catch {
@@ -702,6 +709,11 @@ export async function restoreAttachmentsFromVault(
     } else {
       try {
         const bytes = await readVaultFile(alvo, entrada.path, chave);
+        // O anexo em claro carrega o sha do conteudo no manifest: um arquivo
+        // truncado ou trocado no Drive e recusado em vez de virar audio quebrado.
+        if (entrada.sha256 && (await sha256Hex(bytes)) !== entrada.sha256) {
+          throw new Error("anexo do cofre nao confere com o manifest");
+        }
         await saveAttachmentBlob({
           id: entrada.id,
           entry_id: entrada.entry_id,
@@ -766,8 +778,11 @@ export async function deferAttachmentsFromVault(
         entry_id: entrada.entry_id,
         kind: "original",
         content_type: entrada.content_type,
-        // O tamanho do manifest e o do envelope; o conteudo e o que sobra.
-        size_bytes: Math.max(0, (entrada.size ?? 0) - ENVELOPE_BYTES),
+        // O `.enc` antigo soma o envelope (iv + tag); a partir do v5 o tamanho
+        // do manifest ja e o do conteudo em claro.
+        size_bytes: entrada.path.endsWith(".enc")
+          ? Math.max(0, (entrada.size ?? 0) - ENVELOPE_BYTES)
+          : (entrada.size ?? 0),
         created_at: entrada.updated_at,
         vault_path: entrada.path,
       },
@@ -808,7 +823,7 @@ export async function deferCoversFromVault(
 }
 
 /**
- * Traz as capas do layout (`books/<livro>/capa.bin.enc`) para o IndexedDB.
+ * Traz as capas do layout (`books/<livro>/capa.<ext>`) para o IndexedDB.
  *
  * Capa local mais nova que a do cofre nao e sobrescrita: a regra do restore e
  * a mesma das notas, o mais novo vence. Falha de uma capa conta como `skipped`

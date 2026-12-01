@@ -17,6 +17,7 @@ import { ensureVaultCode, vaultKeyFromCode } from "./vault";
 import {
   readVaultFile,
   readVaultManifest,
+  sha256Hex,
   type VaultFolderLike,
   type VaultManifest,
 } from "./vaultLayout";
@@ -112,6 +113,11 @@ async function baixar(id: string, existente: StoredAttachment | undefined): Prom
   const entry_id = entrada.entry_id ?? existente?.entry_id ?? "";
   const chave = await vaultKeyFromCode(await ensureVaultCode());
   const bytes = await readVaultFile(atual.root, caminho, chave);
+  // O anexo em claro carrega o sha do conteudo no manifest: um arquivo truncado
+  // ou trocado no Drive vira erro isolado, nunca audio quebrado na nota.
+  if (entrada.sha256 && (await sha256Hex(bytes)) !== entrada.sha256) {
+    throw new Error("anexo do cofre nao confere com o manifest");
+  }
   await saveAttachmentBlob({
     id,
     entry_id,
