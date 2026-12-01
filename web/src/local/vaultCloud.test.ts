@@ -48,7 +48,7 @@ import { registerNodeDatabase } from "./__fixtures__/nodeDb";
 import { getDb } from "../../../mobile/src/core/port";
 import { getRecording, upsertRecording } from "../../../mobile/src/core/repo";
 
-import { readLocalAnalysis, saveAnalysisSnapshot } from "./analyze";
+import { loadAnalyzeConfig, readLocalAnalysis, saveAnalysisSnapshot } from "./analyze";
 import { createLocalNotebook, getLocalNotebook } from "./notebooks";
 import { loadLocalSettings, saveLocalSettings } from "./settings";
 import {
@@ -1128,7 +1128,11 @@ describe("restauracao de anexos do cofre", () => {
       summary: "analise que volta",
     };
     await saveAnalysisSnapshot(nota.id, analise);
-    await saveLocalSettings({ owner_name: "Dono do Drive", transcribe_provider: "deepgram" });
+    await saveLocalSettings({
+      owner_name: "Dono do Drive",
+      transcribe_provider: "deepgram",
+      analyze_api_key: "chave-do-dono",
+    });
 
     expect(await syncVaultToDrive(pasta)).toMatchObject({ written: 1 });
 
@@ -1165,6 +1169,9 @@ describe("restauracao de anexos do cofre", () => {
     expect((await readLocalAnalysis(nota.id))?.summary).toBe("analise que volta");
     expect((await loadLocalSettings()).owner_name).toBe("Dono do Drive");
     expect((await loadLocalSettings()).transcribe_provider).toBe("deepgram");
+    // A chave do provedor e do usuario: o cofre dela na conta dele a devolve.
+    expect((await loadLocalSettings()).analyze_api_key_set).toBe(true);
+    expect(await loadAnalyzeConfig()).toMatchObject({ apiKey: "chave-do-dono" });
   });
 
   it("sem state.enc, o cofre antigo restaura so as notas do backup.enc v1", async () => {
