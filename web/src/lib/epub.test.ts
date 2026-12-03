@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { strToU8, zipSync } from "fflate";
 
-import { EpubError, epubTitleFromFilename, parseEpub, xhtmlToText } from "./epub";
+import { EpubError, epubTitleFromFilename, parseEpub, xhtmlToMarkdown, xhtmlToText } from "./epub";
 
 function makeEpub(files: Record<string, string>): Uint8Array {
   const entries: Record<string, Uint8Array> = {};
@@ -65,8 +65,100 @@ describe("parseEpub", () => {
     });
     const book = parseEpub(bytes);
     expect(book.chapters).toHaveLength(1);
-    expect(book.chapters[0].text).toBe("Texto\n\nUnica frase.");
+    expect(book.chapters[0].text).toBe("Unica frase.");
     expect(book.chapters[0].text).not.toContain("alert");
+  });
+
+  it("preserva enfase, listas e o texto depois delas", () => {
+    const bytes = makeEpub({
+      "META-INF/container.xml": container,
+      "OEBPS/content.opf": opf(["c1"]),
+      "OEBPS/c1.xhtml": chapter(
+        "A primeira",
+        "<p>O <em>chao</em> &amp; <strong>frio</strong>.</p><ul><li>um</li><li>dois</li></ul><p>Fim.</p>",
+      ),
+    });
+    const book = parseEpub(bytes);
+    expect(book.chapters[0].text).toContain("O *chao* & **frio**.");
+    expect(book.chapters[0].text).toContain("- um\n- dois");
+    expect(book.chapters[0].text).toContain("Fim.");
+  });
+
+  it("nao perde o fim de um capitulo longo", () => {
+    const paragraphs = Array.from({ length: 40 }, (_, i) => `<p>Paragrafo ${i + 1} com frase completa.</p>`).join("");
+    const bytes = makeEpub({
+      "META-INF/container.xml": container,
+      "OEBPS/content.opf": opf(["c1"]),
+      "OEBPS/c1.xhtml": chapter("Longo", paragraphs + "<p>ULTIMO PARAGRAFO</p>"),
+    });
+    const book = parseEpub(bytes);
+    expect(book.chapters[0].text).toContain("Paragrafo 40");
+    expect(book.chapters[0].text).toContain("ULTIMO PARAGRAFO");
+  });
+
+  it("usa o sumario do EPUB e junta capitulo partido em dois arquivos", () => {
+    const nav = `<?xml version="1.0" encoding="utf-8"?>
+      <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">
+      <body><nav epub:type="toc"><ol>
+        <li><a href="cover.xhtml">Capa</a></li>
+        <li><a href="ch1.xhtml">Capitulo 1</a></li>
+        <li><a href="ch2a.xhtml">Capitulo 2</a></li>
+        <li><a href="copyright.xhtml">Copyright</a></li>
+      </ol></nav></body></html>`;
+    const pacote = `<?xml version="1.0"?>
+      <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id">
+      <metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Sumario</dc:title></metadata>
+      <manifest>
+        <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
+        <item id="cover" href="cover.xhtml" media-type="application/xhtml+xml"/>
+        <item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/>
+        <item id="c2a" href="ch2a.xhtml" media-type="application/xhtml+xml"/>
+        <item id="c2b" href="ch2b.xhtml" media-type="application/xhtml+xml"/>
+        <item id="rights" href="copyright.xhtml" media-type="application/xhtml+xml"/>
+      </manifest>
+      <spine>
+        <itemref idref="cover"/>
+        <itemref idref="nav" linear="no"/>
+        <itemref idref="c1"/>
+        <itemref idref="c2a"/>
+        <itemref idref="c2b"/>
+        <itemref idref="rights"/>
+      </spine></package>`;
+    const bytes = makeEpub({
+      "META-INF/container.xml": container,
+      "OEBPS/content.opf": pacote,
+      "OEBPS/nav.xhtml": nav,
+      "OEBPS/cover.xhtml": chapter("Capa", "<p>capa</p>"),
+      "OEBPS/ch1.xhtml": chapter("Capitulo 1", "<p>primeiro capitulo</p>"),
+      "OEBPS/ch2a.xhtml": chapter("Capitulo 2", "<p>primeira parte</p>"),
+      "OEBPS/ch2b.xhtml": "<html><body><p>continuacao do capitulo dois</p></body></html>",
+      "OEBPS/copyright.xhtml": chapter("Copyright", "<p>todos os direitos</p>"),
+    });
+    const book = parseEpub(bytes);
+    expect(book.chapters.map((item) => item.title)).toEqual(["Capitulo 1", "Capitulo 2"]);
+    expect(book.chapters[1].text).toContain("primeira parte");
+    expect(book.chapters[1].text).toContain("continuacao do capitulo dois");
+    expect(book.chapters.map((item) => item.text).join(" ")).not.toContain("todos os direitos");
+  });
+
+  it("le o NCX do EPUB 2", () => {
+    const ncx = `<?xml version="1.0"?><ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1"><navMap>
+      <navPoint id="n1"><navLabel><text>Um</text></navLabel><content src="c1.xhtml"/></navPoint>
+      <navPoint id="n2"><navLabel><text>Dois</text></navLabel><content src="c2.xhtml"/></navPoint>
+    </navMap></ncx>`;
+    const pacote = `<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="2.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Ncx</dc:title></metadata><manifest>
+      <item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>
+      <item id="c1" href="c1.xhtml" media-type="application/xhtml+xml"/>
+      <item id="c2" href="c2.xhtml" media-type="application/xhtml+xml"/>
+    </manifest><spine toc="ncx"><itemref idref="c1"/><itemref idref="c2"/></spine></package>`;
+    const bytes = makeEpub({
+      "META-INF/container.xml": container,
+      "OEBPS/content.opf": pacote,
+      "OEBPS/toc.ncx": ncx,
+      "OEBPS/c1.xhtml": chapter("Um", "<p>primeiro</p>"),
+      "OEBPS/c2.xhtml": chapter("Dois", "<p>segundo</p>"),
+    });
+    expect(parseEpub(bytes).chapters.map((item) => item.title)).toEqual(["Um", "Dois"]);
   });
 
   it("rejeita zip sem container", () => {
@@ -102,6 +194,28 @@ describe("xhtmlToText", () => {
     expect(text).toContain("frase longa");
     expect(text).toContain("outra\nlinha");
     expect(text).not.toContain("x");
+  });
+});
+
+describe("xhtmlToMarkdown", () => {
+  it("converte paragrafos, enfase, listas e citacao", () => {
+    const md = xhtmlToMarkdown(
+      new DOMParser().parseFromString(
+        `<body><h2>Um</h2><p>frase <em>curta</em></p><ul><li>a</li><li>b</li></ul><blockquote><p>cita</p></blockquote></body>`,
+        "text/html",
+      ),
+    );
+    expect(md).toContain("## Um");
+    expect(md).toContain("frase *curta*");
+    expect(md).toContain("- a\n- b");
+    expect(md).toContain("> cita");
+  });
+
+  it("escapa marcacao do texto do livro", () => {
+    const md = xhtmlToMarkdown(
+      new DOMParser().parseFromString("<body><p>2 * 3 = 6 e [nao] vira link</p></body>", "text/html"),
+    );
+    expect(md).toContain(String.raw`2 \* 3 = 6 e \[nao\] vira link`);
   });
 });
 
