@@ -909,16 +909,24 @@ IndexedDB nao substitui (ver `docs/local-first-spike.md`). Em `http` por IP o ba
 abre e a tela diz para usar HTTPS/localhost em vez de mostrar `disk I/O error`. Para
 testar em dev use o `tailscale serve` em `:8445` (HTTPS), nunca `http://<ip>:5173`.
 
-**Login.** Modelo de token do Google Identity Services (`google.accounts.oauth2`), pedindo
-`openid email profile` junto do escopo `drive.file`: o app so enxerga os arquivos que ele
-mesmo criou, e recebe do userinfo (`oauth2/v3/userinfo`) nome, e-mail e foto. O navegador
-recebe um access token de cerca de uma hora e o guarda na sessao da aba
-(`sessionStorage`, `dyarium.drive.session`) e na memoria do modulo
-(`web/src/local/driveSession.ts`): o F5 abre o app ja conectado, sem passar pelo login, e a
-credencial some quando a aba fecha. Nunca vai para `localStorage`, IndexedDB, cookie ou log.
-Nao ha refresh token nem client secret. O token de uma hora e renovado **so por acao do
-usuario**: reabrir a pagina nao pede nada, nao abre janela e nao tenta o Google em segundo
-plano. O client ID fica em `VITE_GOOGLE_CLIENT_ID` (`web/.env.example`); ele e publico.
+**Login.** Fluxo de authorization code com PKCE: a aba vai ao Google, volta com um codigo
+de uso unico e o Worker do site (`worker/auth.ts`) troca o codigo com o client secret. O
+Worker guarda o refresh token cifrado com AES-GCM no D1 (`auth_session`), sob um id de sessao
+opaco; o navegador recebe so um access token de cerca de uma hora e esse id, guardado em
+`localStorage` (`dyarium.auth.session`). O id so serve para o Worker emitir token; nao e o
+refresh do Google e e revogado no sair. O access token continua so na memoria e na sessao da
+aba (`sessionStorage`, `dyarium.drive.session`). Escopo `openid email profile` + `drive.file`:
+o app so enxerga os arquivos que ele mesmo criou. O client ID e publico
+(`VITE_GOOGLE_CLIENT_ID`); o client secret e o `TOKEN_KEY` ficam como secrets do Worker.
+Nada de token, refresh ou nota vai para log.
+
+**Sessao sem janela.** Com o id de sessao, o site pede um token novo ao Worker
+(`/auth/token`) em silencio, no carregamento e quando a hora vence: qualquer aba, depois de
+fechar e abrir, sem tela do Google, por 90 dias deslizantes. Sem id de sessao o Worker
+responde 401 e a primeira tela pede Google ou offline, como antes. O cofre local abre mesmo
+sem sessao; o Drive fica `reconectar`. Sair (`/auth/logout`) revoga o refresh no Google,
+apaga a linha e o id local. O Worker nunca le nota, audio ou transcricao: so guarda a
+credencial.
 
 **Primeiro acesso.** O Google e a acao principal da primeira tela; escolher uma pasta ou
 seguir so naquele navegador sao caminhos secundarios, em link discreto. Quem entra com Google
@@ -933,15 +941,18 @@ duas acoes deste navegador: sincronizar e sair. Sair encerra a sessao, apaga o p
 marca do Drive e revoga o token em melhor esforco. Nome e foto so mudam na conta Google; a
 folha tem o link para la.
 
-**Sessao sem janela.** O Google exige gesto e abre uma janela para emitir token; nao existe
-refresh invisivel no navegador. Por isso o app **nao tenta renovar sozinho**: com perfil em
-cache (`dyarium.account`) e a marca do Drive, o reload abre o cofre local direto, sem trava e
-sem janela, e o usuario segue no app. O envio ao Drive fica pausado enquanto nao houver
-token; a linha do cofre no pe da sidebar mostra `reconectar` e leva a pagina do cofre, onde a
-reconexao e um clique — o login interativo por redirect (`connectAccount`), nunca um popup em
-segundo plano. Sem perfil em cache, a primeira tela pede Google ou offline como antes. Essa
-escolha troca a renovacao automatica por zero janelas surpresa: o preco e que, vencida a
-hora, o sync so volta quando o usuario toca em reconectar.
+**Sessao sem janela.** O login interativo e so a primeira vez em cada navegador; depois o
+Worker renova em silencio. Sem sessao no Worker, o app abre no cofre local (com perfil em
+cache) e a linha do cofre mostra `reconectar`, que leva a pagina do Drive. A abertura
+automatica nunca abre o Google sozinha: sem id de sessao, o primeiro acesso pede Google ou
+offline.
+
+**Aviso de perda.** Em webview de Instagram/WhatsApp/Telegram o armazenamento pode ser da
+aba, e o Google recusa OAuth ali (`disallowed_useragent`). Nesse navegador a primeira tela
+troca o botao do Google por `Abrir no navegador`, e a nota sem sessao do Drive mostra
+`não salvo` com o texto pronto para copiar. O app pede `navigator.storage.persist()` no
+primeiro uso; negado nao impede o cofre, mas a tela nao promete o que o navegador nao
+garantiu.
 
 **Layout.** A pasta `Dyarium/` na raiz do Drive e o cofre, sem subpasta por cofre:
 

@@ -19,16 +19,15 @@ export function PrivacyView() {
         <section className="privacy-section">
           <p className="privacy-label">No seu Drive</p>
           <p className="privacy-text">
-            As notas, áudios e imagens ficam cifrados no seu próprio Google Drive.
+            As notas, áudios e imagens ficam no seu próprio Google Drive.
             Nada disso é copiado para um servidor do Dyarium.
           </p>
         </section>
 
         <section className="privacy-section">
-          <p className="privacy-label">O que não sai do aparelho</p>
+          <p className="privacy-label">O que o servidor não vê</p>
           <p className="privacy-text">
-            O texto das notas, o áudio original e a transcrição. O acesso ao Google
-            fica na memória desta aba e some quando ela fecha.
+            O texto das notas, o áudio original e a transcrição.
           </p>
         </section>
 
@@ -36,7 +35,9 @@ export function PrivacyView() {
           <p className="privacy-label">Conta Google</p>
           <p className="privacy-text">
             Ao entrar com Google, o e-mail da conta identifica a sua sessão no
-            Dyarium. Não usamos para publicidade nem repassamos a terceiros.
+            Dyarium. Para manter você conectado, o servidor guarda uma permissão
+            do Google criptografada; ela só alcança os arquivos que o app criou.
+            Sair apaga e revoga essa permissão.
           </p>
         </section>
 

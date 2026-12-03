@@ -23,7 +23,7 @@ vi.mock("./local/driveSession", async (importOriginal) => {
     connectDrive: vi.fn(async () => undefined),
     driveVaultRoot: vi.fn(async () => undefined),
     signOutAccount: vi.fn(async () => undefined),
-    takeDriveLoginReturn: vi.fn(() => null),
+    takeDriveLoginReturn: vi.fn(async () => null),
   };
 });
 
@@ -97,7 +97,7 @@ describe("App", () => {
     render(<App />);
     await waitFor(() => expect(screen.getByRole("button", { name: /Continuar com Google/ })).toBeInTheDocument());
     expect(screen.getByRole("button", { name: /Continuar com Google/ })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Continuar offline" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Continuar offline/ })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /pasta/i })).not.toBeInTheDocument();
     expect(screen.queryByText(/token/i)).not.toBeInTheDocument();
     expect(screen.queryByText("Nenhuma nota")).not.toBeInTheDocument();
@@ -332,7 +332,7 @@ describe("App entrada: Google ou offline", () => {
     render(<App />);
 
     expect(await screen.findByRole("button", { name: "Continuar com Google" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Continuar offline" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Continuar offline/ })).toBeInTheDocument();
     expect(screen.queryByText("Nenhuma nota")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Ações globais")).not.toBeInTheDocument();
   });
@@ -350,7 +350,7 @@ describe("App entrada: Google ou offline", () => {
   it("Continuar offline mostra o banco local e não trava no F5", async () => {
     localStorage.removeItem("dyarium.account");
     const { unmount } = render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Continuar offline" }));
+    fireEvent.click(await screen.findByRole("button", { name: /Continuar offline/ }));
 
     await waitFor(() => expect(screen.getByText("Nenhuma nota")).toBeInTheDocument());
     expect(localStorage.getItem("dyarium.mode")).toBe("offline");
@@ -360,7 +360,7 @@ describe("App entrada: Google ou offline", () => {
     unmount();
     render(<App />);
     await waitFor(() => expect(screen.getByText("Nenhuma nota")).toBeInTheDocument());
-    expect(screen.queryByRole("button", { name: "Continuar offline" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Continuar offline/ })).not.toBeInTheDocument();
   });
 });
 
@@ -400,7 +400,7 @@ describe("App abre o cofre que a conta ja tem", () => {
 
   it("a volta do login por redirect abre o cofre e marca a conta", async () => {
     localStorage.setItem("dyarium.mode", "offline");
-    vi.mocked(takeDriveLoginReturn).mockReturnValueOnce({ ok: true });
+    vi.mocked(takeDriveLoginReturn).mockResolvedValueOnce({ ok: true });
     vi.mocked(openDriveVault).mockResolvedValueOnce(aberto);
 
     render(<App />);

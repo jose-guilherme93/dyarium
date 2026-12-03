@@ -3,10 +3,10 @@
  *
  * O access token vive na memoria deste modulo e na sessao desta aba
  * (`sessionStorage`), nunca em localStorage, IndexedDB ou cookie: o F5 nao
- * pede login de novo e a credencial some quando a aba fecha. Sem refresh token
- * guardado, nao ha credencial de longa duracao para vazar; quando o token vence,
- * o estado vira "expired" e um pedido silencioso ao Google tenta renovar antes
- * de qualquer tela. O client id e publico (vai no bundle), o token nao.
+ * pede login de novo e a credencial some quando a aba fecha. A permissao de
+ * longa duracao fica no Worker do site, cifrada, atras de um id de sessao
+ * opaco; o navegador nunca ve o refresh token. Quando o token de uma hora
+ * vence, o Worker emite outro sem abrir o Google.
  *
  * O cofre e a propria pasta `Dyarium/` na raiz do Drive: o layout do
  * `vaultLayout` ja separa tudo por subpasta, entao nao existe uma pasta por
@@ -17,15 +17,19 @@ import { DriveClient, DRIVE_SCOPE } from "./drive";
 import { pulseConnect } from "../lib/pulse";
 import { DriveFolder } from "./driveFolder";
 import {
-  consumeDriveRedirect,
   DRIVE_SCOPE_DENIED_KEY,
   googleClientId,
   requestDriveToken,
-  startDriveLogin,
   tokenIsFresh,
   type DriveToken,
   type DriveTokenOptions,
 } from "./google";
+import {
+  consumeAuthReturn,
+  logoutAuth,
+  renewAuthToken,
+  startAuthLogin,
+} from "./authSession";
 import type { GoogleProfile } from "./account";
 import {
   cachedProfile as accountCachedProfile,
@@ -42,8 +46,8 @@ let token: DriveToken | null = null;
 let client: DriveClient | null = null;
 let profile: GoogleProfile | null = null;
 
-/** Retorno do redirect do Google, lido uma vez no carregamento da pagina. */
-let retornoDoLogin: { erro: string } | { ok: true } | null = null;
+/** Retorno do login, resolvido uma vez no carregamento da pagina. */
+let retornoDoLogin: Promise<{ erro: string } | { ok: true } | null> | null = null;
 
 const ouvintes = new Set<() => void>();
 /** Evita avisar duas vezes pela mesma expiracao (estado e cliente consultados juntos). */
@@ -200,12 +204,9 @@ async function buscarPerfil(novo: DriveToken): Promise<void> {
 }
 
 /**
- * Pede o token ao Google e guarda a sessao em memoria. Precisa de gesto do
- * usuario: a janela do GIS nao abre por script.
- *
- * O pedido de consentimento de identidade so acontece no login interativo. No
- * silencioso e no carregamento automatico, nada de tela do Google: sem
- * email/profile o avatar continua com o que estiver no cache.
+ * Conecta o Drive. Primeiro tenta a sessao que o Worker ja mantem (sem tela);
+ * so cai no Google quando nao ha sessao. Precisa de gesto do usuario no
+ * primeiro login: o Google exige.
  */
 export async function connectDrive(options?: DriveTokenOptions): Promise<DriveClient> {
   let atual: DriveToken;
@@ -213,10 +214,13 @@ export async function connectDrive(options?: DriveTokenOptions): Promise<DriveCl
     if (token && tokenIsFresh(token)) {
       // Voltamos do redirect: o token ja esta na memoria, so falta abrir.
       atual = token;
+    } else if (await renewDriveSession()) {
+      if (!token) throw new Error("Drive nao conectado");
+      atual = token;
     } else {
-      // Login interativo: a aba vai para o Google e volta com o token. Este
+      // Login interativo: a aba vai para o Google e volta com o codigo. Este
       // await nao resolve — a pagina e descarregada aqui.
-      startDriveLogin();
+      await startAuthLogin();
       atual = await new Promise<DriveToken>(() => undefined);
     }
   } else {
@@ -232,12 +236,34 @@ export async function connectDrive(options?: DriveTokenOptions): Promise<DriveCl
   notificar();
 
   // A identidade (nome, email, foto) e opcional e vem do userinfo com o mesmo
-  // token. Um segundo pedido de consentimento abriria outra janela depois do
-  // gesto do usuario: o Chrome bloqueia e o login fica preso em "entrando com
-  // o Google". Sem identidade, o avatar fica nas iniciais.
+  // token. Sem ela, o avatar fica nas iniciais.
   void buscarPerfil(atual);
 
   return client ?? new DriveClient(atual.accessToken);
+}
+
+/**
+ * Renova em silencio pelo Worker. Sem sessao guardada, devolve false e a tela
+ * segue local; nunca abre o Google sozinho.
+ */
+export async function renewDriveSession(): Promise<boolean> {
+  if (token && tokenIsFresh(token)) return true;
+  let novo: DriveToken | null;
+  try {
+    novo = await renewAuthToken();
+  } catch {
+    novo = null;
+  }
+  if (!novo) return false;
+  if (!tokenTemDrive(novo.scope)) {
+    lembrarDriveNegado();
+    return false;
+  }
+  aplicarToken(novo);
+  profile = accountCachedProfile();
+  notificar();
+  void buscarPerfil(novo);
+  return true;
 }
 
 /** Cliente usavel agora, ou null sem token/token vencido. */
@@ -264,22 +290,15 @@ export function disconnectDrive(): void {
   expiracaoAvisada = false;
   gravarSessao(null);
   clearAccountCache();
+  // Desconectar tambem apaga a sessao do Worker; sem isto o proximo reload
+  // reconectaria sozinho e o botao pareceria nao ter feito nada.
+  void logoutAuth();
   if (tinhaSessao) notificar();
 }
 
-/** Revoga o token vivo, best effort: ele ja sai da memoria de qualquer forma. */
+/** Revoga no Worker e esquece a sessao; o access token ja sai da memoria. */
 export function revokeDriveToken(): void {
-  const atual = token;
-  if (!atual) return;
-  try {
-    void fetch("https://oauth2.googleapis.com/revoke", {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ token: atual.accessToken }).toString(),
-    }).catch(() => undefined);
-  } catch {
-    // Sem rede, nada a revogar agora.
-  }
+  void logoutAuth();
 }
 
 export interface SignOutOptions {
@@ -335,32 +354,37 @@ export async function driveVaultRoot(): Promise<DriveFolder> {
 restoreDriveSession();
 
 /**
- * Le o retorno do redirect do Google uma unica vez, no carregamento da pagina.
- * O token entra na sessao; a UI so precisa saber que houve login para retomar
- * a abertura do cofre.
+ * Le o retorno do login uma unica vez, no carregamento da pagina. A troca do
+ * codigo no Worker e assincrona; quem consome espera a promessa.
  */
-function lerRetornoDoLogin(): void {
-  try {
-    const retorno = consumeDriveRedirect();
-    if (!retorno) return;
-    if (!tokenTemDrive(retorno.token.scope)) {
-      lembrarDriveNegado();
-      throw new Error("drive_nao_autorizado");
-    }
-    aplicarToken(retorno.token);
-    profile = accountCachedProfile();
-    notificar();
-    void buscarPerfil(retorno.token);
-    retornoDoLogin = { ok: true };
-  } catch (erro) {
-    retornoDoLogin = { erro: erro instanceof Error ? erro.message : String(erro) };
-  }
+function lerRetornoDoLogin(): Promise<{ erro: string } | { ok: true } | null> {
+  return consumeAuthReturn()
+    .then((retorno) => {
+      if (!retorno) return null;
+      if (!tokenTemDrive(retorno.scope)) {
+        lembrarDriveNegado();
+        throw new Error("drive_nao_autorizado");
+      }
+      aplicarToken(retorno);
+      profile = accountCachedProfile();
+      notificar();
+      void buscarPerfil(retorno);
+      return { ok: true } as const;
+    })
+    .catch((erro: unknown) => ({
+      erro: erro instanceof Error ? erro.message : String(erro),
+    }));
 }
-lerRetornoDoLogin();
+retornoDoLogin = lerRetornoDoLogin();
 
-/** Uma vez: o retorno do redirect, ou null quando a carga foi normal. */
-export function takeDriveLoginReturn(): { erro: string } | { ok: true } | null {
+/**
+ * Uma vez: o retorno do login, ou null quando a carga foi normal. Quem chamar
+ * primeiro leva; o segundo recebe null, entao so o App decide o que fazer.
+ */
+export async function takeDriveLoginReturn(): Promise<
+  { erro: string } | { ok: true } | null
+> {
   const atual = retornoDoLogin;
   retornoDoLogin = null;
-  return atual;
+  return atual ? await atual : null;
 }
