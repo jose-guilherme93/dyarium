@@ -171,6 +171,7 @@ describe("EpubReader", () => {
         expect(api.updateNotebook).toHaveBeenCalledWith("book-epub", {
           body_px: 19,
           body_font: "newsreader",
+          body_leading: 160,
         }),
       { timeout: 2000 },
     );
@@ -187,6 +188,64 @@ describe("EpubReader", () => {
         expect(api.updateNotebook).toHaveBeenCalledWith("book-epub", {
           body_px: 19,
           body_font: "newsreader",
+          body_leading: 160,
+        }),
+      { timeout: 2000 },
+    );
+  });
+
+  it("abre o painel do livro e escolhe uma página", () => {
+    setup();
+
+    fireEvent.click(screen.getByRole("button", { name: "Painel do livro" }));
+    expect(
+      screen.getByRole("complementary", { name: "Painel do livro" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Páginas")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "1 página" }));
+    expect(localStorage.getItem("dyarium.book.book-epub.pagemode")).toBe("single");
+
+    fireEvent.click(screen.getByRole("button", { name: "Fechar painel" }));
+    expect(
+      screen.queryByRole("complementary", { name: "Painel do livro" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("mantém duas páginas como padrão e aceita a volta", () => {
+    const original = window.innerWidth;
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 1400 });
+
+    try {
+      setup();
+      fireEvent.click(screen.getByRole("button", { name: "Painel do livro" }));
+      expect(screen.getByRole("button", { name: "2 páginas" })).toHaveClass("is-on");
+
+      fireEvent.click(screen.getByRole("button", { name: "1 página" }));
+      expect(screen.getByRole("button", { name: "1 página" })).toHaveClass("is-on");
+
+      fireEvent.click(screen.getByRole("button", { name: "2 páginas" }));
+      expect(localStorage.getItem("dyarium.book.book-epub.pagemode")).toBe("spread");
+    } finally {
+      Object.defineProperty(window, "innerWidth", {
+        configurable: true,
+        value: original,
+      });
+    }
+  });
+
+  it("muda a entrelinha e persiste", async () => {
+    setup();
+
+    fireEvent.click(screen.getByRole("button", { name: "Painel do livro" }));
+    fireEvent.click(screen.getByRole("button", { name: "1,8" }));
+
+    await waitFor(
+      () =>
+        expect(api.updateNotebook).toHaveBeenCalledWith("book-epub", {
+          body_px: 18,
+          body_font: "newsreader",
+          body_leading: 180,
         }),
       { timeout: 2000 },
     );

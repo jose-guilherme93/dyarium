@@ -43,6 +43,7 @@ import {
   textOffset,
   type Highlight,
 } from "../lib/highlights";
+import { Icon } from "../ui/icons";
 import { useToast } from "./Toasts";
 import "./EpubReader.css";
 
@@ -61,6 +62,20 @@ interface SelectionContext {
   flow: HTMLElement;
   chapterIndex: number;
   page: number;
+}
+
+type PageMode = "spread" | "single";
+
+function pageModeKey(bookId: string): string {
+  return `dyarium.book.${bookId}.pagemode`;
+}
+
+function readPageMode(bookId: string): PageMode {
+  try {
+    return localStorage.getItem(pageModeKey(bookId)) === "single" ? "single" : "spread";
+  } catch {
+    return "spread";
+  }
 }
 
 const MIN_BODY = 14;
@@ -172,6 +187,9 @@ export function EpubReader({ input, onClose, onChanged }: EpubReaderProps) {
   const fontTimer = useRef<number | undefined>(undefined);
   const bodyPxRef = useRef(book.body_px && book.body_px > 0 ? book.body_px : 18);
   const fontIdRef = useRef<BookFontId>((book.body_font as BookFontId) || "newsreader");
+  const leadingRef = useRef(
+    book.body_leading && book.body_leading > 0 ? book.body_leading : 160,
+  );
   const selectionRef = useRef<SelectionContext | null>(null);
 
   const readable = useMemo(
@@ -209,6 +227,11 @@ export function EpubReader({ input, onClose, onChanged }: EpubReaderProps) {
   const [fontId, setFontId] = useState<BookFontId>(
     () => (book.body_font as BookFontId) || "newsreader",
   );
+  const [leadingValue, setLeadingValue] = useState(
+    () => (book.body_leading && book.body_leading > 0 ? book.body_leading : 160),
+  );
+  const [pageMode, setPageMode] = useState<PageMode>(() => readPageMode(book.id));
+  const [panelOpen, setPanelOpen] = useState(false);
   const [fontVisible, setFontVisible] = useState(false);
   const [tocOpen, setTocOpen] = useState(
     () => typeof window === "undefined" || window.innerWidth > 900,
@@ -226,15 +249,16 @@ export function EpubReader({ input, onClose, onChanged }: EpubReaderProps) {
     () => typeof window !== "undefined" && window.innerWidth <= 900,
   );
 
-  const leading =
-    book.body_leading && book.body_leading > 0 ? book.body_leading / 100 : 1.6;
+  const leading = leadingValue / 100;
   const font = bookFont(fontId);
 
   const pageHeightFromStage = clamp(stageSize.height - 98, 420, 820);
   const heightPageWidth = pageHeightFromStage * A4_RATIO;
   const availableWidth = Math.max(240, stageSize.width - 48);
   const minPageWidth = 340;
-  const spread = !compact && availableWidth >= minPageWidth * 2 + PAGE_GAP;
+  const canSpread = !compact && availableWidth >= minPageWidth * 2 + PAGE_GAP;
+  const spread = canSpread && pageMode === "spread";
+  const effectivePageMode: PageMode = spread ? "spread" : "single";
   const pageWidth = spread
     ? Math.min(heightPageWidth, (availableWidth - PAGE_GAP) / 2)
     : Math.min(heightPageWidth, availableWidth);
@@ -249,10 +273,16 @@ export function EpubReader({ input, onClose, onChanged }: EpubReaderProps) {
     setQuotes(readHighlights(book.id));
     const nextBody = book.body_px && book.body_px > 0 ? book.body_px : 18;
     const nextFont = (book.body_font as BookFontId) || "newsreader";
+    const nextLeading =
+      book.body_leading && book.body_leading > 0 ? book.body_leading : 160;
     bodyPxRef.current = nextBody;
     fontIdRef.current = nextFont;
+    leadingRef.current = nextLeading;
     setBodyPx(nextBody);
     setFontId(nextFont);
+    setLeadingValue(nextLeading);
+    setPageMode(readPageMode(book.id));
+    setPanelOpen(false);
     loadedBookRef.current = "";
     pageRef.current = 0;
     setPage(0);
@@ -432,6 +462,7 @@ export function EpubReader({ input, onClose, onChanged }: EpubReaderProps) {
       } else if (event.key === "Escape") {
         setSelectionMenu(null);
         setFontOpen(false);
+        setPanelOpen(false);
       }
     };
     window.addEventListener("keydown", onKey);
@@ -474,21 +505,36 @@ export function EpubReader({ input, onClose, onChanged }: EpubReaderProps) {
   };
 
   const persistSettings = useCallback(
-    (size: number, id: BookFontId) => {
+    (size: number, id: BookFontId, nextLeading = leadingRef.current) => {
       bodyPxRef.current = size;
       fontIdRef.current = id;
+      leadingRef.current = nextLeading;
       setBodyPx(size);
       setFontId(id);
+      setLeadingValue(nextLeading);
       window.clearTimeout(saveTimer.current);
       saveTimer.current = window.setTimeout(() => {
         void api
-          .updateNotebook(book.id, { body_px: size, body_font: id })
+          .updateNotebook(book.id, {
+            body_px: size,
+            body_font: id,
+            body_leading: nextLeading,
+          })
           .then(() => onChanged())
           .catch(() => toast.notify("Não foi possível salvar a leitura.", "error"));
       }, 400);
     },
     [book.id, onChanged, toast],
   );
+
+  const changePageMode = (mode: PageMode) => {
+    setPageMode(mode);
+    try {
+      localStorage.setItem(pageModeKey(book.id), mode);
+    } catch {
+      // sem armazenamento: a preferencia vale so para esta sessao
+    }
+  };
 
   // Ctrl+roda muda o tamanho da letra, nao a escala da folha: a pagina
   // continua A4 e o texto repagina.
@@ -864,6 +910,7 @@ export function EpubReader({ input, onClose, onChanged }: EpubReaderProps) {
             aria-expanded={fontOpen}
             onClick={() => {
               setFontOpen((value) => !value);
+              setPanelOpen(false);
               setSelectionMenu(null);
             }}
           >
@@ -886,6 +933,20 @@ export function EpubReader({ input, onClose, onChanged }: EpubReaderProps) {
               +
             </button>
           </div>
+          <button
+            type="button"
+            className={panelOpen ? "ep-tool is-on" : "ep-tool"}
+            aria-label="Painel do livro"
+            aria-expanded={panelOpen}
+            onClick={() => {
+              setPanelOpen((value) => !value);
+              setFontOpen(false);
+              setSelectionMenu(null);
+            }}
+          >
+            <Icon name="panel" size={14} />
+            <span className="ep-tool-text">Painel</span>
+          </button>
         </div>
       </header>
 
@@ -1093,6 +1154,127 @@ export function EpubReader({ input, onClose, onChanged }: EpubReaderProps) {
             </div>
           ) : null}
         </main>
+
+      {panelOpen ? (
+        <aside className="ep-panel" aria-label="Painel do livro">
+          <div className="ep-panel-head">
+            <b>Livro</b>
+            <button
+              type="button"
+              className="ep-icon"
+              aria-label="Fechar painel"
+              onClick={() => setPanelOpen(false)}
+            >
+              ×
+            </button>
+          </div>
+          <div className="ep-panel-body">
+            <section className="ep-panel-section">
+              <p className="ep-panel-kicker">EPUB</p>
+              <h2 className="ep-panel-title">{book.name}</h2>
+              {book.author ? (
+                <p className="ep-panel-author">{book.author}</p>
+              ) : null}
+              {book.synopsis ? (
+                <p className="ep-panel-synopsis">{book.synopsis}</p>
+              ) : null}
+              <p className="ep-panel-meta">
+                {readable.length} capítulos · {total} páginas
+              </p>
+              <p className="ep-panel-progress">
+                p. {page + 1}
+                {shownEnd > page + 1 ? `–${shownEnd}` : ""} de {total} ·{" "}
+                {Math.round(progress)}%
+              </p>
+            </section>
+
+            <section className="ep-panel-section">
+              <p className="ep-panel-label">Páginas</p>
+              <div className="ep-seg">
+                <button
+                  type="button"
+                  className={effectivePageMode === "single" ? "is-on" : ""}
+                  onClick={() => changePageMode("single")}
+                >
+                  1 página
+                </button>
+                <button
+                  type="button"
+                  className={effectivePageMode === "spread" ? "is-on" : ""}
+                  disabled={!canSpread}
+                  title={
+                    canSpread
+                      ? undefined
+                      : "Feche o sumário para caber duas páginas"
+                  }
+                  onClick={() => changePageMode("spread")}
+                >
+                  2 páginas
+                </button>
+              </div>
+            </section>
+
+            <section className="ep-panel-section">
+              <p className="ep-panel-label">Fonte</p>
+              <select
+                className="ep-panel-select"
+                aria-label="Fonte"
+                value={fontId}
+                onChange={(event) =>
+                  persistSettings(bodyPx, event.target.value as BookFontId)
+                }
+              >
+                {BOOK_FONT_ORDER.map((id) => (
+                  <option key={id} value={id}>
+                    {BOOK_FONTS[id].label}
+                  </option>
+                ))}
+              </select>
+              <div className="ep-size">
+                <button
+                  type="button"
+                  className="ep-button"
+                  aria-label="Diminuir letra"
+                  disabled={bodyPx <= MIN_BODY}
+                  onClick={() =>
+                    persistSettings(Math.max(MIN_BODY, bodyPx - 1), fontId)
+                  }
+                >
+                  A−
+                </button>
+                <span>{bodyPx}</span>
+                <button
+                  type="button"
+                  className="ep-button"
+                  aria-label="Aumentar letra"
+                  disabled={bodyPx >= MAX_BODY}
+                  onClick={() =>
+                    persistSettings(Math.min(MAX_BODY, bodyPx + 1), fontId)
+                  }
+                >
+                  A+
+                </button>
+              </div>
+            </section>
+
+            <section className="ep-panel-section">
+              <p className="ep-panel-label">Entrelinha</p>
+              <div className="ep-seg">
+                {[140, 160, 180].map((value) => (
+                  <button
+                    key={value}
+                    type="button"
+                    className={leadingValue === value ? "is-on" : ""}
+                    onClick={() => persistSettings(bodyPx, fontId, value)}
+                  >
+                    {(value / 100).toFixed(1).replace(".", ",")}
+                  </button>
+                ))}
+              </div>
+            </section>
+          </div>
+        </aside>
+      ) : null}
       </div>
 
       <nav className="ep-pager" aria-label="Navegação de páginas">

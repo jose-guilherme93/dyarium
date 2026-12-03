@@ -709,6 +709,163 @@
   color: inherit;
 }
 
+/* painel do livro: informacoes e ajustes de leitura */
+
+.ep-panel {
+  display: flex;
+  width: 340px;
+  flex: 0 0 340px;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+  border-left: 1px solid var(--ep-line);
+  background: var(--ep-panel);
+  color: var(--ep-ink);
+}
+
+.ep-panel-head {
+  display: flex;
+  flex: 0 0 40px;
+  height: 40px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 8px 0 16px;
+  border-bottom: 1px solid var(--ep-line-soft);
+  color: var(--ep-muted);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.ep-panel-head b {
+  font-weight: 600;
+}
+
+.ep-panel-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  gap: 18px;
+  padding: 16px;
+  overflow: auto;
+}
+
+.ep-panel-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--ep-line-soft);
+}
+
+.ep-panel-section:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.ep-panel-kicker {
+  margin: 0;
+  color: var(--ep-muted);
+  font: 600 9px/1 var(--dy-font-sans, sans-serif);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.ep-panel-title {
+  margin: 0;
+  color: var(--ep-ink);
+  font-family: "Newsreader", "Iowan Old Style", Georgia, "Times New Roman", serif;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.15;
+}
+
+.ep-panel-author {
+  margin: 0;
+  color: var(--ep-muted);
+  font-size: 11px;
+}
+
+.ep-panel-synopsis {
+  display: -webkit-box;
+  overflow: hidden;
+  margin: 0;
+  color: var(--ep-muted);
+  font-size: 11.5px;
+  line-height: 1.5;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+}
+
+.ep-panel-meta {
+  margin: 0;
+  color: var(--ep-muted);
+  font: 10px/1.4 var(--dy-font-mono, ui-monospace, monospace);
+}
+
+.ep-panel-progress {
+  margin: 0;
+  color: var(--ep-ink);
+  font: 600 11px/1.4 var(--dy-font-mono, ui-monospace, monospace);
+  font-variant-numeric: tabular-nums;
+}
+
+.ep-panel-label {
+  margin: 0;
+  color: var(--ep-muted);
+  font: 600 9px/1 var(--dy-font-sans, sans-serif);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.ep-panel-select {
+  width: 100%;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--ep-line);
+  border-radius: var(--ep-radius);
+  background: var(--ep-stage);
+  color: var(--ep-ink);
+  font: 11px var(--dy-font-sans, sans-serif);
+}
+
+.ep-seg {
+  display: flex;
+  overflow: hidden;
+  border: 1px solid var(--ep-line);
+  border-radius: var(--ep-radius);
+}
+
+.ep-seg button {
+  flex: 1;
+  height: 28px;
+  padding: 0 6px;
+  border: 0;
+  border-right: 1px solid var(--ep-line);
+  background: transparent;
+  color: var(--ep-muted);
+  font: 600 10px/1 var(--dy-font-sans, sans-serif);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.ep-seg button:last-child {
+  border-right: 0;
+}
+
+.ep-seg button.is-on {
+  background: var(--ep-accent-soft);
+  color: var(--ep-accent);
+}
+
+.ep-seg button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
 /* pager, zoom e selecao */
 
 .ep-pager {
@@ -882,6 +1039,17 @@
 
 /* estreito: uma folha e sumario em gaveta */
 
+.epub-reader.is-compact .ep-panel {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 35;
+  width: 100%;
+  flex-basis: auto;
+  border-left: 0;
+}
+
 .epub-reader.is-compact .ep-toc {
   position: absolute;
   top: 0;
@@ -919,6 +1087,17 @@
 }
 
 @media (max-width: 900px) {
+  .ep-panel {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 35;
+    width: 100%;
+    flex-basis: auto;
+    border-left: 0;
+  }
+
   .ep-toc {
     position: absolute;
     top: 0;
