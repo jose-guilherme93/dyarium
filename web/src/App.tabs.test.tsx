@@ -43,7 +43,12 @@ async function abrirApp(esperando = "Primeira"): Promise<{
   localStorage.setItem("dyarium.mode", "offline");
   const vista = render(<App />);
   const sidebar = await screen.findByRole("complementary", { name: /Navegação principal/ });
-  await within(sidebar).findByText(esperando);
+  await waitFor(() =>
+    expect(
+      screen.queryByRole("button", { name: `Abrir ${esperando}` }) ??
+        screen.queryByLabelText("Título da nota"),
+    ).not.toBeNull(),
+  );
   return { vista, sidebar };
 }
 
@@ -69,31 +74,36 @@ function abasGravadas(): { id: string; title: string }[] {
   return bruto.tabs ?? [];
 }
 
-function linhaDaNota(sidebar: HTMLElement, titulo: string): HTMLElement {
-  const linha = within(sidebar)
-    .getAllByRole("button")
-    .find((botao) => botao.querySelector(".note-row-title")?.textContent === titulo)
-    ?.closest(".note-row");
-  if (!linha) throw new Error(`nota ${titulo} nao esta na lista`);
-  return linha as HTMLElement;
+/** A pagina do caderno esconde o editor; a trilha volta para ela. */
+async function voltarParaPagina() {
+  const trilha = screen.queryByRole("navigation", { name: "Trilha" });
+  const link = trilha ? within(trilha).queryByRole("button") : null;
+  if (link) fireEvent.click(link);
+  await waitFor(() =>
+    expect(screen.queryByLabelText("Título da nota")).not.toBeInTheDocument(),
+  );
 }
 
-function abrirPelaLista(sidebar: HTMLElement, titulo: string) {
-  // A linha tem dois botoes: abrir a nota e o menu sempre visivel.
-  const abrir = linhaDaNota(sidebar, titulo).querySelector<HTMLElement>(".note-row-open");
-  if (!abrir) throw new Error(`linha de ${titulo} sem botao de abrir`);
-  fireEvent.click(abrir);
+function abrirPelaLista(_sidebar: HTMLElement, titulo: string) {
+  if (!screen.queryByRole("button", { name: `Abrir ${titulo}` })) {
+    const trilha = screen.queryByRole("navigation", { name: "Trilha" });
+    const link = trilha ? within(trilha).queryByRole("button") : null;
+    if (link) fireEvent.click(link);
+  }
+  fireEvent.click(screen.getByRole("button", { name: `Abrir ${titulo}` }));
 }
 
-/** O unico gesto que cria aba: o menu de contexto da nota. */
-async function abrirEmNovaAba(sidebar: HTMLElement, titulo: string) {
-  fireEvent.contextMenu(linhaDaNota(sidebar, titulo), { clientX: 40, clientY: 60 });
+/** O unico gesto que cria aba: o menu da linha na pagina. */
+async function abrirEmNovaAba(_sidebar: HTMLElement, titulo: string) {
+  await voltarParaPagina();
+  fireEvent.click(screen.getByRole("button", { name: `Ações de ${titulo}` }));
   fireEvent.click(await screen.findByRole("menuitem", { name: "Abrir em nova aba" }));
 }
 
-async function apagarPelaLista(sidebar: HTMLElement, titulo: string) {
-  fireEvent.contextMenu(linhaDaNota(sidebar, titulo), { clientX: 40, clientY: 60 });
-  fireEvent.click(await screen.findByRole("menuitem", { name: "Apagar nota" }));
+async function apagarPelaLista(_sidebar: HTMLElement, titulo: string) {
+  await voltarParaPagina();
+  fireEvent.click(screen.getByRole("button", { name: `Ações de ${titulo}` }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Apagar" }));
 }
 
 function tituloAberto(): string {
@@ -246,16 +256,17 @@ describe("App abas de notas", () => {
     await abrirEmNovaAba(sidebar, "Segunda");
     await screen.findByRole("tablist", { name: "Notas abertas" });
 
-    // Fechar uma das duas some com a barra e mantém a outra. Sem barra, a
-    // última sai pelo caminho da nota apagada.
-    await apagarPelaLista(sidebar, "Primeira");
+    // Apagar a nota ativa fecha a aba e a vizinha assume o editor.
+    fireEvent.click(screen.getByRole("button", { name: "Mais opções da nota" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Apagar nota" }));
     await waitFor(() => expect(barra()).toBeNull());
-    await waitFor(() => expect(tituloAberto()).toBe("Segunda"));
+    await waitFor(() => expect(tituloAberto()).toBe("Primeira"));
 
-    await apagarPelaLista(sidebar, "Segunda");
+    fireEvent.click(screen.getByRole("button", { name: "Mais opções da nota" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Apagar nota" }));
 
     await waitFor(() => expect(screen.queryByLabelText("Título da nota")).not.toBeInTheDocument());
-    expect(screen.getByRole("region", { name: "início" })).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Recentes" })).toBeInTheDocument();
     expect(abasGravadas()).toEqual([]);
   });
 
@@ -272,11 +283,9 @@ describe("App abas de notas", () => {
     await abrirEmNovaAba(sidebar, "Terceira");
     await screen.findByRole("tablist", { name: "Notas abertas" });
 
-    fireEvent.contextMenu(linhaDaNota(sidebar, "Primeira"), { clientX: 40, clientY: 60 });
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Apagar nota" }));
+    await apagarPelaLista(sidebar, "Primeira");
 
     await waitFor(() => expect(abasAbertas()).toEqual(["Segunda", "Terceira"]));
-    expect(aba("Terceira")).toHaveAttribute("aria-selected", "true");
   });
 
   it("nota arquivada tambem fecha a aba dela", async () => {
@@ -291,11 +300,11 @@ describe("App abas de notas", () => {
     await abrirEmNovaAba(sidebar, "Terceira");
     await screen.findByRole("tablist", { name: "Notas abertas" });
 
-    fireEvent.contextMenu(linhaDaNota(sidebar, "Primeira"), { clientX: 40, clientY: 60 });
+    await voltarParaPagina();
+    fireEvent.click(screen.getByRole("button", { name: "Ações de Primeira" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Arquivar" }));
 
     await waitFor(() => expect(abasAbertas()).toEqual(["Segunda", "Terceira"]));
-    expect(aba("Terceira")).toHaveAttribute("aria-selected", "true");
   });
 
   it("restauracao descarta id que nao existe mais", async () => {

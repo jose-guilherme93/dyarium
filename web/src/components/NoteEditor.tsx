@@ -68,6 +68,8 @@ interface NoteEditorProps {
   /** Leva ao mapa com a nota no foco; ausente, o atalho "mapa" nao aparece. */
   onOpenMap?: () => void;
   notebooks: Notebook[];
+  /** Contador da barra do app: cada mudanca abre a ficha da nota. */
+  asideSignal?: number;
 }
 
 const FONTS = [
@@ -285,6 +287,7 @@ export function NoteEditor({
   onOpenEntry,
   onOpenMap,
   notebooks,
+  asideSignal = 0,
 }: NoteEditorProps) {
   const { notify } = useToast();
   const vaultSync = useSyncExternalStore(subscribeVaultSync, vaultSyncState);
@@ -310,6 +313,12 @@ export function NoteEditor({
   const [savedAt, setSavedAt] = useState<number | null>(null);
   const [error, setError] = useState("");
   const [asideOpen, setAsideOpen] = useState(() => readNoteViewState(entryId).asideOpen);
+  const asideSignalSeen = useRef(asideSignal);
+  useEffect(() => {
+    if (asideSignal === asideSignalSeen.current) return;
+    asideSignalSeen.current = asideSignal;
+    if (asideSignal > 0) setAsideOpen(true);
+  }, [asideSignal]);
   // Dentro do painel: analise completa, detalhes e historico longo. Sao
   // dobras locais; nao mexem no estado salvo da nota.
   const [fullAnalysisOpen, setFullAnalysisOpen] = useState(false);

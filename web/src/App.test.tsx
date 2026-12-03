@@ -185,7 +185,7 @@ describe("App", () => {
 
     await waitFor(() => expect(screen.getByLabelText("Ações globais")).toBeInTheDocument());
     expect(screen.queryByRole("button", { name: "Insights" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Mapa" })).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Mapa" }).length).toBeGreaterThan(0);
     vi.unstubAllGlobals();
   });
 
@@ -204,22 +204,25 @@ describe("App", () => {
 
     const barra = await screen.findByLabelText("Ações globais");
 
-    for (const nome of ["Mapa", "Estatísticas", "Calendário", "Configurações"]) {
+    for (const nome of ["Importar", "Buscar", "Atalhos"]) {
       expect(within(barra).getByRole("button", { name: nome })).toBeInTheDocument();
     }
+    const sidebar = screen.getByRole("complementary", { name: /Navegação principal/ });
+    for (const nome of ["Mapa", "Estatísticas", "Calendário"]) {
+      expect(within(sidebar).getAllByRole("button", { name: nome })[0]).toBeInTheDocument();
+    }
 
-    // Recolher desmonta a sidebar e deixa a barra do app; expandir traz de volta.
-    fireEvent.click(within(barra).getByRole("button", { name: "Recolher menu" }));
+    // Recolher deixa a arvore no trilho; o mesmo icone expande de volta.
+    fireEvent.click(within(sidebar).getByRole("button", { name: "Recolher menu" }));
     await waitFor(() =>
-      expect(
-        screen.queryByRole("complementary", { name: /Navegação principal/ }),
-      ).not.toBeInTheDocument(),
+      expect(within(sidebar).getByRole("button", { name: "Expandir menu" })).toBeInTheDocument(),
     );
+    expect(within(sidebar).queryByRole("button", { name: /^Recentes,/ })).not.toBeInTheDocument();
     expect(screen.getByLabelText("Ações globais")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Expandir menu" }));
+    fireEvent.click(within(sidebar).getByRole("button", { name: "Expandir menu" }));
     expect(
-      await screen.findByRole("complementary", { name: /Navegação principal/ }),
+      await within(sidebar).findByRole("button", { name: /^Recentes,/ }),
     ).toBeInTheDocument();
     vi.unstubAllGlobals();
   });
@@ -230,15 +233,11 @@ describe("App", () => {
     render(<App />);
     await waitFor(() => expect(screen.getByText("Nenhuma nota")).toBeInTheDocument());
 
-    // A busca e permanente na sidebar; nao existe lupa na barra do app.
-    expect(screen.queryByRole("button", { name: "Buscar nas notas" })).not.toBeInTheDocument();
-    expect(screen.getByRole("searchbox", { name: "Buscar nas notas" })).toBeInTheDocument();
+    // A busca vive na arvore; a barra do app tem a lupa que a foca.
+    expect(screen.getByRole("searchbox", { name: "Buscar no workspace" })).toBeInTheDocument();
 
-    // A area das notas nao carrega mais a linha do Google Drive.
-    expect(screen.queryByText("Google Drive")).not.toBeInTheDocument();
-
-    // A nuvem da barra do app e o menu do cofre.
-    fireEvent.click(screen.getByRole("button", { name: "Google Drive" }));
+    // O cofre fica no estado de sincronizacao do pe da arvore.
+    fireEvent.click(screen.getByRole("button", { name: /Cofre:/ }));
     expect(await screen.findByRole("heading", { name: "Google Drive" })).toBeInTheDocument();
     expect(screen.getByText("Google não configurado")).toBeInTheDocument();
   });
@@ -392,9 +391,11 @@ describe("App abre o cofre que a conta ja tem", () => {
     render(<App />);
     await waitFor(() => expect(screen.getByText("Nenhuma nota")).toBeInTheDocument());
 
-    fireEvent.click(screen.getAllByRole("button", { name: "Google Drive" })[0]);
+    fireEvent.click(screen.getByRole("button", { name: /Cofre:/ }));
     fireEvent.click(await screen.findByRole("button", { name: /entrar com Google/i }));
 
+    // A arvore conta a nota nova; a pagina de Recentes mostra o titulo.
+    fireEvent.click(await screen.findByRole("button", { name: /^Recentes,/ }));
     await waitFor(() => expect(screen.getByText("Veio do cofre")).toBeInTheDocument());
   });
 

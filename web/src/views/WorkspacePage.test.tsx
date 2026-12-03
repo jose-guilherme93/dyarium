@@ -1,0 +1,271 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { WorkspacePage } from "../views/WorkspacePage";
+import { api } from "../api";
+import type { Entry, Notebook, Tag } from "../types";
+
+vi.mock("../api", () => ({
+  api: {
+    patchEntry: vi.fn(async () => ({ status: "ok", versions: {} })),
+    deleteEntry: vi.fn(async () => undefined),
+  },
+}));
+
+const NOTEBOOK: Notebook = {
+  id: "ideias",
+  name: "Ideias",
+  color: "",
+  is_default: false,
+  kind: "notes",
+  subtitle: "",
+  author: "",
+  synopsis: "",
+  language: "",
+  goal_words: 0,
+  book_status: "drafting",
+  entry_count: 3,
+  chapter_count: 0,
+  created_at: "2026-10-01T00:00:00Z",
+  updated_at: "2026-10-01T00:00:00Z",
+};
+
+const OUTRO: Notebook = {
+  ...NOTEBOOK,
+  id: "leitura",
+  name: "Leitura",
+  entry_count: 1,
+};
+
+function entry(
+  id: string,
+  title: string,
+  date: string,
+  extra: Partial<Entry> = {},
+): Entry {
+  return {
+    id,
+    title,
+    status: "ready",
+    source: "text",
+    notebook_id: "ideias",
+    original_filename: "",
+    content_type: "",
+    size_bytes: 0,
+    duration_seconds: 0,
+    sha256: "",
+    recorded_at: date,
+    created_at: date,
+    updated_at: date,
+    tags: [],
+    preview: "",
+    archived: false,
+    ...extra,
+  };
+}
+
+const ENTRIES: Entry[] = [
+  entry("n1", "Por que o caderno vira livro", "2026-12-03T10:00:00Z", {
+    tags: ["escrita", "produto"],
+    preview: "A coleção deixa de ser pasta.",
+    word_count: 420,
+  }),
+  entry("n2", "O que o caderno resolve", "2026-12-02T10:00:00Z", {
+    tags: ["escrita"],
+    word_count: 310,
+  }),
+  entry("n3", "Mapa de entidades", "2026-11-30T10:00:00Z", {
+    word_count: 680,
+    archived: true,
+  }),
+  entry("n4", "Sobre a atenção", "2026-11-29T10:00:00Z", {
+    notebook_id: "leitura",
+    word_count: 340,
+  }),
+];
+
+const TAGS: Tag[] = [
+  { id: "escrita", name: "escrita", color: "", entry_count: 2 },
+  { id: "produto", name: "produto", color: "", entry_count: 1 },
+];
+
+function setup(overrides: Partial<Parameters<typeof WorkspacePage>[0]> = {}) {
+  const props = {
+    scope: { kind: "notebook" as const, notebook: NOTEBOOK },
+    entries: ENTRIES,
+    tags: TAGS,
+    notebooks: [NOTEBOOK, OUTRO],
+    loading: false,
+    onOpenNote: vi.fn(),
+    onNewNote: vi.fn(),
+    onChanged: vi.fn(),
+    onOpenTag: vi.fn(),
+    onOpenTagManager: vi.fn(),
+    onRenameNotebook: vi.fn(async () => undefined),
+    onConvertToBook: vi.fn(),
+    onDeleteNotebook: vi.fn(),
+    ...overrides,
+  };
+  const view = render(<WorkspacePage {...props} />);
+  return { ...props, ...view };
+}
+
+beforeEach(() => {
+  localStorage.clear();
+  vi.mocked(api.patchEntry).mockClear();
+  vi.mocked(api.deleteEntry).mockClear();
+});
+
+afterEach(() => {
+  vi.clearAllMocks();
+});
+
+describe("WorkspacePage", () => {
+  it("abre na lista com titulo editavel, chips e contagens reais", () => {
+    setup();
+
+    const titulo = screen.getByRole("textbox", { name: "Título do caderno" });
+    expect(titulo).toHaveValue("Ideias");
+    expect(screen.getByText("Caderno")).toBeInTheDocument();
+    const chip = screen.getByText("notas").closest(".ws-chip");
+    expect(chip).toHaveTextContent("3 notas");
+    expect(screen.getByText("última 03 dez")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Lista" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Abrir Por que o caderno vira livro" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Abrir Mapa de entidades" })).not.toBeInTheDocument();
+  });
+
+  it("renomeia o caderno de verdade ao sair do campo", async () => {
+    const props = setup();
+    const titulo = screen.getByRole("textbox", { name: "Título do caderno" });
+
+    fireEvent.change(titulo, { target: { value: "Caderno novo" } });
+    fireEvent.blur(titulo);
+
+    await waitFor(() => expect(props.onRenameNotebook).toHaveBeenCalledWith(NOTEBOOK, "Caderno novo"));
+  });
+
+  it("filtra pela busca e pelas tags", () => {
+    setup();
+    fireEvent.change(screen.getByRole("searchbox", { name: "Buscar no caderno" }), {
+      target: { value: "entidades" },
+    });
+    expect(screen.getByText("Nada aqui")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByRole("searchbox", { name: "Buscar no caderno" }), {
+      target: { value: "" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Tags" }));
+    const painel = screen.getByRole("dialog", { name: "Filtrar por tags" });
+    fireEvent.click(within(painel).getByRole("button", { name: /produto/ }));
+
+    expect(screen.getByRole("button", { name: "Abrir Por que o caderno vira livro" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Abrir O que o caderno resolve" })).not.toBeInTheDocument();
+  });
+
+  it("alterna arquivadas e ordena", () => {
+    setup();
+    fireEvent.click(screen.getByRole("button", { name: "Arquivadas" }));
+    expect(screen.getByRole("button", { name: "Abrir Mapa de entidades" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Arquivadas" }));
+    fireEvent.click(screen.getByRole("button", { name: "Recentes" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "A-Z" }));
+
+    const titulos = screen.getAllByRole("button", { name: /^Abrir / }).map((node) => node.getAttribute("aria-label"));
+    expect(titulos[0]).toBe("Abrir O que o caderno resolve");
+  });
+
+  it("seleciona notas e mostra a barra de acoes", async () => {
+    const props = setup();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Selecionar Por que o caderno vira livro" }));
+
+    expect(screen.getByText("1 nota")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Arquivar" }));
+    await waitFor(() =>
+      expect(api.patchEntry).toHaveBeenCalledWith("n1", { archived: true }),
+    );
+    expect(props.onChanged).toHaveBeenCalled();
+  });
+
+  it("troca para a tabela com cabecalho ordenavel", () => {
+    setup();
+    fireEvent.click(screen.getByRole("button", { name: "Tabela" }));
+
+    for (const coluna of ["Nome", "Estado", "Tags", "Data", "Palavras"]) {
+      expect(screen.getByRole("columnheader", { name: new RegExp(coluna) })).toBeInTheDocument();
+    }
+    fireEvent.click(screen.getByRole("columnheader", { name: /Nome/ }));
+    const linhas = screen.getAllByRole("row").slice(1);
+    expect(within(linhas[0]).getByText("O que o caderno resolve")).toBeInTheDocument();
+  });
+
+  it("quadro move o cartao entre as colunas", async () => {
+    const props = setup();
+    fireEvent.click(screen.getByRole("button", { name: "Quadro" }));
+
+    expect(screen.getByRole("heading", { name: "Rascunho" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Pronta" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Arquivada" })).toBeInTheDocument();
+
+    const cartao = screen.getByRole("button", { name: "Abrir Por que o caderno vira livro" });
+    fireEvent.dragStart(cartao, { dataTransfer: { setData: vi.fn() } });
+    fireEvent.drop(screen.getByTestId("ws-col-arquivada"), { dataTransfer: { getData: () => "n1" } });
+
+    await waitFor(() =>
+      expect(api.patchEntry).toHaveBeenCalledWith("n1", { archived: true }),
+    );
+    expect(props.onChanged).toHaveBeenCalled();
+  });
+
+  it("calendario mostra o mes real e lista as notas do dia", () => {
+    setup();
+    fireEvent.click(screen.getByRole("button", { name: "Calendário" }));
+
+    expect(screen.getByRole("heading", { name: /dezembro.*2026/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "3 de dezembro" }));
+    expect(screen.getByRole("button", { name: "Abrir Por que o caderno vira livro" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Abrir O que o caderno resolve" })).not.toBeInTheDocument();
+  });
+
+  it("pagina de tag usa o mesmo corpo filtrado e titulo #tag", () => {
+    setup({ scope: { kind: "tag", tag: "escrita" } });
+
+    expect(screen.getByRole("textbox", { name: "Título da tag" })).toHaveValue("#escrita");
+    expect(screen.getByRole("button", { name: "Abrir Por que o caderno vira livro" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Abrir O que o caderno resolve" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Abrir Mapa de entidades" })).not.toBeInTheDocument();
+  });
+
+  it("recentes mostra todas as notas com o caderno na linha", () => {
+    setup({ scope: { kind: "recents" } });
+
+    expect(screen.getByRole("textbox", { name: "Recentes" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Abrir Sobre a atenção" })).toBeInTheDocument();
+    expect(screen.getAllByText("Leitura").length).toBeGreaterThan(0);
+  });
+
+  it("menu da pagina suporta renomear, converter e apagar", () => {
+    const props = setup();
+    fireEvent.click(screen.getByRole("button", { name: "Ações da página" }));
+
+    const menu = screen.getByRole("menu", { name: "Ações da página" });
+    expect(within(menu).getByRole("menuitem", { name: "Renomear" })).toBeInTheDocument();
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "Converter em livro" }));
+    expect(props.onConvertToBook).toHaveBeenCalledWith(NOTEBOOK);
+  });
+
+  it("lembra a ultima visao do caderno no navegador", () => {
+    const primeiro = setup();
+    fireEvent.click(screen.getByRole("button", { name: "Tabela" }));
+    primeiro.unmount();
+
+    setup();
+    expect(screen.getByRole("button", { name: "Tabela" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("cria a nota do caderno aberto", () => {
+    const props = setup();
+    fireEvent.click(screen.getByRole("button", { name: "Nova nota" }));
+    expect(props.onNewNote).toHaveBeenCalled();
+  });
+});
