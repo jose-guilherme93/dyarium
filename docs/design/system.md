@@ -260,6 +260,29 @@ dupla serifada com cabeço, número nas bordas e medida de 44 caracteres. No app
 folha única do tamanho do livro, com numeração. Importar EPUB entra como ação do
 livro, ao lado de exportar.
 
+### Leitor de EPUB
+
+Um livro importado abre direto no leitor: não tem ficha, abas nem tela inicial.
+O texto é a superfície. A página é A4 em espelho, com uma ou duas páginas lado a
+lado conforme a largura; a folha única centraliza e a dupla mostra a dobra.
+
+O sumário fica à esquerda, recolhível, com capítulos, marcadores e citações. O
+painel direito mostra a ficha do livro e os ajustes de leitura: tamanho da letra
+(zoom no corpo, não na folha), entrelinha e modo de uma ou duas páginas. A
+virada acontece pelas laterais de fora das folhas, pelo pager do pé e pelas
+setas do teclado. A seleção de texto marca citação e guarda o trecho neste
+navegador, como os marcadores.
+
+```
+tela:        leitor de EPUB (web)
+mostra:      voltar para a estante, progresso, livro e autor, capítulo atual,
+             folha A4 em espelho, sumário à esquerda, painel direito, pager,
+             zoom no tamanho da letra, marcar citação na seleção
+estados:     carregando, sem texto, uma página, duas páginas, sumário recolhido,
+             painel aberto, citação salva
+não muda:    a folha continua A4; o zoom repagina o texto
+```
+
 ### Saudação (início do web)
 
 Só o web tem início; o app abre nas notas. Bloco ancorado à esquerda, coluna de
