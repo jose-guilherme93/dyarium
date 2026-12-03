@@ -373,6 +373,17 @@ Decisões do workspace:
 - Minimizar a árvore é pelo ícone de painel ao lado de "dyarium": no desktop ela
   vira um trilho de 34 e o mesmo ícone expande. A barra do topo não leva
   hambúrguer; no telefone a gaveta continua abrindo pela barra do app.
+- Importar EPUB preserva parágrafos, títulos, ênfase, listas e citações como
+  markdown; o primeiro cabeçalho vira o título do capítulo e sai do corpo.
+  Os capítulos vêm do sumário do EPUB (nav/NCX), não do spine: arquivos sem
+  alvo continuam o capítulo anterior, e capa, sumário e ficha ficam fora.
+  Imagens ainda não entram.
+- Livro importado não mostra estimativa de páginas (a paginação do EPUB não é
+  a nossa): a ficha mostra capítulos e palavras; o leitor mostra a posição.
+- O livro importado abre para ler: capítulo inteiro em coluna rolável, sumário,
+  posição por capítulo, marcador local e tamanho/fonte do livro na barra.
+  Editar leva ao editor do capítulo. Os marcadores ficam neste navegador até a
+  lane de leitura do app.
 
 Cada lote de migração abre com a ficha da tela e fecha com a tela vista no
 emulador `hp240-debian`.
