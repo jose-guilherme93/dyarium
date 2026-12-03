@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, blobToDataURL } from "../api";
 import { ChapterEditor } from "../components/ChapterEditor";
+import { EpubReader } from "../components/EpubReader";
 import { ExportDialog } from "../components/ExportDialog";
 import { ReadingView } from "../components/ReadingView";
 import {
@@ -44,6 +45,8 @@ interface BookViewProps {
   activeChapterId: string | null;
   onOpenChapter: (id: string) => void;
   onCloseChapter: () => void;
+  /** Livro importado: sair do leitor volta para a estante. */
+  onCloseBook?: () => void;
   onCreateChapter: (kind: ChapterKind) => void;
   /** Cria um capitulo logo depois do atual (Ctrl+Enter no editor). */
   onCreateChapterAfter?: (currentId: string) => void;
@@ -62,6 +65,7 @@ export function BookView({
   activeChapterId,
   onOpenChapter,
   onCloseChapter,
+  onCloseBook,
   onCreateChapter,
   onCreateChapterAfter,
   onReorderChapter,
@@ -80,6 +84,8 @@ export function BookView({
   const [dragging, setDragging] = useState<string | null>(null);
   // A capa vem do cofre local de forma assincrona: o hook repinta quando chega.
   const coverSrc = useCoverUrl(book.has_cover ? book.id : null, book.cover_updated_at);
+  // O livro importado carrega o texto uma vez por livro; o ref evita repetir.
+  const autoLoadRef = useRef<string | null>(null);
 
   useEffect(() => {
     try {
@@ -152,13 +158,26 @@ export function BookView({
   const statusLabel =
     book.book_status === "done" ? "final" : book.book_status === "revising" ? "revisão" : "rascunho";
   const bookType = bookBodyFont(book);
-  const metaLine = [
-    statusLabel,
-    lastWrite ? `última escrita em ${lastWrite}` : "",
-    `${PAGE_SIZES[page.size].short} · margem ${page.marginMm} mm`,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const isImported = (book.subtitle ?? "").trim().toLowerCase() === "epub";
+  const metaLine = isImported
+    ? "EPUB"
+    : [
+        statusLabel,
+        lastWrite ? `última escrita em ${lastWrite}` : "",
+        `${PAGE_SIZES[page.size].short} · margem ${page.marginMm} mm`,
+      ]
+        .filter(Boolean)
+        .join(" · ");
+
+  const openReadingAt = (id: string) => {
+    setLastChapterId(id);
+    try {
+      localStorage.setItem(`dyarium.book.${book.id}.chapter`, id);
+    } catch {
+      // sem localStorage: o leitor continua no primeiro capitulo
+    }
+    void exportChapters().then((input) => setReading(input));
+  };
 
   const openChapter = (id: string) => {
     setFocus(false);
@@ -167,6 +186,11 @@ export function BookView({
       localStorage.setItem(`dyarium.book.${book.id}.chapter`, id);
     } catch {
       // sem localStorage: "continuar" usa o primeiro nao final
+    }
+    // Livro importado abre para ler; a escrita fica na estante.
+    if (isImported) {
+      openReadingAt(id);
+      return;
     }
     onOpenChapter(id);
   };
@@ -199,6 +223,23 @@ export function BookView({
     }
     return { book, chapters: loaded, options: DEFAULT_EXPORT_OPTIONS, coverDataUrl };
   }, [book, chapters]);
+
+  // Trocar de livro limpa a leitura e libera a carga automatica do proximo.
+  useEffect(() => {
+    autoLoadRef.current = null;
+    setReading(null);
+  }, [book.id]);
+
+  // O livro importado nao tem tela inicial: o texto carrega e abre no leitor.
+  // A carga roda uma vez por livro; sem capitulos, a tela mostra "Sem texto".
+  useEffect(() => {
+    if (!isImported || loading || chapters.length === 0 || reading !== null) {
+      return;
+    }
+    if (autoLoadRef.current === book.id) return;
+    autoLoadRef.current = book.id;
+    void exportChapters().then((input) => setReading(input));
+  }, [book.id, chapters.length, exportChapters, isImported, loading, reading]);
 
   const openReading = async () => {
     setReading(await exportChapters());
@@ -246,6 +287,49 @@ export function BookView({
       ) : null}
     </div>
   );
+
+  if (isImported) {
+    const closeImported = () => {
+      setReading(null);
+      (onCloseBook ?? onCloseChapter)();
+    };
+
+    if (reading) {
+      return (
+        <EpubReader
+          input={reading}
+          onClose={closeImported}
+          onChanged={onChanged}
+        />
+      );
+    }
+
+    // Enquanto o texto carrega (ou quando o livro nao tem capitulos), a
+    // superficie continua sendo a leitura: forma e rotulo curto, sem ficha.
+    const stateLabel = loading || chapters.length > 0 ? "Carregando" : "Sem texto";
+    return (
+      <div className="epub-reader">
+        <header className="ep-bar">
+          <button
+            type="button"
+            className="ep-icon"
+            aria-label="Voltar para a estante"
+            onClick={closeImported}
+          >
+            ←
+          </button>
+          <div className="ep-book">
+            <b>{book.name}</b>
+            <span>{book.author || book.subtitle || "EPUB"}</span>
+          </div>
+        </header>
+        <div className="ep-reading-state" role="status">
+          <i className="ep-state-mark" aria-hidden="true" />
+          <b>{stateLabel}</b>
+        </div>
+      </div>
+    );
+  }
 
   if (active) {
     return (

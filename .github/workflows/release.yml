@@ -24,8 +24,13 @@ jobs:
       - uses: googleapis/release-please-action@v4
         id: release
         with:
+          # O PAT faz o PR de release disparar o CI (o GITHUB_TOKEN nao
+          # dispara workflows em PRs que ele mesmo cria). Sem ele, o release
+          # ainda abre o PR, mas o merge deixa de ser automatico.
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+          automerge: true
 
   image:
     needs: release-please
