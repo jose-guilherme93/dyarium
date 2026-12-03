@@ -257,8 +257,9 @@ coluna zero. Altura 84, base 64, coluna entre 5 e 16.
 
 Capa, números em mono e capítulos agrupados por parte. No web, capítulo em página
 dupla serifada com cabeço, número nas bordas e medida de 44 caracteres. No app,
-folha única do tamanho do livro, com numeração. Importar EPUB entra como ação do
-livro, ao lado de exportar.
+folha única do tamanho do livro, com numeração. Importar EPUB entra no menu
+Importar e cria um livro de leitura com um capítulo por item do spine; exportar
+fica na página do livro.
 
 ### Saudação (início do web)
 
@@ -336,6 +337,42 @@ mostra:      busca permanente, filtros Arquivadas/Tags/Recentes, selecionar,
              barra de seleção (abrir, arquivar, apagar, limpar)
 estados:     carregando, vazio, arquivadas, busca ativa, seleção
 ```
+
+```
+tela:        workspace (web, em migração)
+mostra:      árvore única com Recentes, Cadernos (duas notas recentes), Livros,
+             Projetos, Tags e Visões; página do caderno com título editável,
+             propriedades, busca, filtro de arquivadas e tags, ordenação,
+             Nova nota e as visões Lista, Tabela, Quadro e Calendário; menu da
+             página com renomear, mover, duplicar, converter, arquivar e apagar;
+             seleção múltipla; paleta ⌘K
+estados:     carregando, vazio, busca ativa, arquivadas, seleção, criando,
+             convertendo, sem rede
+não muda:    editor e ficha da nota, abas, autosave, áudio, análise, livro,
+             projetos e cofre
+```
+
+Decisões do workspace:
+
+- Lista é a visão padrão; cada caderno guarda a última visão no navegador
+  (preferência local, não sincronizada).
+- A árvore mostra as duas notas mais recentes de cada caderno; livros e
+  projetos ficam fechados; a contagem fica à direita.
+- Recentes é uma visão inteligente (todas as notas por edição); "Todas as
+  notas" deixa de ser um modo permanente.
+- Criar é um único "Novo" com Nota, Caderno, Livro e Projeto; a nota nasce no
+  caderno aberto.
+- Renomear, mover e converter acontecem na página; o caso comum não abre
+  diálogo, e converter preserva o texto.
+- No estreito a árvore vira gaveta e a ficha vira sobreposição; as mesmas
+  ações continuam no pé.
+- Mapa, Estatísticas, Calendário e Lixeira continuam como entradas da árvore.
+- EPUB importado vira um livro de leitura (`kind=book`, subtítulo "EPUB"), com um
+  capítulo por item do spine. O texto entra como prosa, nunca como HTML. A
+  estante Epubs lista esses livros; a importação recusa zip fora dos limites.
+- Minimizar a árvore é pelo ícone de painel ao lado de "dyarium": no desktop ela
+  vira um trilho de 34 e o mesmo ícone expande. A barra do topo não leva
+  hambúrguer; no telefone a gaveta continua abrindo pela barra do app.
 
 Cada lote de migração abre com a ficha da tela e fecha com a tela vista no
 emulador `hp240-debian`.
