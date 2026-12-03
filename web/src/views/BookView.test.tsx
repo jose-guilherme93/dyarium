@@ -143,24 +143,31 @@ describe("casa do livro", () => {
     expect(props.onOpenChapter).toHaveBeenCalledWith("e2");
   });
 
-  it("abre livro importado no leitor em vez do editor", async () => {
-    api.listNotes.mockResolvedValue({
-      notes: [{ content_markdown: "Texto do capítulo importado." }],
-    });
+  it("livro importado abre direto na leitura, sem abas nem ficha", async () => {
+    api.listNotes.mockImplementation(async (id: string) => ({
+      notes: [
+        {
+          content_markdown:
+            id === "e1" ? "Texto do capítulo importado." : "Segundo capítulo.",
+        },
+      ],
+    }));
     const { props } = renderBook({ book: { ...book, subtitle: "EPUB" } });
-    fireEvent.click(screen.getByRole("tab", { name: "Estrutura" }));
-    fireEvent.click(screen.getByText("O rio"));
-    await waitFor(() =>
-      expect(screen.getByRole("dialog", { name: /Ler O nome do vento/ })).toBeInTheDocument(),
-    );
+
+    expect(
+      await screen.findByRole("dialog", { name: "Ler O nome do vento" }),
+    ).toBeInTheDocument();
     expect(screen.getByText("Texto do capítulo importado.")).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Capa" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Estrutura" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Mapa do livro")).not.toBeInTheDocument();
     expect(props.onOpenChapter).not.toHaveBeenCalled();
   });
 
-  it("livro importado nao mostra a estimativa de paginas", () => {
-    renderBook({ book: { ...book, subtitle: "EPUB" } });
-    expect(screen.queryByText("páginas")).not.toBeInTheDocument();
-    expect(screen.getAllByText("EPUB").length).toBeGreaterThan(0);
+  it("livro importado sem capítulos mostra Sem texto", () => {
+    renderBook({ book: { ...book, subtitle: "EPUB" }, chapters: [] });
+
+    expect(screen.getByText("Sem texto")).toBeInTheDocument();
   });
 
   it("mostra a ficha, as paginas estimadas e o ritmo dos dias", async () => {

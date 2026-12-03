@@ -1884,6 +1884,7 @@ export function App() {
               activeChapterId={openEntryId}
               onOpenChapter={(id) => openBookChapter(activeNotebook.id, id)}
               onCloseChapter={() => setOpenEntryId(null)}
+              onCloseBook={openRecents}
               onCreateChapter={(kind) => void createBookChapter(kind)}
               onCreateChapterAfter={(id) => void createBookChapterAfter(id)}
               onReorderChapter={(source, target) => void reorderBookChapters(source, target)}

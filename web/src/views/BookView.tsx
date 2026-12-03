@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, blobToDataURL } from "../api";
 import { ChapterEditor } from "../components/ChapterEditor";
 import { ExportDialog } from "../components/ExportDialog";
 import { BookReader } from "../components/BookReader";
+import { EpubReader } from "../components/EpubReader";
 import {
   PAGE_SIZES,
   beatsOf,
@@ -44,6 +45,8 @@ interface BookViewProps {
   activeChapterId: string | null;
   onOpenChapter: (id: string) => void;
   onCloseChapter: () => void;
+  /** Volta para a estante; o leitor importado usa este caminho. */
+  onCloseBook?: () => void;
   onCreateChapter: (kind: ChapterKind) => void;
   /** Cria um capitulo logo depois do atual (Ctrl+Enter no editor). */
   onCreateChapterAfter?: (currentId: string) => void;
@@ -64,6 +67,7 @@ export function BookView({
   activeChapterId,
   onOpenChapter,
   onCloseChapter,
+  onCloseBook,
   onCreateChapter,
   onCreateChapterAfter,
   onReorderChapter,
@@ -73,6 +77,7 @@ export function BookView({
   panelSignal = 0,
 }: BookViewProps) {
   const [reading, setReading] = useState<BookExportInput | null>(null);
+  const autoLoadRef = useRef<string | null>(null);
   const [exportInput, setExportInput] = useState<BookExportInput | null>(null);
   const [pending, setPending] = useState<Array<[string, ChapterDraft]>>([]);
   const [pendingOpen, setPendingOpen] = useState(false);
@@ -221,8 +226,29 @@ export function BookView({
     return { book, chapters: loaded, options: DEFAULT_EXPORT_OPTIONS, coverDataUrl };
   }, [book, chapters]);
 
+  // Trocar de livro limpa a leitura e libera a carga automatica do proximo.
+  useEffect(() => {
+    autoLoadRef.current = null;
+    setReading(null);
+  }, [book.id]);
+
+  // O livro importado nao tem tela inicial: o texto carrega e abre no leitor.
+  // A carga roda uma vez por livro; sem capitulos, a tela mostra "Sem texto".
+  useEffect(() => {
+    if (!isImported || loading || chapters.length === 0 || reading !== null) {
+      return;
+    }
+    if (autoLoadRef.current === book.id) return;
+    autoLoadRef.current = book.id;
+    void exportChapters().then((input) => setReading(input));
+  }, [book.id, chapters.length, exportChapters, isImported, loading, reading]);
+
   const openReading = async () => {
     setReading(await exportChapters());
+  };
+  // Fechar o leitor devolve para a casa do livro.
+  const closeReading = () => {
+    setReading(null);
   };
   const openExport = async () => {
     setExportInput(await exportChapters());
@@ -268,6 +294,49 @@ export function BookView({
     </div>
   );
 
+  if (isImported) {
+    const closeImported = () => {
+      setReading(null);
+      (onCloseBook ?? onCloseChapter)();
+    };
+
+    if (reading) {
+      return (
+        <EpubReader
+          input={reading}
+          onClose={closeImported}
+          onChanged={onChanged}
+        />
+      );
+    }
+
+    // Enquanto o texto carrega (ou quando o livro nao tem capitulos), a
+    // superficie continua sendo a leitura: forma e rotulo curto, sem ficha.
+    const stateLabel = loading || chapters.length > 0 ? "Carregando" : "Sem texto";
+    return (
+      <div className="epub-reader">
+        <header className="ep-bar">
+          <button
+            type="button"
+            className="ep-icon"
+            aria-label="Voltar para a estante"
+            onClick={closeImported}
+          >
+            ←
+          </button>
+          <div className="ep-book">
+            <b>{book.name}</b>
+            <span>{book.author || book.subtitle || "EPUB"}</span>
+          </div>
+        </header>
+        <div className="ep-reading-state" role="status">
+          <i className="ep-state-mark" aria-hidden="true" />
+          <b>{stateLabel}</b>
+        </div>
+      </div>
+    );
+  }
+
   if (active) {
     return (
       <div className={focus ? "book-view book-view--focus" : "book-view"}>
@@ -297,9 +366,9 @@ export function BookView({
         <BookReader
           open={reading !== null}
           input={reading}
-          onClose={() => setReading(null)}
+          onClose={closeReading}
           onEditChapter={(id) => {
-            setReading(null);
+            closeReading();
             onOpenChapter(id);
           }}
           onChanged={onChanged}
@@ -323,14 +392,14 @@ export function BookView({
             ) : null}
             <button
               type="button"
-              className={isImported ? "button button--primary button--small" : "button button--ghost button--small"}
+              className="button button--ghost button--small"
               onClick={() => void openReading()}
             >
               Ler
             </button>
             <button
               type="button"
-              className={isImported ? "button button--ghost button--small" : "button button--primary button--small"}
+              className="button button--primary button--small"
               onClick={() => void openExport()}
             >
               Exportar
@@ -418,12 +487,10 @@ export function BookView({
                       <b>{formatWords(totalWords)}</b>
                       <span>{totalWords === 1 ? "palavra" : "palavras"}</span>
                     </div>
-                    {!isImported ? (
-                      <div className="book-stat" title={`Cerca de ${perPage} palavras por página`}>
-                        <b>{totalWords > 0 ? `≈ ${formatWords(pagesEstimate)}` : "0"}</b>
-                        <span>{pagesEstimate === 1 ? "página" : "páginas"}</span>
-                      </div>
-                    ) : null}
+                    <div className="book-stat" title={`Cerca de ${perPage} palavras por página`}>
+                      <b>{totalWords > 0 ? `≈ ${formatWords(pagesEstimate)}` : "0"}</b>
+                      <span>{pagesEstimate === 1 ? "página" : "páginas"}</span>
+                    </div>
                   </div>
 
                   {goal > 0 ? (
@@ -643,9 +710,9 @@ export function BookView({
       <BookReader
           open={reading !== null}
           input={reading}
-          onClose={() => setReading(null)}
+          onClose={closeReading}
           onEditChapter={(id) => {
-            setReading(null);
+            closeReading();
             onOpenChapter(id);
           }}
           onChanged={onChanged}
