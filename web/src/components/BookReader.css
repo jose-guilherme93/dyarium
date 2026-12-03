@@ -334,6 +334,25 @@
   font-weight: 600;
 }
 
+.br-toc-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.br-toc-page {
+  flex: 0 0 auto;
+  color: var(--dy-text-muted, #5c625b);
+  font: 10px var(--dy-font-mono, monospace);
+  font-variant-numeric: tabular-nums;
+}
+
+.br-toc-item.is-on .br-toc-page {
+  color: var(--dy-primary, #3f5a4e);
+}
+
 .br-toc-mark {
   width: 5px;
   height: 5px;
@@ -455,6 +474,76 @@
   clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 72%, 0 100%);
   opacity: 0.75;
   pointer-events: none;
+}
+
+/* Citacao marcada no texto: amarelo discreto, sem alterar a entrelinha. */
+.br-cite {
+  padding: 0 1px;
+  border-radius: 1px;
+  background: #f2dd8a;
+  color: inherit;
+}
+
+.br-sel {
+  position: fixed;
+  z-index: 90;
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--dy-line, #d2d6cf);
+  border-radius: var(--dy-radius-surface, 7px);
+  background: var(--dy-surface-raised, #dadfd7);
+}
+
+.br-sel button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--dy-radius-control, 3px);
+  background: transparent;
+  color: var(--dy-text, #232622);
+  font: 500 11px/1 var(--dy-font-sans, sans-serif);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.br-sel button:hover {
+  background: var(--dy-surface, #eceee9);
+}
+
+.br-sel-swatch {
+  width: 12px;
+  height: 12px;
+  border: 1px solid #d8bf5a;
+  border-radius: 2px;
+  background: #f2dd8a;
+}
+
+.br-sel-sep {
+  width: 1px;
+  align-self: stretch;
+  margin: 2px;
+  background: var(--dy-line, #d2d6cf);
+}
+
+.br-zoom {
+  position: fixed;
+  right: 18px;
+  bottom: 70px;
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--dy-line, #d2d6cf);
+  border-radius: var(--dy-radius-surface, 7px);
+  background: var(--dy-surface-raised, #dadfd7);
+  color: var(--dy-text, #232622);
+  font: 11px var(--dy-font-mono, monospace);
 }
 
 @media (max-width: 760px) {
