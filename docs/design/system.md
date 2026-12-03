@@ -383,11 +383,15 @@ Decisões do workspace:
   largura e a altura úteis de uma folha A4, e `lib/epubPagination` guarda o
   início de cada capítulo. Cada capítulo mostra a página em que começa.
 - O livro importado abre direto na leitura, não no workspace e sem tela
-  inicial. A folha é A4; no desktop duas páginas lado a lado (espelho), no
-  estreito uma. O sumário fica à esquerda, aberto por padrão e recolhível, com
-  as abas Sumário, Marcadores e Citações. O cabeçalho é só voltar, livro e
-  capítulo, sumário, fonte e zoom. Nada de Editar, status, exportar ou contagem
-  de palavras.
+  inicial. A folha é A4 e o padrão são duas páginas lado a lado (espelho) quando
+  cabem; no estreito, uma. O sumário fica à esquerda, aberto por padrão e
+  recolhível, com as abas Sumário, Marcadores e Citações. O cabeçalho é só
+  voltar, livro e capítulo, sumário, fonte, painel e tamanho. Nada de Editar,
+  status, exportar ou contagem de palavras.
+- O painel da direita (ícone de painel no cabeçalho) reúne capa, título, autor,
+  sinopse, progresso e os ajustes: 1 ou 2 páginas, família, tamanho e entrelinha.
+  A escolha de páginas fica no navegador; fonte e entrelinha ficam no livro.
+  A página não fica atrás do painel: o palco encolhe e o texto repagina.
 - Ctrl+roda e os botões −/+ mudam o tamanho da letra; a folha continua A4 e o
   texto repagina. O botão Aa escolhe família e tamanho, persistidos no livro,
   porque customizar a leitura é o motivo de ler EPUB aqui.
