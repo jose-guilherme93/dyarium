@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, blobToDataURL } from "../api";
 import { ChapterEditor } from "../components/ChapterEditor";
 import { ExportDialog } from "../components/ExportDialog";
-import { ReadingView } from "../components/ReadingView";
+import { BookReader } from "../components/BookReader";
 import {
   PAGE_SIZES,
   beatsOf,
@@ -155,13 +155,26 @@ export function BookView({
   const statusLabel =
     book.book_status === "done" ? "final" : book.book_status === "revising" ? "revisão" : "rascunho";
   const bookType = bookBodyFont(book);
-  const metaLine = [
-    statusLabel,
-    lastWrite ? `última escrita em ${lastWrite}` : "",
-    `${PAGE_SIZES[page.size].short} · margem ${page.marginMm} mm`,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const isImported = (book.subtitle ?? "").trim().toLowerCase() === "epub";
+  const metaLine = isImported
+    ? "EPUB"
+    : [
+        statusLabel,
+        lastWrite ? `última escrita em ${lastWrite}` : "",
+        `${PAGE_SIZES[page.size].short} · margem ${page.marginMm} mm`,
+      ]
+        .filter(Boolean)
+        .join(" · ");
+
+  const openReadingAt = (id: string) => {
+    setLastChapterId(id);
+    try {
+      localStorage.setItem(`dyarium.book.${book.id}.chapter`, id);
+    } catch {
+      // sem localStorage: o leitor continua no primeiro capitulo
+    }
+    void exportChapters().then((input) => setReading(input));
+  };
 
   const openChapter = (id: string) => {
     setFocus(false);
@@ -170,6 +183,11 @@ export function BookView({
       localStorage.setItem(`dyarium.book.${book.id}.chapter`, id);
     } catch {
       // sem localStorage: "continuar" usa o primeiro nao final
+    }
+    // Livro importado abre para ler; o editor fica no botao Editar do leitor.
+    if (isImported) {
+      openReadingAt(id);
+      return;
     }
     onOpenChapter(id);
   };
@@ -276,7 +294,16 @@ export function BookView({
           />
         </main>
 
-        <ReadingView open={reading !== null} input={reading} onClose={() => setReading(null)} />
+        <BookReader
+          open={reading !== null}
+          input={reading}
+          onClose={() => setReading(null)}
+          onEditChapter={(id) => {
+            setReading(null);
+            onOpenChapter(id);
+          }}
+          onChanged={onChanged}
+        />
         <ExportDialog open={exportInput !== null} input={exportInput} onClose={() => setExportInput(null)} />
       </div>
     );
@@ -294,12 +321,16 @@ export function BookView({
                 {countLabel(pending.length, "pendente", "pendentes")}
               </button>
             ) : null}
-            <button type="button" className="button button--ghost button--small" onClick={() => void openReading()}>
+            <button
+              type="button"
+              className={isImported ? "button button--primary button--small" : "button button--ghost button--small"}
+              onClick={() => void openReading()}
+            >
               Ler
             </button>
             <button
               type="button"
-              className="button button--primary button--small"
+              className={isImported ? "button button--ghost button--small" : "button button--primary button--small"}
               onClick={() => void openExport()}
             >
               Exportar
@@ -387,10 +418,12 @@ export function BookView({
                       <b>{formatWords(totalWords)}</b>
                       <span>{totalWords === 1 ? "palavra" : "palavras"}</span>
                     </div>
-                    <div className="book-stat" title={`Cerca de ${perPage} palavras por página`}>
-                      <b>{totalWords > 0 ? `≈ ${formatWords(pagesEstimate)}` : "0"}</b>
-                      <span>{pagesEstimate === 1 ? "página" : "páginas"}</span>
-                    </div>
+                    {!isImported ? (
+                      <div className="book-stat" title={`Cerca de ${perPage} palavras por página`}>
+                        <b>{totalWords > 0 ? `≈ ${formatWords(pagesEstimate)}` : "0"}</b>
+                        <span>{pagesEstimate === 1 ? "página" : "páginas"}</span>
+                      </div>
+                    ) : null}
                   </div>
 
                   {goal > 0 ? (
@@ -607,7 +640,16 @@ export function BookView({
         </div>
       </main>
 
-      <ReadingView open={reading !== null} input={reading} onClose={() => setReading(null)} />
+      <BookReader
+          open={reading !== null}
+          input={reading}
+          onClose={() => setReading(null)}
+          onEditChapter={(id) => {
+            setReading(null);
+            onOpenChapter(id);
+          }}
+          onChanged={onChanged}
+        />
       <ExportDialog open={exportInput !== null} input={exportInput} onClose={() => setExportInput(null)} />
 
       {pendingOpen ? (
