@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.12.0](https://github.com/jose-guilherme93/dyarium/compare/v0.11.0...v0.12.0) (2026-12-03)
+
+
+### Features
+
+* **web:** importa epub pela barra ([433e679](https://github.com/jose-guilherme93/dyarium/commit/433e679dec50d52b5338bc6a3918b076156f889f))
+* **web:** leitor de epub em paginas a4 ([a913a14](https://github.com/jose-guilherme93/dyarium/commit/a913a141f71668a556a1477a7d65377e4b2f5c32))
+* **web:** leitor de epub em paginas a4 ([c375e1b](https://github.com/jose-guilherme93/dyarium/commit/c375e1bbff98f7acd7a35fc55d1bbc55046c7817))
+
 ## [0.11.0](https://github.com/jose-guilherme93/dyarium/compare/v0.10.1...v0.11.0) (2026-12-03)
 
 
