@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.11.0](https://github.com/jose-guilherme93/dyarium/compare/v0.10.1...v0.11.0) (2026-12-03)
+
+
+### Features
+
+* **web:** lixeira de caderno com restauração em 7 dias ([cbc82f4](https://github.com/jose-guilherme93/dyarium/commit/cbc82f444ce577089f6eb855f59dc9fd57e2fa15))
+* **web:** novo dashboard, sessão sem janela e autosave durável ([d65f4f1](https://github.com/jose-guilherme93/dyarium/commit/d65f4f16527c6d780dcc316f0a0a3305d4eb81c4))
+* **web:** v5 do cofre grava texto, imagem e audio em claro ([2a056c4](https://github.com/jose-guilherme93/dyarium/commit/2a056c40f9f4373d300a4eaede36ac96fd22bece))
+
+
+### Bug Fixes
+
+* **api:** asset ausente responde 404 sem cache ([306ec80](https://github.com/jose-guilherme93/dyarium/commit/306ec808b5f71c93e807aeb0ac2632567cc566b7))
+* **mobile:** mapeia o ícone cloud-off no Ionicons ([6442589](https://github.com/jose-guilherme93/dyarium/commit/64425897f7af29e82c17220b86682dc0cb701db1))
+* **web:** chave de provedor viaja no retrato do cofre ([9925058](https://github.com/jose-guilherme93/dyarium/commit/992505849bd7a2bf712dcd3a04a67d8471219933))
+* **web:** cofre local exige contexto seguro ([3862002](https://github.com/jose-guilherme93/dyarium/commit/3862002c6b99a9aefd56af8f1123f10333b9c3d8))
+* **web:** recarrega a aba quando o chunk do deploy sumiu ([971672e](https://github.com/jose-guilherme93/dyarium/commit/971672eb264dfc6e292c63e96df7141c8439a838))
+
 ## [0.10.1](https://github.com/jose-guilherme93/dyarium/compare/v0.10.0...v0.10.1) (2026-11-30)
 
 
