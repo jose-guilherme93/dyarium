@@ -10,6 +10,7 @@ import { BRAND, iconHref } from "./lib/brand";
 import "./index.css";
 import "./ui/tokens.css";
 import "./ui/ui.css";
+import "./ui/motion.css";
 
 const rootElement = document.getElementById("root");
 if (!rootElement) {

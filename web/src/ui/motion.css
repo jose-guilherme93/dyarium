@@ -1,0 +1,102 @@
+/* Movimento do dashboard: 120ms no curto, 200ms no base, curva da casa.
+   Os valores espelham docs/design/tokens.json (motion.fast, motion.base e a
+   curva cubic-bezier). Nada aqui e decorativo: cada classe marca um estado e
+   tudo desliga em prefers-reduced-motion. */
+
+:root {
+  --dy-motion-fast: 120ms;
+  --dy-motion-base: 200ms;
+  --dy-motion-ease: cubic-bezier(0.2, 0, 0, 1);
+}
+
+@keyframes dy-rise {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes dy-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.4;
+  }
+}
+
+/* Clique encolhe para 0.97 em todo botao, como manda o sistema. */
+button {
+  transition: transform var(--dy-motion-fast, 120ms) var(--dy-motion-ease, cubic-bezier(0.2, 0, 0, 1));
+}
+
+button:active {
+  transform: scale(0.97);
+}
+
+/* Entrada de um bloco: some de baixo para cima. O atraso opcional vem inline
+   pelo helper `reveal`. */
+.dy-reveal {
+  animation: dy-rise var(--dy-motion-base, 200ms) var(--dy-motion-ease, cubic-bezier(0.2, 0, 0, 1)) both;
+}
+
+/* Entrada escalonada das linhas de uma lista. A classe fica no container e o
+   helper `stagger` numera os filhos diretos. */
+.dy-stagger > * {
+  animation: dy-rise var(--dy-motion-base, 200ms) var(--dy-motion-ease, cubic-bezier(0.2, 0, 0, 1)) both;
+  animation-delay: calc(var(--dy-stagger-index, 0) * 40ms);
+}
+
+/* Peça clicavel que nao e um button: mesmo encolhimento e transicao de cor. */
+.dy-press {
+  transition:
+    transform var(--dy-motion-fast, 120ms) var(--dy-motion-ease, cubic-bezier(0.2, 0, 0, 1)),
+    background-color var(--dy-motion-fast, 120ms) var(--dy-motion-ease, cubic-bezier(0.2, 0, 0, 1)),
+    border-color var(--dy-motion-fast, 120ms) var(--dy-motion-ease, cubic-bezier(0.2, 0, 0, 1)),
+    color var(--dy-motion-fast, 120ms) var(--dy-motion-ease, cubic-bezier(0.2, 0, 0, 1));
+}
+
+.dy-press:active {
+  transform: scale(0.97);
+}
+
+/* Hover de cartao e botao sobe um pixel, sem sombra. */
+.dy-lift {
+  transition: transform var(--dy-motion-fast, 120ms) var(--dy-motion-ease, cubic-bezier(0.2, 0, 0, 1));
+}
+
+.dy-lift:hover {
+  transform: translateY(-1px);
+}
+
+/* Marca de salvo pulsa devagar e para sozinha. */
+.dy-pulse {
+  animation: dy-pulse var(--dy-motion-base, 200ms) var(--dy-motion-ease, cubic-bezier(0.2, 0, 0, 1)) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dy-reveal,
+  .dy-stagger > *,
+  .dy-pulse {
+    animation: none;
+  }
+
+  button,
+  .dy-press,
+  .dy-lift {
+    transition: none;
+  }
+
+  button:active,
+  .dy-press:active,
+  .dy-lift:hover {
+    transform: none;
+  }
+}
