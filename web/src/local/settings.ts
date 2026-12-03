@@ -67,6 +67,18 @@ export async function loadLocalSettings(): Promise<Settings> {
 }
 
 /**
+ * Ajustes com as chaves de provedor, para o retrato do cofre.
+ *
+ * A tela nunca ve a chave (`loadLocalSettings`); o retrato do Drive leva o que
+ * o usuario configurou, inclusive a chave, porque a conta e dele e trocar de
+ * navegador nao pode pedir a chave de novo. O `state.enc` viaja cifrado com a
+ * chave do cofre.
+ */
+export async function loadStoredSettings(): Promise<Stored> {
+  return (await storeGet<Stored>(STORE_SETTINGS, CHAVE)) ?? {};
+}
+
+/**
  * Configuracao do provedor de transcricao, com a chave.
  *
  * A leitura fica separada de `loadLocalSettings` de proposito: a chave nao volta

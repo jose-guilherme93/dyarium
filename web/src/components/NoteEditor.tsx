@@ -9,7 +9,16 @@ import { createAutosave, type Autosave } from "../lib/autosave";
 import { modelShortLabel } from "../lib/browserModels";
 import { formatBytes, formatDateTime, formatDuration } from "../lib/format";
 import { clientId } from "../lib/id";
+import { isVaultDirty, lastSyncSummary } from "../local/folderSync";
 import { patchNoteViewState, readNoteViewState } from "../lib/noteViewState";
+import {
+  clearBodyDraft,
+  clearTitleDraft,
+  readBodyDraft,
+  readTitleDraft,
+  saveBodyDraft,
+  saveTitleDraft,
+} from "../lib/noteDraft";
 import { useEscape } from "../lib/useEscape";
 import type { Analysis, Attachment, Audio, AuthorRole, EntityKind, Entry, Note, Notebook, Revision } from "../types";
 import { Spinner, isBusy, statusLabel } from "./Status";
@@ -34,6 +43,7 @@ import { Icon as UiIcon } from "../ui";
 import {
   ArchiveIcon,
   CheckIcon,
+  ChevronIcon,
   CloseIcon,
   CodeIcon,
   ImageIcon,
@@ -53,8 +63,9 @@ interface NoteEditorProps {
   onDeleted: () => void;
   onOpenEntity: (kind: EntityKind, name: string, edit?: "kind") => void;
   onOpenEntry: (id: string) => void;
+  /** Leva ao mapa com a nota no foco; ausente, o atalho "mapa" nao aparece. */
+  onOpenMap?: () => void;
   notebooks: Notebook[];
-  /** Abre o processamento (laboratorio) e deixa Voltar trazer a nota de volta. */
 }
 
 const FONTS = [
@@ -172,6 +183,40 @@ function formatDay(day: string): string {
   return `${dayNumber}/${month}/${year}`;
 }
 
+/** Hora local da ultima gravacao, no formato "HH:MM". */
+/** Estado do backup no Drive, sem prometer mais do que o cofre ja fez. */
+function backupLabel(): string {
+  if (isVaultDirty()) return "pendente";
+  const ultimo = lastSyncSummary();
+  return ultimo ? formatDateTime(ultimo.at) : "—";
+}
+
+function clockOf(timestamp: number): string {
+  return new Date(timestamp).toLocaleTimeString("pt-BR", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function sentimentLabel(label?: string): string {
+  switch (label) {
+    case "positivo":
+      return "Positivo";
+    case "negativo":
+      return "Negativo";
+    case "neutro":
+      return "Neutro";
+    default:
+      return "Sem rótulo";
+  }
+}
+
+function sentimentTone(label?: string): "pos" | "neg" | "neutral" {
+  if (label === "positivo") return "pos";
+  if (label === "negativo") return "neg";
+  return "neutral";
+}
+
 // buildHistory groups the note's revisions by day and returns one simple diff
 // per day, so the history is not flooded with every autosave.
 function buildHistory(revisions: Revision[], current: unknown): HistoryDay[] {
@@ -236,6 +281,7 @@ export function NoteEditor({
   onDeleted,
   onOpenEntity,
   onOpenEntry,
+  onOpenMap,
   notebooks,
 }: NoteEditorProps) {
   const { notify } = useToast();
@@ -252,8 +298,17 @@ export function NoteEditor({
   const [bodyLoaded, setBodyLoaded] = useState(false);
   const [busy, setBusy] = useState<"analyze" | "retranscribe" | null>(null);
   const [saving, setSaving] = useState<"idle" | "saving" | "saved">("idle");
+  // Hora da ultima gravacao concluida: a barra de edicao mostra "Salvo · HH:MM"
+  // entre uma edicao e outra, em vez de sumir com o estado.
+  const [savedAt, setSavedAt] = useState<number | null>(null);
   const [error, setError] = useState("");
   const [asideOpen, setAsideOpen] = useState(() => readNoteViewState(entryId).asideOpen);
+  // Dentro do painel: analise completa, detalhes e historico longo. Sao
+  // dobras locais; nao mexem no estado salvo da nota.
+  const [fullAnalysisOpen, setFullAnalysisOpen] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [historyAll, setHistoryAll] = useState(false);
+  const [organizePicker, setOrganizePicker] = useState<"notebook" | "author" | null>(null);
   // Mantem a coluna montada durante a animacao de saida; sem isso ela some
   // de uma vez e a transicao nunca aparece.
   const [asideMounted, setAsideMounted] = useState(asideOpen);
@@ -331,6 +386,7 @@ export function NoteEditor({
   const saveBodyRef = useRef<(document: unknown) => Promise<void>>(async () => {});
   const saveTitleRef = useRef<() => Promise<void>>(async () => {});
   const autosaveRef = useRef<Autosave | null>(null);
+  const titleSaveTimer = useRef<number | null>(null);
   if (!autosaveRef.current) {
     autosaveRef.current = createAutosave((document) => saveBodyRef.current(document));
   }
@@ -359,6 +415,22 @@ export function NoteEditor({
     [entry, notify, onChanged],
   );
 
+  // Mover a nota de caderno e uma linha do painel; a gravacao e a mesma de
+  // antes (patchEntry), so mudou o gatilho.
+  const moveToNotebook = useCallback(
+    async (notebookId: string) => {
+      if (!entry || !notebookId || notebookId === entry.notebook_id) return;
+      try {
+        await api.patchEntry(entry.id, { notebook_id: notebookId });
+        setEntry((current) => (current ? { ...current, notebook_id: notebookId } : current));
+        onChanged();
+      } catch {
+        notify("Não foi possível mover a nota.", "error");
+      }
+    },
+    [entry, notify, onChanged],
+  );
+
   // Grow the title textarea to fit its content (the title wraps like Notion).
   useEffect(() => {
     const el = titleRef.current;
@@ -381,7 +453,15 @@ export function NoteEditor({
       if (!titleDirtyRef.current) {
         // O nome do arquivo e so um rotulo de exibicao na lista; usa-lo como
         // titulo aqui fazia abrir e fechar a nota renomea-la sem o usuario pedir.
-        setTitle(loaded.title ?? "");
+        // Um rascunho local tem prioridade: e a ultima digitacao que nao chegou
+        // ao banco por causa de um fechamento no meio do debounce.
+        const rascunho = readTitleDraft(entryId);
+        if (rascunho !== null && rascunho !== (loaded.title ?? "")) {
+          setTitle(rascunho);
+          titleDirtyRef.current = true;
+        } else {
+          setTitle(loaded.title ?? "");
+        }
         titleVersionRef.current = loaded.versions?.title ?? "";
       }
       setAnalysis(analysisValue);
@@ -414,22 +494,38 @@ export function NoteEditor({
       // A visao crua mostra o markdown canonico e, se houve conversao, a nota e
       // regravada uma vez para o servidor voltar a ter a referencia `attachment:`.
       const markdown = normalizeLegacyAttachmentImages(stored);
-      const filled = note ? noteBodyToBlocks(note) : undefined;
+      // Rascunho sincrono: o texto que nao chegou ao banco porque a aba fechou
+      // no meio do debounce volta aqui, antes de qualquer render do editor.
+      // O rascunho vale ate a gravacao confirmar. Reler a nota (cache e depois
+      // a resposta fresca) nao pode desfazer a digitacao que ainda esta so no
+      // espelho sincrono.
+      const rascunho = readBodyDraft(entryId);
+      const body = rascunho !== null && rascunho !== markdown ? rascunho : markdown;
+      const filled =
+        rascunho !== null && rascunho !== markdown
+          ? markdownToNoteBlocks(rascunho)
+          : note
+            ? noteBodyToBlocks(note)
+            : undefined;
       // O BlockNote so le `initialContent` na criacao. Se o corpo em cache era
       // diferente do corpo que chegou da rede, o editor precisa remontar; sem
       // isso ele continuava mostrando o texto velho e a primeira tecla gravava
       // esse texto velho com a versao nova do servidor.
-      if (mountedMarkdownRef.current !== null && markdown !== mountedMarkdownRef.current) {
+      if (mountedMarkdownRef.current !== null && body !== mountedMarkdownRef.current) {
         setEditorEpoch((epoch) => epoch + 1);
       }
-      mountedMarkdownRef.current = markdown;
+      mountedMarkdownRef.current = body;
       bodyVersionRef.current = note?.body_version ?? "";
-      setRawMarkdown(markdown);
+      setRawMarkdown(body);
       setInitialBody(filled);
-      lastQueuedRef.current = markdown;
+      lastQueuedRef.current = body;
       setBodyLoaded(true);
       setBodyError("");
-      if (markdown !== stored) {
+      if (body !== markdown) {
+        // Rascunho recuperado: grava de novo, agora no banco.
+        setSaving("saving");
+        autosaveRef.current?.schedule(body);
+      } else if (markdown !== stored) {
         autosaveRef.current?.schedule(markdown);
       }
     },
@@ -617,6 +713,12 @@ export function NoteEditor({
     }
   }, [status]);
 
+  const markSaved = useCallback(() => {
+    setSavedAt(Date.now());
+    setSaving("saved");
+    window.setTimeout(() => setSaving((value) => (value === "saved" ? "idle" : value)), 1500);
+  }, []);
+
   const saveBody = useCallback(
     async (markdown: unknown) => {
       const text = String(markdown ?? "");
@@ -636,9 +738,9 @@ export function NoteEditor({
           bodyVersionRef.current = created.body_version ?? "";
         }
         mountedMarkdownRef.current = text;
+        clearBodyDraft(entryId);
         setError("");
-        setSaving("saved");
-        window.setTimeout(() => setSaving((value) => (value === "saved" ? "idle" : value)), 1500);
+        markSaved();
       } catch (err) {
         setSaving("idle");
         if (isConflict(err) && noteIdRef.current) {
@@ -649,9 +751,9 @@ export function NoteEditor({
             const saved = await api.updateNote(noteIdRef.current, text);
             bodyVersionRef.current = saved.versions?.body ?? bodyVersionRef.current;
             mountedMarkdownRef.current = text;
+            clearBodyDraft(entryId);
             setError("");
-            setSaving("saved");
-            window.setTimeout(() => setSaving((value) => (value === "saved" ? "idle" : value)), 1500);
+            markSaved();
             return;
           } catch {
             // sem sorte no reenvio: mostra o erro generico abaixo
@@ -661,7 +763,7 @@ export function NoteEditor({
         notify("Não foi possível salvar a nota", "error");
       }
     },
-    [entryId, notify],
+    [entryId, notify, markSaved],
   );
 
   useEffect(() => {
@@ -677,8 +779,14 @@ export function NoteEditor({
     }
     bodyDirtyRef.current = true;
     lastQueuedRef.current = markdown;
+    // Sincrono: a tecla chega ao disco antes do debounce. O check so volta
+    // depois que a gravacao no banco confirma.
+    saveBodyDraft(entryId, markdown);
+    setSaving("saving");
+    // Enquanto ha edicao pendente nao existe check: o ultimo "salvo" e antigo.
+    setSavedAt(null);
     autosaveRef.current?.schedule(markdown);
-  }, []);
+  }, [entryId]);
 
   /**
    * Apaga o audio de verdade: tira o bloco do corpo (persistindo o markdown) e
@@ -749,6 +857,8 @@ export function NoteEditor({
       });
       titleVersionRef.current = saved.versions?.title ?? titleVersionRef.current;
       titleDirtyRef.current = false;
+      clearTitleDraft(entry.id);
+      if (!autosaveRef.current?.hasPending()) markSaved();
       setEntry((current) => (current ? { ...current, title } : current));
       onChanged();
     } catch (err) {
@@ -759,6 +869,8 @@ export function NoteEditor({
           const saved = await api.patchEntry(entry.id, { title });
           titleVersionRef.current = saved.versions?.title ?? titleVersionRef.current;
           titleDirtyRef.current = false;
+          clearTitleDraft(entry.id);
+          if (!autosaveRef.current?.hasPending()) markSaved();
           setEntry((current) => (current ? { ...current, title } : current));
           onChanged();
           return;
@@ -787,10 +899,24 @@ export function NoteEditor({
         flushAll();
       }
     };
+    // Com o espelho sincrono nada se perde; o aviso e a ultima rede para quem
+    // fecha dentro da janela de debounce e mata o navegador na hora.
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (autosaveRef.current?.hasPending() || titleDirtyRef.current) {
+        event.preventDefault();
+        event.returnValue = "";
+      }
+    };
     window.addEventListener("pagehide", flushAll);
+    window.addEventListener("beforeunload", onBeforeUnload);
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
+      if (titleSaveTimer.current !== null) {
+        window.clearTimeout(titleSaveTimer.current);
+        titleSaveTimer.current = null;
+      }
       window.removeEventListener("pagehide", flushAll);
+      window.removeEventListener("beforeunload", onBeforeUnload);
       document.removeEventListener("visibilitychange", onVisibility);
       flushAll();
     };
@@ -987,81 +1113,105 @@ export function NoteEditor({
         ? liveAnalysis
         : (analysis ?? liveAnalysis);
 
-  const insights = processing && !showLive ? (
-    <AnalysisStatus entryId={entryId} progress={progress} status={status} />
-  ) : shownAnalysis ? (
-    <>
-      {showLive && <AnalysisStatus entryId={entryId} progress={progress} status={status} />}
-      <InsightsBody analysis={shownAnalysis} onOpenEntity={onOpenEntity} live={showLive} />
-    </>
-  ) : (
-    <p className="muted">Sem análise ainda.</p>
-  );
+  // Tempo de leitura: 200 palavras por minuto, arredondado para cima. A meta
+  // faixa mostra o numero que a pessoa usa para decidir se le agora.
+  const readingMinutes = Math.max(1, Math.ceil(words / 200));
+  const notebookName =
+    notebooks.find((notebook) => notebook.id === entry.notebook_id)?.name ?? "Sem caderno";
+  const authorEffective = entry.author || (allNotesMine ? "self" : "");
+  const authorLabel =
+    authorEffective === "self"
+      ? "Eu"
+      : authorEffective === "other"
+        ? "Outros"
+        : authorEffective === "mixed"
+          ? "Eu e outros"
+          : "Sem autor";
+  const shownThemes = shownAnalysis?.themes ?? [];
+  const shownPeople =
+    shownAnalysis?.people_detail && shownAnalysis.people_detail.length > 0
+      ? shownAnalysis.people_detail
+      : (shownAnalysis?.people ?? []).map((name) => ({ name }));
 
   return (
     <div
       className={`note note-font--${font}${fullWidth ? " note--wide" : ""}${asideOpen ? " note--aside-open" : ""}`}
     >
       <div className="note-main">
-        {/* Header fixo: os icones ficam acima do titulo e o texto rola por
-            baixo, como no Trilium. Sem isto a barra sumia junto com a nota. */}
-        <header className="note-header">
-          <div className="note-topbar">
-          <span className="save-state muted" aria-live="polite">
+        {/* Barra de edicao: estado da gravacao a esquerda, acoes a direita.
+            Fica logo abaixo da barra do app e nao muda de altura quando o
+            painel abre ou fecha. */}
+        <header className="note-editbar">
+          <span
+            className="note-save"
+            data-state={saving === "saving" ? "busy" : savedAt ? "saved" : "idle"}
+            aria-live="polite"
+          >
             {saving === "saving" ? (
-              <UiIcon name="cloud" size={12} label="salvando" />
-            ) : saving === "saved" ? (
-              <UiIcon name="check" size={12} label="salvo neste aparelho" />
+              <>
+                <UiIcon name="cloud" size={12} label="salvando" />
+                <span>salvando</span>
+              </>
+            ) : savedAt ? (
+              <>
+                <span className="note-save-dot" aria-hidden="true" />
+                <span>Salvo neste aparelho · {clockOf(savedAt)}</span>
+              </>
             ) : null}
           </span>
           <div className="note-head-actions">
             <button
               type="button"
-              className="icon-button"
+              className="icon-button editbar-btn"
               onClick={() => notesRef.current?.addImage()}
               aria-label="Anexar imagem"
               title="Anexar imagem"
             >
-              <ImageIcon size={16} />
+              <ImageIcon size={14} />
+              <span className="editbar-label">Imagem</span>
             </button>
             <button
               type="button"
-              className="icon-button"
+              className="icon-button editbar-btn"
               onClick={() => notesRef.current?.openLink()}
               aria-label="Link para nota"
               title="Link para nota"
             >
-              <LinkIcon size={16} />
+              <LinkIcon size={14} />
+              <span className="editbar-label">Link</span>
             </button>
             <button
               type="button"
-              className="icon-button"
+              className="icon-button editbar-btn"
               onClick={() => notesRef.current?.addAudio()}
               aria-label="Enviar áudio"
               title="Enviar áudio"
             >
-              <MicIcon size={16} />
+              <MicIcon size={14} />
+              <span className="editbar-label">Áudio</span>
             </button>
             <span className="head-sep" aria-hidden />
             <button
               type="button"
-              className={rawOpen ? "icon-button icon-button--active" : "icon-button"}
+              className={rawOpen ? "icon-button editbar-btn icon-button--active" : "icon-button editbar-btn"}
               onClick={toggleRaw}
               aria-pressed={rawOpen}
               aria-label={rawOpen ? "Ver nota formatada" : "Ver markdown"}
               title={rawOpen ? "Ver nota formatada" : "Ver markdown"}
             >
-              <CodeIcon size={16} />
+              <CodeIcon size={14} />
+              <span className="editbar-label">Markdown</span>
             </button>
             <button
               type="button"
-              className={asideOpen ? "icon-button icon-button--active" : "icon-button"}
+              className={asideOpen ? "icon-button editbar-btn icon-button--active" : "icon-button editbar-btn"}
               onClick={() => setAsideOpen((value) => !value)}
               aria-pressed={asideOpen}
               aria-label={asideOpen ? "Fechar propriedades" : "Abrir propriedades"}
               title="Propriedades e insights"
             >
-              <SparkIcon size={16} />
+              <SparkIcon size={14} />
+              <span className="editbar-label">Propriedades</span>
             </button>
             <div className="note-options">
               <button
@@ -1164,7 +1314,6 @@ export function NoteEditor({
               )}
             </div>
           </div>
-          </div>
         </header>
 
         <div
@@ -1183,8 +1332,26 @@ export function NoteEditor({
           onChange={(event) => {
             titleDirtyRef.current = true;
             setTitle(event.target.value);
+            saveTitleDraft(entryId, event.target.value);
+            setSaving("saving");
+            setSavedAt(null);
+            if (titleSaveTimer.current !== null) {
+              window.clearTimeout(titleSaveTimer.current);
+            }
+            // O titulo tambem entra no autosave; sair da nota ou fechar a aba
+            // continua gravando na hora.
+            titleSaveTimer.current = window.setTimeout(() => {
+              titleSaveTimer.current = null;
+              void saveTitleRef.current();
+            }, 600);
           }}
-          onBlur={() => void saveTitle()}
+          onBlur={() => {
+            if (titleSaveTimer.current !== null) {
+              window.clearTimeout(titleSaveTimer.current);
+              titleSaveTimer.current = null;
+            }
+            void saveTitle();
+          }}
           placeholder="Sem título"
           aria-label="Título da nota"
         />
@@ -1269,51 +1436,173 @@ export function NoteEditor({
       {asideMounted && (
         <aside
           className={asideOpen ? "note-aside" : "note-aside note-aside--closing"}
-          aria-label="Propriedades e insights"
+          aria-label="Propriedades"
         >
-          <div className="aside-actions">
-            <strong className="aside-title">Nota</strong>
-            <div className="aside-actions-buttons">
-              <button
-                type="button"
-                className="icon-button"
-                onClick={() => setAsideOpen(false)}
-                aria-label="Fechar propriedades"
-                title="Fechar propriedades"
-              >
-                <CloseIcon size={15} />
-              </button>
-            </div>
-          </div>
+          <header className="aside-head">
+            <h2 className="aside-head-title">Propriedades</h2>
+            <button
+              type="button"
+              className="icon-button"
+              onClick={() => setAsideOpen(false)}
+              aria-label="Fechar propriedades"
+              title="Fechar propriedades"
+            >
+              <CloseIcon size={15} />
+            </button>
+          </header>
+
+          <p className="aside-meta">
+            <span>{formatDateTime(entry.recorded_at ?? entry.created_at)}</span>
+            <span aria-hidden="true">·</span>
+            <span>{words} palavras</span>
+            <span aria-hidden="true">·</span>
+            <span>{readingMinutes} min</span>
+          </p>
 
           <section className="aside-block">
             <div className="aside-block-head">
-              <div className="aside-block-title">
-                <h3>Insights</h3>
-                {analysis?.origin ? (
+              <h3>Análise</h3>
+              {analysis?.origin ? (
+                <span
+                  className="analysis-origin"
+                  title={
+                    analysis.origin === "app"
+                      ? "Análise feita no aparelho e sincronizada."
+                      : analysis.origin === "api"
+                        ? "Análise feita por um provedor de terceiro."
+                        : analysis.origin === "browser"
+                          ? `Análise feita neste computador${analysis.device_name ? ` (${analysis.device_name})` : ""}, sem provedor externo${analysis.model ? `. Modelo: ${modelShortLabel(analysis.model)}` : ""}.`
+                          : "Análise feita neste servidor."
+                  }
+                >
+                  {analysis.origin === "app"
+                    ? "aparelho"
+                    : analysis.origin === "api"
+                      ? "API"
+                      : analysis.origin === "browser"
+                        ? "neste PC"
+                        : "servidor"}
+                </span>
+              ) : null}
+            </div>
+            {failureReason && !processing && !analysis ? (
+              <div className="analysis-failure">
+                <p className="error">{failureReason}</p>
+                <button
+                  type="button"
+                  className="primary small"
+                  onClick={() => void analyze()}
+                  disabled={busy === "analyze"}
+                >
+                  Tentar de novo
+                </button>
+              </div>
+            ) : processing && !showLive ? (
+              <AnalysisStatus entryId={entryId} progress={progress} status={status} />
+            ) : shownAnalysis ? (
+              <>
+                {showLive && <AnalysisStatus entryId={entryId} progress={progress} status={status} />}
+                <p className="aside-summary">
+                  {shownAnalysis.reading || shownAnalysis.summary}
+                </p>
+                <div className="aside-facts">
                   <span
-                    className="analysis-origin"
+                    className="aside-sentiment"
+                    data-tone={sentimentTone(shownAnalysis.sentiment_label)}
+                  >
+                    {sentimentLabel(shownAnalysis.sentiment_label)}
+                  </span>
+                  {typeof shownAnalysis.comprehension === "number" &&
+                    shownAnalysis.comprehension >= 0 && (
+                      <span
+                        className="aside-meter"
+                        title={
+                          shownAnalysis.comprehension_source === "review"
+                            ? `Compreensão lógica estimada do texto revisado (0 a 100); ${shownAnalysis.revised_segments ?? 0} trechos melhorados pela IA.`
+                            : "Compreensão lógica estimada pelo modelo sobre o texto lido (0 a 100); a transcrição não foi revisada."
+                        }
+                      >
+                        <span className="aside-meter-label">
+                          compreensão {shownAnalysis.comprehension}/100
+                        </span>
+                        <span className="aside-meter-track" aria-hidden="true">
+                          <span
+                            className="aside-meter-fill"
+                            style={{
+                              width: `${Math.max(0, Math.min(100, shownAnalysis.comprehension))}%`,
+                            }}
+                          />
+                        </span>
+                      </span>
+                    )}
+                </div>
+                {(shownThemes.length > 0 || shownPeople.length > 0) && (
+                  <ul className="aside-chips">
+                    {shownThemes.slice(0, 4).map((theme) => (
+                      <li key={`tema-${theme.name}`}>
+                        <button
+                          type="button"
+                          className="chip-button"
+                          onClick={() => onOpenEntity("theme", theme.name)}
+                        >
+                          {theme.name}
+                        </button>
+                      </li>
+                    ))}
+                    {shownPeople.slice(0, 4).map((person) => (
+                      <li key={`pessoa-${person.name}`}>
+                        <button
+                          type="button"
+                          className="chip-button"
+                          onClick={() => onOpenEntity("person", person.name)}
+                        >
+                          {person.name}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <div className="aside-links">
+                  {onOpenMap && (
+                    <button type="button" className="aside-action" onClick={onOpenMap}>
+                      Mapa
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="aside-action"
+                    onClick={() => void analyze()}
+                    disabled={busy === "analyze" || running || workerPreparing}
                     title={
-                      analysis.origin === "app"
-                        ? "Análise feita no aparelho e sincronizada."
-                        : analysis.origin === "api"
-                          ? "Análise feita por um provedor de terceiro."
-                          : analysis.origin === "browser"
-                            ? `Análise feita neste computador${analysis.device_name ? ` (${analysis.device_name})` : ""}, sem provedor externo${analysis.model ? `. Modelo: ${modelShortLabel(analysis.model)}` : ""}.`
-                            : "Análise feita neste servidor."
+                      workerPreparing
+                        ? "Baixando os modelos para processar neste PC. Analisar libera quando estiverem prontos."
+                        : undefined
                     }
                   >
-                    {analysis.origin === "app"
-                      ? "aparelho"
-                      : analysis.origin === "api"
-                        ? "API"
-                        : analysis.origin === "browser"
-                          ? "neste PC"
-                          : "servidor"}
-                  </span>
-                ) : null}
-              </div>
-              <div className="aside-insights-actions">
+                    Analisar de novo
+                  </button>
+                  <button
+                    type="button"
+                    className="link-button aside-more"
+                    aria-expanded={fullAnalysisOpen}
+                    onClick={() => setFullAnalysisOpen((value) => !value)}
+                  >
+                    {fullAnalysisOpen ? "ocultar análise" : "ver análise completa"}
+                  </button>
+                </div>
+                {fullAnalysisOpen && (
+                  <div className="aside-full">
+                    <InsightsBody
+                      analysis={shownAnalysis}
+                      onOpenEntity={onOpenEntity}
+                      live={showLive}
+                    />
+                  </div>
+                )}
+              </>
+            ) : (
+              <div className="aside-empty">
+                <span className="muted">sem análise</span>
                 <button
                   type="button"
                   className="primary small"
@@ -1325,140 +1614,207 @@ export function NoteEditor({
                       : undefined
                   }
                 >
-                  {busy === "analyze" || workerPreparing ? (
-                    <Spinner />
-                  ) : (
-                    <SparkIcon size={14} />
-                  )}{" "}
+                  {busy === "analyze" || workerPreparing ? <Spinner /> : <SparkIcon size={14} />}{" "}
                   Analisar
                 </button>
               </div>
-            </div>
-            {failureReason && !processing && !analysis ? (
-              <div className="analysis-failure">
-                <p className="error">{failureReason}</p>
-                <button type="button" className="primary small" onClick={() => void analyze()} disabled={busy === "analyze"}>
-                  Tentar de novo
-                </button>
-              </div>
-            ) : (
-              insights
             )}
           </section>
 
           <section className="aside-block">
-            <h3>Caderno</h3>
-            <select
-              className="notebook-select"
-              value={entry.notebook_id ?? ""}
-              aria-label="Caderno da nota"
-              onChange={(event) => {
-                const next = event.target.value;
-                if (!next || next === entry.notebook_id) return;
-                void api
-                  .patchEntry(entry.id, { notebook_id: next })
-                  .then(() => {
-                    setEntry((current) => (current ? { ...current, notebook_id: next } : current));
-                    onChanged();
-                  })
-                  .catch(() => notify("Não foi possível mover a nota.", "error"));
-              }}
-            >
-              {notebooks.map((notebook) => (
-                <option key={notebook.id} value={notebook.id}>
-                  {notebook.name}
-                </option>
-              ))}
-            </select>
+            <h3>Organização</h3>
+            <div className="aside-rows">
+              <div className="aside-row-wrap">
+                <button
+                  type="button"
+                  className="aside-row"
+                  aria-haspopup="menu"
+                  aria-expanded={organizePicker === "notebook"}
+                  aria-label="Caderno da nota"
+                  onClick={() =>
+                    setOrganizePicker((current) => (current === "notebook" ? null : "notebook"))
+                  }
+                >
+                  <span className="aside-row-label">Caderno</span>
+                  <span className="aside-row-value">{notebookName}</span>
+                  <span className="aside-row-more" aria-hidden="true">
+                    <MoreIcon size={14} />
+                  </span>
+                </button>
+                {organizePicker === "notebook" && (
+                  <>
+                    <div className="menu-backdrop" onClick={() => setOrganizePicker(null)} />
+                    <div className="menu aside-menu" role="menu" aria-label="Caderno da nota">
+                      {notebooks.map((notebook) => {
+                        const on = notebook.id === entry.notebook_id;
+                        return (
+                          <button
+                            key={notebook.id}
+                            type="button"
+                            role="menuitemradio"
+                            aria-checked={on}
+                            className={on ? "menu-item menu-item--active" : "menu-item"}
+                            onClick={() => {
+                              setOrganizePicker(null);
+                              moveToNotebook(notebook.id);
+                            }}
+                          >
+                            <span>{notebook.name}</span>
+                            {on && <CheckIcon size={14} />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </>
+                )}
+              </div>
+
+              <div className="aside-row-wrap">
+                <button
+                  type="button"
+                  className="aside-row"
+                  aria-haspopup="menu"
+                  aria-expanded={organizePicker === "author"}
+                  aria-label="Autor da nota"
+                  onClick={() =>
+                    setOrganizePicker((current) => (current === "author" ? null : "author"))
+                  }
+                >
+                  <span className="aside-row-label">Autor</span>
+                  <span className="aside-row-value">{authorLabel}</span>
+                  <span className="aside-row-more" aria-hidden="true">
+                    <MoreIcon size={14} />
+                  </span>
+                </button>
+                {organizePicker === "author" && (
+                  <>
+                    <div className="menu-backdrop" onClick={() => setOrganizePicker(null)} />
+                    <div className="menu aside-menu" role="menu" aria-label="Autor da nota">
+                      {[
+                        { id: "self" as const, label: "Eu" },
+                        { id: "other" as const, label: "Outros" },
+                        { id: "mixed" as const, label: "Eu e outros" },
+                      ].map((option) => {
+                        const on = authorEffective === option.id;
+                        return (
+                          <button
+                            key={option.id}
+                            type="button"
+                            role="menuitemradio"
+                            aria-checked={on}
+                            className={on ? "menu-item menu-item--active" : "menu-item"}
+                            onClick={() => {
+                              setOrganizePicker(null);
+                              void saveAuthor(option.id);
+                            }}
+                          >
+                            <span>{option.label}</span>
+                            {on && <CheckIcon size={14} />}
+                          </button>
+                        );
+                      })}
+                      {entry.author && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className="menu-item"
+                          onClick={() => {
+                            setOrganizePicker(null);
+                            void saveAuthor("");
+                          }}
+                        >
+                          <span>usar padrão</span>
+                        </button>
+                      )}
+                    </div>
+                  </>
+                )}
+              </div>
+
+              <div className="aside-row aside-row--static">
+                <span className="aside-row-label">Tags</span>
+                <div className="aside-row-tags">
+                  <TagEditor entryId={entry.id} onChanged={onChanged} />
+                </div>
+              </div>
+            </div>
           </section>
 
           <section className="aside-block">
-            <h3>Autor</h3>
-            <div className="author-picker" role="group" aria-label="Autor da nota">
-              {[
-                { id: "self" as const, label: "Eu" },
-                { id: "other" as const, label: "Outros" },
-                { id: "mixed" as const, label: "Eu e outros" },
-              ].map((option) => {
-                const effective = entry.author || (allNotesMine ? "self" : "");
-                const on = effective === option.id;
-                return (
-                  <button
-                    key={option.id}
-                    type="button"
-                    className={on ? "author-option author-option--on" : "author-option"}
-                    aria-pressed={on}
-                    onClick={() => void saveAuthor(option.id)}
-                  >
-                    {option.label}
-                  </button>
-                );
-              })}
+            <button
+              type="button"
+              className="aside-fold"
+              aria-expanded={detailsOpen}
+              onClick={() => setDetailsOpen((value) => !value)}
+            >
+              <h3>Detalhes</h3>
+              <ChevronIcon size={12} />
+            </button>
+            <div className="aside-fold-body" data-open={detailsOpen ? "true" : "false"}>
+              <dl className="props">
+                <dt>Criada</dt>
+                <dd>{formatDateTime(entry.created_at)}</dd>
+                <dt>Origem</dt>
+                <dd>{entry.source === "text" ? "Texto" : "Áudio"}</dd>
+                <dt>Áudios</dt>
+                <dd>{audios.length}</dd>
+                <dt>Caracteres</dt>
+                <dd>{chars}</dd>
+                <dt>Tamanho</dt>
+                <dd title={`${totalBytes} bytes`}>{formatBytes(totalBytes)}</dd>
+                <dt>Status</dt>
+                <dd>{statusLabel(status)}</dd>
+                <dt>Backup</dt>
+                <dd>{backupLabel()}</dd>
+              </dl>
             </div>
-            <p className="muted author-hint">
-              {entry.author
-                ? "escolha da nota"
-                : allNotesMine
-                  ? "padrão: dono"
-                  : "padrão: sem autor"}
-              {entry.author && (
-                <button type="button" className="link-button" onClick={() => void saveAuthor("")}>
-                  usar padrão
+          </section>
+
+          <section className="aside-block">
+            <div className="aside-block-head">
+              <h3>Histórico</h3>
+              {history.length > 3 && (
+                <button
+                  type="button"
+                  className="link-button"
+                  aria-expanded={historyAll}
+                  onClick={() => setHistoryAll((value) => !value)}
+                >
+                  {historyAll ? "ver menos" : "ver tudo"}
                 </button>
               )}
-            </p>
-          </section>
-
-          <section className="aside-block">
-            <h3>Detalhes</h3>
-            <dl className="props">
-              <dt>Criada</dt>
-              <dd>{formatDateTime(entry.created_at)}</dd>
-              <dt>Origem</dt>
-              <dd>{entry.source === "text" ? "Texto" : "Áudio"}</dd>
-              <dt>Áudios</dt>
-              <dd>{audios.length}</dd>
-              <dt>Palavras</dt>
-              <dd>{words}</dd>
-              <dt>Caracteres</dt>
-              <dd>{chars}</dd>
-              <dt>Tamanho</dt>
-              <dd title={`${totalBytes} bytes`}>{formatBytes(totalBytes)}</dd>
-              <dt>Status</dt>
-              <dd>{statusLabel(status)}</dd>
-            </dl>
-            <div className="aside-tags">
-              <TagEditor entryId={entry.id} onChanged={onChanged} />
             </div>
-          </section>
-
-          <section className="aside-block">
-            <h3>Histórico</h3>
-            <p className="muted history-created">Criada em {formatDateTime(entry.created_at)}</p>
+            <p className="muted aside-history-created">
+              Criada em {formatDateTime(entry.created_at)}
+            </p>
             {revisionsLoading ? (
               <ListSkeleton rows={2} compact />
             ) : history.length === 0 ? (
               <p className="muted">Sem alterações registradas.</p>
             ) : (
-              <ul className="history stagger-in">
-                {history.map((item, index) => (
+              <ul className="aside-timeline">
+                {(historyAll ? history : history.slice(0, 3)).map((item, index) => (
                   <li key={index}>
-                    <span className="history-when">{formatDay(item.day)}</span>
+                    <span
+                      className="aside-timeline-dot"
+                      data-tone={item.added.length > 0 ? "add" : "neutral"}
+                      aria-hidden="true"
+                    />
+                    <span className="aside-timeline-day">{formatDay(item.day)}</span>
                     {item.added.length === 0 && item.removed.length === 0 ? (
                       <span className="muted">reorganizado</span>
                     ) : (
-                      <span className="history-counts">
+                      <span className="aside-timeline-counts">
                         {item.added.length > 0 && (
                           <span className="history-added">+{item.added.length}</span>
                         )}
                         {item.removed.length > 0 && (
                           <span className="history-removed">−{item.removed.length}</span>
                         )}
-                        <span className="muted">palavras</span>
                       </span>
                     )}
-                    {item.added.length > 0 && (
-                      <span className="history-excerpt">
+                    {historyAll && item.added.length > 0 && (
+                      <span className="aside-timeline-excerpt">
                         {item.added.slice(0, 10).join(" ")}
                         {item.added.length > 10 ? "…" : ""}
                       </span>
@@ -1479,7 +1835,6 @@ export function NoteEditor({
               </button>
             )}
           </section>
-
         </aside>
       )}
 

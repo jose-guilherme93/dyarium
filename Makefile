@@ -74,6 +74,9 @@ test-go:
 test-web:
 	NODE_OPTIONS="--max-old-space-size=$(NODE_MAX_OLD_SPACE)" $(PNPM) -C web test
 
+smoke: ## Roda o smoke contra BASE_URL (padrao http://127.0.0.1:8080)
+	BASE_URL="$(BASE_URL)" DIARY_TOKEN="$(DIARY_TOKEN)" EXPECT_VERSION="$(EXPECT_VERSION)" sh scripts/smoke.sh
+
 lint: lint-go lint-web test-tokens ## Roda go vet, gofmt e o lint do frontend
 
 lint-go:

@@ -134,6 +134,22 @@ let activeWorker: Worker | null = null;
  * Devolve o mesmo `Database` que o app usa.
  */
 export function openWebDatabase(): Promise<Database> {
+  // O cofre local precisa de contexto seguro: o OPFS e o VFS de reserva nao
+  // funcionam em http por IP, e a tela mostrava "disk I/O error" como se o app
+  // nao abrisse. Abrir pelo HTTPS (tailscale serve) ou em localhost resolve.
+  if (typeof window !== "undefined" && window.isSecureContext === false) {
+    const semBanco = (): Promise<Database> =>
+      Promise.reject(
+        new Error(
+          "o cofre local nao abre em http; use HTTPS (tailscale serve) ou localhost",
+        ),
+      );
+    // O nucleo precisa da porta registrada mesmo sem banco; senao mostra
+    // "registerDatabase nao foi chamado" em vez do motivo real.
+    registerDatabase(semBanco);
+    registerDeviceIdentity(async () => webDeviceIdentity());
+    return semBanco();
+  }
   const worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
   activeWorker = worker;
   const db = createDatabase(workerTransport(worker));

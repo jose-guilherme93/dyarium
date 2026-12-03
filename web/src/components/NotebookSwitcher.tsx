@@ -430,7 +430,13 @@ export function NotebookSwitcher({
   };
 
   return (
-    <div className="notebook-switcher" ref={root}>
+    <div
+      className="notebook-switcher"
+      ref={root}
+      // Enquanto um menu esta aberto, a sidebar sobe de camada para o popover
+      // nao ser pintado atras do editor (ver App.css).
+      data-menu={open || pop || newOpen ? "open" : "closed"}
+    >
       <button
         ref={triggerRef}
         type="button"

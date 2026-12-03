@@ -10,9 +10,18 @@ import type { Database } from "../../../mobile/src/core/port";
 
 import { openWebDatabase } from "../storage/db";
 
+import { purgeExpiredNotebooks } from "./notebooks";
+
 let opening: Promise<Database> | null = null;
 
 export function connectLocal(): Promise<Database> {
-  opening ??= openWebDatabase();
+  opening ??= openWebDatabase().then((db) => {
+    // A lixeira de cadernos vence sozinha. Roda depois de abrir o banco e nao
+    // bloqueia a primeira pintura; falha aqui nao impede usar o cofre.
+    void purgeExpiredNotebooks().catch((err: unknown) => {
+      console.warn("lixeira de cadernos", err);
+    });
+    return db;
+  });
   return opening;
 }

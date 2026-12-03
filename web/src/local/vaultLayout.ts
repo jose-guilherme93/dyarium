@@ -1,32 +1,29 @@
 /**
- * Layout do cofre em pasta: um arquivo cifrado por conteudo, com nomes
- * legiveis.
+ * Layout do cofre em pasta: um arquivo por conteudo, com nomes legiveis.
  *
  * Diferente do `backup.enc` unico do `backup.ts`, aqui cada nota, capitulo,
- * capa e anexo vira um `.enc` proprio dentro de subpastas por tipo de caderno:
+ * capa e anexo vira um arquivo proprio dentro de subpastas por tipo de caderno:
  *
- *   manifest.json                claro: caminhos, hashes e tamanhos, sem chave
+ *   manifest.json                claro: caminhos, hashes e tamanhos
  *   key.txt                      claro: codigo de recuperacao (backup.ts)
- *   notes/<AAAA-MM-DD>-<slug>.md.enc
- *   books/<livro>/<NNN>-<capitulo>.md.enc
- *   books/<livro>/capa.bin.enc
- *   projects/<projeto>/<NNN>-<slug>.md.enc
- *   attachments/<id>.<ext>.enc
+ *   notes/<AAAA-MM-DD>-<slug>.md
+ *   books/<livro>/<NNN>-<capitulo>.md
+ *   books/<livro>/capa.<ext>
+ *   projects/<projeto>/<NNN>-<slug>.md
+ *   attachments/<id>.<ext>
  *
- * O `manifest.json` guarda o sha256 do CONTEUDO em claro (e nao do cifrado):
- * o ciphertext muda a cada selo por causa do IV aleatorio, e so o hash do
- * conteudo permite saber, entre um plano e outro, o que nao mudou. Um hash do
- * texto em claro nao abre o texto; confirma, no maximo, um palpite — e o
- * caminho ja revela o nome da nota de qualquer forma.
+ * A versao 5 grava o conteudo em claro: texto, imagem e audio ficam legiveis no
+ * Drive. O unico segredo e a chave do provedor, que viaja cifrada no `state.enc`
+ * (ver `backup.ts`). O `.enc` por arquivo da versao 4 continua legivel na
+ * leitura, para pasta antiga abrir sem conversao.
  *
- * Cada cifrao usa IV aleatorio novo (12 bytes, AES-256-GCM, envelope
- * `iv||ciphertext`, o mesmo do backup) — nonce nunca e reutilizado, nem
- * derivado do conteudo ou do caminho.
+ * O `manifest.json` guarda o sha256 do conteudo em claro: e o que permite saber,
+ * entre um plano e outro, o que nao mudou sem abrir o arquivo.
  *
- * O plano nao guarda os bytes selados: cada `LayoutWrite` traz `load`, que le o
- * conteudo (o blob do anexo, no IndexedDB), sela e devolve o envelope na hora
- * da escrita. `writeVaultLayout` carrega um arquivo por vez, entao a primeira
- * subida de um cofre grande nao segura todo o audio na memoria.
+ * O plano nao carrega os bytes: cada `LayoutWrite` traz `load`, que le o
+ * conteudo (o blob do anexo, no IndexedDB) na hora da escrita. `writeVaultLayout`
+ * carrega um arquivo por vez, entao a primeira subida de um cofre grande nao
+ * segura todo o audio na memoria.
  */
 
 import type { FileHandleLike, FolderLike } from "./folder";
@@ -35,7 +32,7 @@ import type { Recording } from "../../../mobile/src/core/types";
 import { ATTACHMENTS_STORE, COVERS_STORE, storeGet, storeList } from "../lib/idb";
 import { vaultIdFromCode } from "./backup";
 import { listLocalNotebooks } from "./notebooks";
-import { ensureVaultCode, vaultKeyFromCode } from "./vault";
+import { ensureVaultCode } from "./vault";
 import type { Notebook } from "../types";
 
 export const MANIFEST_FILE = "manifest.json";
@@ -70,21 +67,22 @@ export interface VaultFileEntry {
 
 export interface VaultManifest {
   /**
-   * O plano novo sempre escreve 4. O 3 e aceito na leitura porque cofres
-   * antigos nao tem `entry_id` nem `content_type` nos anexos.
+   * O plano novo sempre escreve 5 (conteudo em claro). O 3 e o 4 sao aceitos na
+   * leitura: cofres antigos tem `.enc` por arquivo e, no 3, anexos sem
+   * `entry_id`/`content_type`.
    */
-  version: 3 | 4;
+  version: 3 | 4 | 5;
   vault_id: string;
   updated_at: string;
   files: VaultFileEntry[];
 }
 
-/** Um arquivo que falta escrever; o selo so nasce quando `load` e chamado. */
+/** Um arquivo que falta escrever; os bytes so nascem quando `load` e chamado. */
 export interface LayoutWrite {
   path: string;
-  /** Tamanho do envelope (iv 12 + ciphertext + tag 16), sem selar. */
+  /** Tamanho do conteudo em claro. */
   size: number;
-  /** Sela na hora da escrita; quem chama nao guarda o resultado. */
+  /** Le os bytes na hora da escrita; quem chama nao guarda o resultado. */
   load: () => Promise<Uint8Array>;
 }
 
@@ -96,7 +94,6 @@ export interface LayoutPlan {
 }
 
 const IV_BYTES = 12;
-const GCM_TAG_BYTES = 16;
 const SEM_TITULO = "sem-titulo";
 const encoder = new TextEncoder();
 
@@ -143,20 +140,6 @@ function assertSafePath(path: string): void {
   if (invalido) throw new Error(`caminho invalido no cofre: ${path}`);
 }
 
-async function sealBytes(plain: Uint8Array, key: CryptoKey): Promise<Uint8Array> {
-  const iv = crypto.getRandomValues(new Uint8Array(IV_BYTES));
-  // Copia para um ArrayBuffer proprio: o BufferSource do WebCrypto nao aceita
-  // a visao generica de Uint8Array que o TypeScript infere.
-  const dados = new Uint8Array(plain);
-  const cipher = new Uint8Array(
-    await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, dados),
-  );
-  const out = new Uint8Array(iv.length + cipher.length);
-  out.set(iv);
-  out.set(cipher, iv.length);
-  return out;
-}
-
 async function openBytes(sealed: Uint8Array, key: CryptoKey): Promise<Uint8Array> {
   if (sealed.length <= IV_BYTES) throw new Error("arquivo do cofre vazio ou truncado");
   const plain = await crypto.subtle.decrypt(
@@ -167,7 +150,7 @@ async function openBytes(sealed: Uint8Array, key: CryptoKey): Promise<Uint8Array
   return new Uint8Array(plain);
 }
 
-async function sha256(bytes: Uint8Array): Promise<string> {
+export async function sha256Hex(bytes: Uint8Array): Promise<string> {
   const dados = new Uint8Array(bytes);
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", dados));
   return [...digest].map((byte) => byte.toString(16).padStart(2, "0")).join("");
@@ -251,7 +234,7 @@ function ordemDe(recording: Recording): number {
     : Number.MAX_SAFE_INTEGER;
 }
 
-/** Texto que o `.md.enc` guarda: o corpo da nota, em claro (so no arquivo). */
+/** Texto que o `.md` guarda: o corpo da nota, em claro. */
 function corpoDe(recording: Recording): Uint8Array {
   return encoder.encode(recording.text ?? recording.transcript ?? "");
 }
@@ -262,7 +245,6 @@ function corpoDe(recording: Recording): Uint8Array {
  */
 export async function planVaultLayout(previous?: VaultManifest | null): Promise<LayoutPlan> {
   const code = await ensureVaultCode();
-  const chave = await vaultKeyFromCode(code);
   const vaultId = await vaultIdFromCode(code);
 
   const [recordings, notebooks] = await Promise.all([listRecordings(false), listLocalNotebooks()]);
@@ -312,7 +294,7 @@ export async function planVaultLayout(previous?: VaultManifest | null): Promise<
       const data = /^\d{4}-\d{2}-\d{2}/.exec(recording.recordedAt)?.[0] ?? "";
       const base = data ? `${data}-${slugDe(recording.title)}` : slugDe(recording.title);
       arquivos.push({
-        path: `notes/${alocar("notes", base, ".md.enc")}`,
+        path: `notes/${alocar("notes", base, ".md")}`,
         id: recording.id,
         kind: "note",
         plain: corpoDe(recording),
@@ -340,19 +322,20 @@ export async function planVaultLayout(previous?: VaultManifest | null): Promise<
     const alocarCap = alocadorDeNomes();
     for (const [indice, arquivo] of lista.entries()) {
       const nnn = String(indice + 1).padStart(3, "0");
-      arquivo.path = `${dir}/${alocarCap(dir, `${nnn}-${slugDe(arquivo.titulo)}`, ".md.enc")}`;
+      arquivo.path = `${dir}/${alocarCap(dir, `${nnn}-${slugDe(arquivo.titulo)}`, ".md")}`;
     }
   }
 
-  // Capas de livro: um byte por livro no IndexedDB, vira capa.bin.enc. Sem o
+  // Capas de livro: um byte por livro no IndexedDB, vira capa.<ext>. Sem o
   // byte (so o caminho veio no login), a capa remota continua no manifest.
   for (const caderno of notebooks) {
     if (caderno.kind !== "book") continue;
     const capa = await storeGet<StoredCoverLike>(COVERS_STORE, caderno.id);
     if (!capa || (!capa.blob && !capa.vault_path)) continue;
     const dir = pastaDo(caderno, "books");
+    const ext = extForContentType(capa.content_type);
     arquivos.push({
-      path: capa.vault_path ?? `${dir}/${alocar(dir, "capa", ".bin.enc")}`,
+      path: capa.vault_path ?? `${dir}/${alocar(dir, "capa", `.${ext}`)}`,
       id: caderno.id,
       kind: "cover",
       // A capa muda quando o dono troca a imagem, entao o sha sai do conteudo
@@ -363,19 +346,19 @@ export async function planVaultLayout(previous?: VaultManifest | null): Promise<
     });
   }
 
-  // Anexos vivos (audio e imagem): um `.enc` por anexo, nome pelo id.
+  // Anexos vivos (audio e imagem): um arquivo por anexo, nome pelo id.
   const vivos = new Set(recordings.map((recording) => recording.id));
   const anexos = await storeList<StoredAttachmentLike>(ATTACHMENTS_STORE);
   for (const [, anexo] of anexos) {
     if (!vivos.has(anexo.entry_id)) continue;
-    // Sem byte local nao ha o que selar, e o arquivo remoto nao pode ser
+    // Sem byte local nao ha o que gravar, e o arquivo remoto nao pode ser
     // apagado por causa disso: ele continua no manifest pelo caminho guardado.
     if (!anexo.blob && !anexo.vault_path) continue;
     const ext = extForContentType(anexo.content_type);
     arquivos.push({
       path:
         anexo.vault_path ??
-        `attachments/${alocar("attachments", `${anexo.id}.${ext}`, ".enc")}`,
+        `attachments/${alocar("attachments", `${anexo.id}.${ext}`, "")}`,
       id: anexo.id,
       kind: "attachment",
       // O blob nao e lido aqui: so `load`, um anexo por vez na escrita.
@@ -391,9 +374,14 @@ export async function planVaultLayout(previous?: VaultManifest | null): Promise<
   // Manifest de outro cofre (outra chave) nao serve de base: tudo reescreve.
   // v3 tambem nao serve: os anexos antigos nao tem `entry_id` nem
   // `content_type`, e pular pelo sha deixaria o manifest sem esses campos para
-  // sempre.
+  // sempre. O v4 serve de base para a migracao: os caminhos `.enc` viram
+  // caminhos em claro e o que sumiu entra em `deletes`.
   const anteriores = new Map<string, VaultFileEntry>();
-  if (previous && previous.version === 4 && previous.vault_id === vaultId) {
+  if (
+    previous &&
+    (previous.version === 4 || previous.version === 5) &&
+    previous.vault_id === vaultId
+  ) {
     for (const arquivo of previous.files) {
       if (typeof arquivo.path === "string" && typeof arquivo.sha256 === "string") {
         anteriores.set(arquivo.path, arquivo);
@@ -412,13 +400,13 @@ export async function planVaultLayout(previous?: VaultManifest | null): Promise<
     // O anexo e imutavel e o caminho carrega o id, entao o sha do manifest
     // anterior continua valendo: nao ha por que abrir o audio so para conferir.
     // Texto e capa ja estao em memoria, e o sha sai do conteudo atual.
-    const digest = arquivo.plain ? await sha256(arquivo.plain) : (anterior?.sha256 ?? "");
+    const digest = arquivo.plain ? await sha256Hex(arquivo.plain) : (anterior?.sha256 ?? "");
     if (anterior && anterior.sha256 === digest) {
       unchanged += 1;
       entradas.push({ ...anterior, updated_at: arquivo.updatedAt });
       continue;
     }
-    const tamanho = tamanhoEmClaro(arquivo) + IV_BYTES + GCM_TAG_BYTES;
+    const tamanho = tamanhoEmClaro(arquivo);
     const entrada: VaultFileEntry = {
       path: arquivo.path,
       id: arquivo.id,
@@ -433,13 +421,13 @@ export async function planVaultLayout(previous?: VaultManifest | null): Promise<
     writes.push({
       path: arquivo.path,
       size: tamanho,
-      // Sela so na escrita e deixa o envelope ser descartado antes do proximo
-      // arquivo. Anexo novo tem o sha do conteudo preenchido aqui, junto com o
-      // selo, antes de o manifest ser gravado.
+      // Os bytes so sao lidos na escrita e descartados antes do proximo
+      // arquivo. Anexo novo tem o sha do conteudo preenchido aqui, antes de o
+      // manifest ser gravado.
       load: async () => {
         const plain = await plainDe(arquivo);
-        if (!arquivo.plain) entrada.sha256 = await sha256(plain);
-        return sealBytes(plain, chave);
+        if (!arquivo.plain) entrada.sha256 = await sha256Hex(plain);
+        return plain;
       },
     });
   }
@@ -448,7 +436,7 @@ export async function planVaultLayout(previous?: VaultManifest | null): Promise<
 
   return {
     manifest: {
-      version: 4,
+      version: 5,
       vault_id: vaultId,
       updated_at: new Date().toISOString(),
       files: entradas.sort((a, b) => a.path.localeCompare(b.path)),
@@ -476,8 +464,7 @@ async function subpasta(
 
 /**
  * Grava o plano na pasta: subpastas quando o handle permitir, os `writes` (um
- * arquivo selado por vez), a remocao dos `deletes` e, por ultimo, o
- * `manifest.json` em claro.
+ * arquivo por vez), a remocao dos `deletes` e, por ultimo, o `manifest.json`.
  */
 export async function writeVaultLayout(folder: FolderLike, plan: LayoutPlan): Promise<void> {
   const root = folder as VaultFolderLike;
@@ -492,11 +479,11 @@ export async function writeVaultLayout(folder: FolderLike, plan: LayoutPlan): Pr
     const segmentos = write.path.split("/");
     const pasta = await subpasta(root, segmentos.slice(0, -1), true);
     const handle = await pasta.getFileHandle(segmentos[segmentos.length - 1], { create: true });
-    // Sela e grava um arquivo por vez: o envelope vive so nesta volta do laco,
-    // entao o audio do proximo anexo so e carregado depois deste ser liberado.
-    const sealed = await write.load();
+    // Le e grava um arquivo por vez: os bytes vivem so nesta volta do laco, e
+    // o audio do proximo anexo so e carregado depois deste ser liberado.
+    const bytes = await write.load();
     const writable = await handle.createWritable();
-    await writable.write(sealed);
+    await writable.write(bytes);
     await writable.close();
   }
   for (const path of plan.deletes) {
@@ -524,7 +511,7 @@ export async function readVaultManifest(folder: FolderLike): Promise<VaultManife
   }
   const texto = await (await handle.getFile()).text();
   const lido = JSON.parse(texto) as VaultManifest;
-  if (lido.version !== 3 && lido.version !== 4) {
+  if (lido.version !== 3 && lido.version !== 4 && lido.version !== 5) {
     throw new Error(`versao de manifest desconhecida: ${String(lido.version)}`);
   }
   if (!Array.isArray(lido.files)) throw new Error("manifest sem lista de arquivos");

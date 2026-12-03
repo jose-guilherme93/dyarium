@@ -143,3 +143,67 @@ jobs:
             -t ghcr.io/${{ github.repository }}:${{ steps.meta.outputs.tag }} \
             -t ghcr.io/${{ github.repository }}:latest \
             $(printf 'ghcr.io/${{ github.repository }}@sha256:%s ' *)
+
+  # Sobe a imagem publicada e roda `scripts/smoke.sh` contra ela. O deploy so
+  # esta bom quando a instancia responde: health, index, rota de SPA, asset
+  # ausente com 404 e a fronteira de autenticacao. Falha aqui derruba o release,
+  # de proposito.
+  smoke:
+    needs: [release-please, merge]
+    if: ${{ always() && ((github.event_name == 'push' && needs.release-please.outputs.release_created == 'true') || github.event_name == 'workflow_dispatch') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Resolve tag
+        id: meta
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            tag="${{ github.event.inputs.tag }}"
+          else
+            tag="${{ needs.release-please.outputs.tag_name }}"
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.meta.outputs.tag }}
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Run published image
+        run: |
+          docker run -d --name smoke -p 8080:8080 \
+            "ghcr.io/${{ github.repository }}:${{ steps.meta.outputs.tag }}"
+
+      - name: Wait for health
+        run: |
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8080/healthz >/dev/null 2>&1; then
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "health nao respondeu; logs:"
+          docker logs smoke
+          exit 1
+
+      - name: Smoke
+        env:
+          BASE_URL: http://127.0.0.1:8080
+          EXPECT_VERSION: ${{ steps.meta.outputs.tag }}
+        run: |
+          token="$(docker exec smoke cat /data/token 2>/dev/null || true)"
+          DIARY_TOKEN="$token" scripts/smoke.sh
+
+      - name: Stop container
+        if: always()
+        run: docker rm -f smoke || true
+

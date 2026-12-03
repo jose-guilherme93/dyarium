@@ -817,6 +817,17 @@ export const MIGRATIONS: Migration[] = [
       `);
     },
   },
+  {
+    version: 44,
+    run: async (db) => {
+      // Lixeira de caderno: `deleted` continua sendo o tombstone de sync, e
+      // `deleted_at` guarda quando ele entrou na lixeira. Vazio = apagado por
+      // uma versao antiga, sem janela de restauracao.
+      if (!(await columnExists(db, 'notebooks', 'deleted_at'))) {
+        await db.execAsync("ALTER TABLE notebooks ADD COLUMN deleted_at TEXT NOT NULL DEFAULT ''");
+      }
+    },
+  },
 ];
 
 /** Versao que o banco tem depois de aplicar a lista inteira. */

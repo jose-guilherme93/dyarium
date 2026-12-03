@@ -16,12 +16,11 @@ export interface HomeStartProps {
 /**
  * Inicio do web, quando nenhuma nota esta aberta.
  *
- * A saudacao vem da hora do aparelho. Os numeros vem do snapshot que o proprio
- * cliente calcula sobre as notas que tem (`api.getMetrics`), sem LLM: no maximo
- * duas frases de resumo e quatro numeros. As importacoes nao ficam aqui; elas
- * vivem no trilho esquerdo.
+ * A saudacao vem da hora do aparelho e os numeros vem do snapshot que o proprio
+ * cliente calcula sobre as notas que tem (`api.getMetrics`), sem LLM. Nada de
+ * frase explicando o que o usuario ja ve: cada numero tem rotulo e valor.
  */
-export function HomeStart({ noteCount, onOpenAnalysis }: HomeStartProps) {
+export function HomeStart({ noteCount, onNewNote, onOpenAnalysis }: HomeStartProps) {
   const [snapshot, setSnapshot] = useState<MetricsSnapshot | null>(null);
 
   useEffect(() => {
@@ -55,89 +54,84 @@ export function HomeStart({ noteCount, onOpenAnalysis }: HomeStartProps) {
   return (
     <section className="hs" aria-label="início">
       <div className="hs__block">
-        <h1 className="dy-greeting hs__greet">{greeting}</h1>
-        <p className="dy-mono hs__pulse">
-          <span>{today}</span>
-          {view.noteLabel ? (
-            <>
-              <span aria-hidden="true">·</span>
-              <span>{view.noteLabel}</span>
-            </>
-          ) : null}
-        </p>
-        {view.summary ? <p className="dy-body hs__summary">{view.summary}</p> : null}
-        {view.facts.length > 0 ? (
-          <div className="hs__facts">
-            {view.facts.map((fact) => (
-              <span key={fact.label} className="hs__fact">
-                <span className="dy-mono hs__fact-label">{fact.label}</span>{" "}
-                <span className="dy-body hs__fact-value">{fact.value}</span>
-              </span>
+        <div className="hs__head">
+          <div className="hs__intro">
+            <h1 className="dy-greeting hs__greet">{greeting}</h1>
+            <p className="dy-mono hs__date">{today}</p>
+          </div>
+          <div className="hs__actions">
+            {onNewNote ? (
+              <Button variant="primary" onClick={onNewNote}>
+                nova nota
+              </Button>
+            ) : null}
+            <Button variant="secondary" onClick={onOpenAnalysis}>
+              análise
+            </Button>
+          </div>
+        </div>
+
+        {view.stats.length > 0 ? (
+          <div className="hs__stats">
+            {view.stats.map((stat) => (
+              <div key={stat.label} className="hs__stat">
+                <span className="hs__stat-label">{stat.label}</span>
+                <span className="hs__stat-value">
+                  {stat.value}
+                  {stat.unit ? <small> {stat.unit}</small> : null}
+                </span>
+              </div>
             ))}
           </div>
         ) : null}
-        <div className="hs__actions">
-          <Button variant="secondary" onClick={onOpenAnalysis}>
-            análise
-          </Button>
-        </div>
       </div>
     </section>
   );
 }
 
-interface Fact {
+export interface HomeStat {
   label: string;
   value: string;
+  unit?: string;
 }
 
-interface HomeView {
-  noteLabel: string;
-  summary: string | null;
-  facts: Fact[];
+export interface HomeView {
+  stats: HomeStat[];
 }
 
 const number = new Intl.NumberFormat("pt-BR");
 
-/** Traduz o snapshot para, no maximo, duas frases e quatro numeros. */
+/** Traduz o snapshot para ate quatro numeros rotulados. */
 export function metricsView(snapshot: MetricsSnapshot | null, noteCount?: number): HomeView {
-  const localCount =
-    noteCount === undefined
-      ? ""
-      : `${number.format(noteCount)} ${noteCount === 1 ? "nota" : "notas"}`;
+  const stats: HomeStat[] = [];
   if (!snapshot) {
-    return { noteLabel: localCount, summary: null, facts: [] };
+    if (noteCount !== undefined) {
+      stats.push({ label: "notas", value: number.format(noteCount) });
+    }
+    return { stats };
   }
 
   const window = snapshot.schema === 2 ? snapshot.windows["30d"] : null;
   const writing = window ? window.writing : snapshot.schema === 1 ? snapshot.writing : null;
-  const summary = window ? window.summary.filter((item) => item.trim() !== "").slice(0, 2) : [];
   const themes = window?.topics.themes ?? [];
   const strength = snapshot.schema === 2 ? snapshot.streak.current : 0;
 
-  const facts: Fact[] = [];
   if (writing) {
-    facts.push({
-      label: "notas",
-      value: number.format(writing.with_text),
-    });
-  }
-  if (writing?.top_words[0]) {
-    facts.push({ label: "palavra", value: writing.top_words[0].label });
-  }
-  if (themes[0]) {
-    facts.push({ label: "assunto", value: themes[0].label });
+    stats.push({ label: "notas", value: number.format(writing.with_text) });
   }
   if (writing && writing.words > 0) {
-    facts.push({ label: "palavras", value: number.format(writing.words) });
+    stats.push({ label: "palavras", value: number.format(writing.words) });
   }
   if (strength > 1) {
-    facts.push({ label: "sequência", value: `${strength} dias` });
+    stats.push({
+      label: "sequência",
+      value: number.format(strength),
+      unit: strength === 1 ? "dia" : "dias",
+    });
+  }
+  if (themes[0]) {
+    stats.push({ label: "assunto", value: themes[0].label });
   }
 
-  return {
-    noteLabel: writing ? `${number.format(writing.with_text)} notas no mês` : localCount,
-    summary: summary.length > 0 ? summary.join(" ") : null,
-    facts: facts.slice(0, 4),
-  };
+  return { stats: stats.slice(0, 4) };
 }

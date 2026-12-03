@@ -48,7 +48,7 @@ import { registerNodeDatabase } from "./__fixtures__/nodeDb";
 import { getDb } from "../../../mobile/src/core/port";
 import { getRecording, upsertRecording } from "../../../mobile/src/core/repo";
 
-import { readLocalAnalysis, saveAnalysisSnapshot } from "./analyze";
+import { loadAnalyzeConfig, readLocalAnalysis, saveAnalysisSnapshot } from "./analyze";
 import { createLocalNotebook, getLocalNotebook } from "./notebooks";
 import { loadLocalSettings, saveLocalSettings } from "./settings";
 import {
@@ -233,10 +233,16 @@ describe("cofre no Google Drive", () => {
     expect(decoder.decode(pasta.arquivos.get(KEY_FILE)!).includes("-")).toBe(true);
     expect(pasta.arquivos.has(BACKUP_FILE)).toBe(true);
     expect(pasta.arquivos.has(STATE_FILE)).toBe(true);
-    // A nota sobe cifrada: o texto em claro nao aparece em nenhum arquivo.
-    for (const bytes of pasta.arquivos.values()) {
-      expect(decoder.decode(bytes)).not.toContain("texto que sobe cifrado");
-    }
+    // v5: a nota sobe em claro no Drive. So os retratos (backup.enc/state.enc)
+    // ficam opacos, porque o state.enc guarda a chave do provedor.
+    const notaPath = "notes/2026-11-18-no-drive.md";
+    expect(decoder.decode(pasta.arquivos.get(notaPath)!)).toBe("texto que sobe cifrado");
+    expect(decoder.decode(pasta.arquivos.get(BACKUP_FILE)!)).not.toContain(
+      "texto que sobe cifrado",
+    );
+    expect(decoder.decode(pasta.arquivos.get(STATE_FILE)!)).not.toContain(
+      "texto que sobe cifrado",
+    );
     const chave = await vaultKeyFromCode(codigo);
     const compartilhado = await openSnapshot(pasta.arquivos.get(BACKUP_FILE)!, chave);
     expect(compartilhado.version).toBe(1);
@@ -248,8 +254,8 @@ describe("cofre no Google Drive", () => {
       version: number;
       files: { path: string }[];
     };
-    expect(manifest.version).toBe(4);
-    expect(manifest.files.map((arquivo) => arquivo.path)).toEqual(["notes/2026-11-18-no-drive.md.enc"]);
+    expect(manifest.version).toBe(5);
+    expect(manifest.files.map((arquivo) => arquivo.path)).toEqual([notaPath]);
   });
 
   it("recusa sincronizar com a chave de outro cofre", async () => {
@@ -1046,7 +1052,7 @@ describe("restauracao de anexos do cofre", () => {
     expect(await syncVaultToDrive(pasta)).toMatchObject({ written: 5, deleted: 0 });
 
     const manifest = JSON.parse(decoder.decode(pasta.arquivos.get(MANIFEST_FILE)!)) as VaultManifest;
-    expect(manifest.version).toBe(4);
+    expect(manifest.version).toBe(5);
     expect(manifest.files.filter((arquivo) => arquivo.kind === "note")).toHaveLength(3);
     expect(manifest.files.filter((arquivo) => arquivo.kind === "attachment")).toHaveLength(2);
     // O plano sob demanda nao muda o sync repetido: sem blob lido a toa, zero.
@@ -1128,7 +1134,11 @@ describe("restauracao de anexos do cofre", () => {
       summary: "analise que volta",
     };
     await saveAnalysisSnapshot(nota.id, analise);
-    await saveLocalSettings({ owner_name: "Dono do Drive", transcribe_provider: "deepgram" });
+    await saveLocalSettings({
+      owner_name: "Dono do Drive",
+      transcribe_provider: "deepgram",
+      analyze_api_key: "chave-do-dono",
+    });
 
     expect(await syncVaultToDrive(pasta)).toMatchObject({ written: 1 });
 
@@ -1165,6 +1175,9 @@ describe("restauracao de anexos do cofre", () => {
     expect((await readLocalAnalysis(nota.id))?.summary).toBe("analise que volta");
     expect((await loadLocalSettings()).owner_name).toBe("Dono do Drive");
     expect((await loadLocalSettings()).transcribe_provider).toBe("deepgram");
+    // A chave do provedor e do usuario: o cofre dela na conta dele a devolve.
+    expect((await loadLocalSettings()).analyze_api_key_set).toBe(true);
+    expect(await loadAnalyzeConfig()).toMatchObject({ apiKey: "chave-do-dono" });
   });
 
   it("sem state.enc, o cofre antigo restaura so as notas do backup.enc v1", async () => {

@@ -140,6 +140,7 @@ function deferred<T>() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  localStorage.clear();
   // Um unico spy para o arquivo inteiro: criar/restaurar por teste deixava a
   // resposta do teste anterior valendo quando um caso terminava no meio.
   confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(false);
@@ -220,6 +221,96 @@ describe("NoteEditor autosave", () => {
 
     expect(vi.mocked(api.updateNote).mock.calls.at(-1)?.[0]).toBe("n1");
     expect(vi.mocked(api.updateNote).mock.calls.at(-1)?.[1]).toBe("novo texto editado");
+  });
+
+  it("so mostra salvo depois que o banco confirma; edicao pendente mostra salvando", async () => {
+    vi.mocked(api.listNotes).mockResolvedValueOnce({ notes: [note()] });
+    const pendente = deferred<{ status: string; versions?: { body?: string } }>();
+    vi.mocked(api.updateNote).mockImplementationOnce(() => pendente.promise as never);
+
+    render(
+      <NoteEditor
+        entryId="e1"
+        refreshKey={0}
+        onChanged={noop}
+        onDeleted={noop}
+        onOpenEntity={noop}
+        onOpenEntry={noop}
+        notebooks={[]}
+      />,
+    );
+    const edit = await screen.findByRole("button", { name: "editar corpo" });
+    vi.useFakeTimers();
+    fireEvent.click(edit);
+
+    // A tecla esconde o check na hora, mesmo antes do debounce disparar.
+    const barra = () => document.querySelector(".note-save") as HTMLElement;
+    expect(barra().textContent).toMatch(/salvando/);
+    expect(barra().textContent).not.toMatch(/Salvo/);
+
+    await vi.advanceTimersByTimeAsync(800);
+    expect(api.updateNote).toHaveBeenCalledTimes(1);
+    expect(barra().textContent).not.toMatch(/Salvo/);
+
+    pendente.resolve({ status: "ok", versions: { body: "v2" } });
+    await vi.advanceTimersByTimeAsync(0);
+    await Promise.resolve();
+    expect(barra().textContent).toMatch(/Salvo neste aparelho/);
+  });
+
+  it("abre com o rascunho sincrono que nao chegou ao banco", async () => {
+    vi.mocked(api.listNotes).mockResolvedValueOnce({ notes: [note()] });
+    localStorage.setItem("dyarium.noteDraft.body.e1", "texto que ficou pendente");
+
+    render(
+      <NoteEditor
+        entryId="e1"
+        refreshKey={0}
+        onChanged={noop}
+        onDeleted={noop}
+        onOpenEntity={noop}
+        onOpenEntry={noop}
+        notebooks={[]}
+      />,
+    );
+
+    expect(await screen.findByTestId("editor-body")).toHaveTextContent(
+      "texto que ficou pendente",
+    );
+  });
+
+  it("avisa antes de fechar enquanto ha gravacao em voo", async () => {
+    vi.mocked(api.listNotes).mockResolvedValueOnce({ notes: [note()] });
+    const pendente = deferred<{ status: string; versions?: { body?: string } }>();
+    vi.mocked(api.updateNote).mockImplementationOnce(() => pendente.promise as never);
+
+    render(
+      <NoteEditor
+        entryId="e1"
+        refreshKey={0}
+        onChanged={noop}
+        onDeleted={noop}
+        onOpenEntity={noop}
+        onOpenEntry={noop}
+        notebooks={[]}
+      />,
+    );
+    const edit = await screen.findByRole("button", { name: "editar corpo" });
+    vi.useFakeTimers();
+    fireEvent.click(edit);
+
+    const fechando = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(fechando);
+    expect(fechando.defaultPrevented).toBe(true);
+
+    await vi.advanceTimersByTimeAsync(800);
+    pendente.resolve({ status: "ok", versions: { body: "v2" } });
+    await vi.advanceTimersByTimeAsync(0);
+    await Promise.resolve();
+
+    const depois = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(depois);
+    expect(depois.defaultPrevented).toBe(false);
   });
 });
 
@@ -413,6 +504,8 @@ describe("Origem da analise", () => {
     await screen.findByLabelText("Ver markdown");
     const open = screen.queryByLabelText("Abrir propriedades");
     if (open) fireEvent.click(open);
+    // O aparelho e o modelo ficam no bloco completo, atras do "ver análise completa".
+    fireEvent.click(await screen.findByRole("button", { name: "ver análise completa" }));
     expect(
       await screen.findByText("Edge 156 · Windows · Intel HD Graphics 620 · LFM2.5 230M"),
     ).toBeInTheDocument();

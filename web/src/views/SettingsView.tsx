@@ -79,6 +79,7 @@ export function SettingsView({
   onBack,
   onOpenLab,
   onOpenProject,
+  onDataChanged,
 }: {
   refreshKey?: number;
   onBack?: () => void;
@@ -86,6 +87,8 @@ export function SettingsView({
   onOpenLab?: () => void;
   /** Abre o projeto do MCP no caderno Projetos. */
   onOpenProject?: (notebookId: string, entryId: string) => void;
+  /** Algo mudou fora desta tela (restauracao da lixeira). */
+  onDataChanged?: () => void;
 }) {
   const { notify } = useToast();
   const [settings, setSettings] = useState<Settings | null>(null);
@@ -1442,7 +1445,7 @@ export function SettingsView({
     return (
       <>
         <div className="cfg-block">
-          <TrashSection refreshKey={refreshKey} bare />
+          <TrashSection refreshKey={refreshKey} bare onChanged={onDataChanged} />
         </div>
         <div className="cfg-block">
           <div className="cfg-field">

@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { MouseEvent as ReactMouseEvent } from "react";
 import { api } from "../api";
 import { ContextMenu, type ContextMenuItem } from "./ContextMenu";
-import { NotificationsMenu } from "./NotificationsMenu";
 import { ListSkeleton } from "./Skeleton";
 import { ALL_NOTEBOOKS } from "../lib/notebooks";
 
@@ -23,15 +21,7 @@ import { noteTitle } from "../lib/noteTitle";
 import { noteDate, sortNotesByDate, type NoteOrder } from "../lib/noteOrder";
 import { useEscape } from "../lib/useEscape";
 import type { Entry, Notebook } from "../types";
-import {
-  ArchiveIcon,
-  CheckIcon,
-  CloseIcon,
-  SearchIcon,
-  SelectIcon,
-  SortIcon,
-  TagIcon,
-} from "./icons";
+import { CheckIcon, CloseIcon, MoreIcon, SearchIcon, SelectIcon } from "./icons";
 import { useToast } from "./Toasts";
 import { Icon } from "../ui";
 
@@ -42,17 +32,14 @@ interface NoteListProps {
   /** Caderno do escopo, ou ALL_NOTEBOOKS para a biblioteca inteira. */
   notebookId: string;
   notebooks: Notebook[];
-  /** A faixa recolhida pediu a busca: abre o campo assim que a lista montar. */
+  /** A faixa recolhida pediu a busca: foca o campo assim que a lista montar. */
   autoSearch?: boolean;
-  /** Mostra o botao de lupa no cabecalho da lista. Padrao true. */
-  showSearch?: boolean;
   /** Drive nao sincroniza: mostra marca vermelha nas notas locais. */
   unsynced?: boolean;
   onSearchOpened?: () => void;
   onOpen: (id: string, title?: string) => void;
   /** Abre a nota numa aba nova; ausente, a acao nao aparece no menu. */
   onOpenInNewTab?: (id: string, title?: string) => void;
-  onCreate: (event: ReactMouseEvent<HTMLButtonElement>) => void;
   onManageTags: () => void;
   /** Notas apagadas ou arquivadas: o dono do estado fecha a aba delas. */
   onMutated?: (removedIds: string[]) => void;
@@ -105,7 +92,6 @@ export function NoteList({
   notebookId,
   notebooks,
   autoSearch = false,
-  showSearch = true,
   unsynced = false,
   onSearchOpened,
   onOpen,
@@ -120,7 +106,6 @@ export function NoteList({
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [error, setError] = useState("");
   const [archived, setArchived] = useState(false);
-  const [searchingOpen, setSearchingOpen] = useState(false);
   const [tagsOpen, setTagsOpen] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const [selecting, setSelecting] = useState(false);
@@ -128,6 +113,7 @@ export function NoteList({
   const [noteOrder, setNoteOrder] = useState<NoteOrder>(() => readNoteOrder());
   const [busy, setBusy] = useState(false);
   const tagMenu = useRef<HTMLDivElement | null>(null);
+  const searchRef = useRef<HTMLInputElement | null>(null);
 
   const loadSeq = useRef(0);
 
@@ -174,10 +160,9 @@ export function NoteList({
   }, [notebookId, archived]);
 
   useEffect(() => {
-    if (autoSearch) {
-      setSearchingOpen(true);
-      onSearchOpened?.();
-    }
+    if (!autoSearch) return;
+    searchRef.current?.focus();
+    onSearchOpened?.();
   }, [autoSearch, onSearchOpened]);
 
   useEffect(() => {
@@ -401,12 +386,6 @@ export function NoteList({
     ];
   };
 
-  const searching = searchingOpen || term !== "";
-  const closeSearch = () => {
-    setSearchingOpen(false);
-    setQuery("");
-  };
-
   const toggleTag = (name: string) => {
     setSelectedTags((current) =>
       current.some((tag) => normalizeSearch(tag) === normalizeSearch(name))
@@ -462,20 +441,36 @@ export function NoteList({
                 </span>
               )}
             </span>
-            {/* Sem titulo, a linha usa a previa como titulo: repetir o mesmo
-                trecho logo abaixo duplicava o texto na lista. */}
-            {entry.preview && entry.preview !== title ? (
-              <span className="note-row-preview">{entry.preview}</span>
-            ) : null}
             <span className="note-row-line">
-              {(failures[entry.id] || entry.status === "failed") && (
-                <span className="note-row-failed">falhou</span>
-              )}
-              <span className="note-row-date">{formatShortDateTime(noteDate(entry))}</span>
-              {unsynced && (
-                <Icon name="cloud-off" size={12} className="note-row-sync--off" label="sem envio" />
-              )}
+              {/* Sem titulo, a linha usa a previa como titulo: repetir o mesmo
+                  trecho abaixo duplicava o texto. A previa divide a linha com a
+                  data para a linha caber em 44. */}
+              <span className={entry.preview && entry.preview !== title ? "note-row-preview" : "note-row-preview note-row-preview--empty"}>
+                {entry.preview && entry.preview !== title ? entry.preview : null}
+              </span>
+              <span className="note-row-line-meta">
+                {(failures[entry.id] || entry.status === "failed") && (
+                  <span className="note-row-failed">falhou</span>
+                )}
+                <span className="note-row-date">{formatShortDateTime(noteDate(entry))}</span>
+                {unsynced && (
+                  <Icon name="cloud-off" size={12} className="note-row-sync--off" label="sem envio" />
+                )}
+              </span>
             </span>
+          </button>
+          {/* Acao sempre visivel: nada de esconder o menu atras do hover. */}
+          <button
+            type="button"
+            className="note-row-menu"
+            aria-label="Ações da nota"
+            title="Ações da nota"
+            onClick={(event) => {
+              const rect = event.currentTarget.getBoundingClientRect();
+              setMenu({ x: rect.right, y: rect.bottom + 2, id: entry.id });
+            }}
+          >
+            <MoreIcon size={14} />
           </button>
         </div>
       </li>
@@ -485,171 +480,162 @@ export function NoteList({
   return (
     <div className="list">
       <div className="list-head">
-        {searching ? (
-          <label className="list-search">
-            <SearchIcon size={16} />
-            <input
-              type="search"
-              value={query}
-              autoFocus
-              onChange={(event) => setQuery(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Escape") {
-                  closeSearch();
-                }
-              }}
-              placeholder="Buscar nas notas"
-              aria-label="Buscar nas notas"
-            />
+        <label className="list-search list-search--persistent">
+          <SearchIcon size={14} />
+          <input
+            ref={searchRef}
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                setQuery("");
+                event.currentTarget.blur();
+              }
+            }}
+            placeholder="Buscar"
+            aria-label="Buscar nas notas"
+          />
+          {query ? (
             <button
               type="button"
               className="search-close"
-              onClick={closeSearch}
-              aria-label="Fechar busca"
-              title="Fechar busca"
+              onClick={() => setQuery("")}
+              aria-label="Limpar busca"
+              title="Limpar busca"
             >
-              <CloseIcon size={14} />
+              <CloseIcon size={12} />
             </button>
-          </label>
-        ) : (
-          <>
-            <div className="list-tools">
-              {showSearch && (
-                <button
-                  type="button"
-                  className="icon-button"
-                  onClick={() => setSearchingOpen(true)}
-                  aria-label="Buscar nas notas"
-                  title="Buscar"
-                >
-                  <SearchIcon size={16} />
-                </button>
-              )}
-              <button
-                type="button"
-                className={archived ? "icon-button icon-button--active" : "icon-button"}
-                onClick={() => setArchived((value) => !value)}
-                aria-pressed={archived}
-                aria-label={archived ? "Voltar para as notas" : "Ver notas arquivadas"}
-                title={archived ? "Voltar para as notas" : "Arquivadas"}
-              >
-                <ArchiveIcon size={16} />
-              </button>
-              <button
-                type="button"
-                className={selecting ? "icon-button icon-button--active" : "icon-button"}
-                onClick={() => {
-                  if (selecting) clearSelection();
-                  else setSelecting(true);
-                }}
-                aria-pressed={selecting}
-                aria-label={selecting ? "Cancelar seleção" : "Selecionar notas"}
-                title={selecting ? "Cancelar seleção" : "Selecionar notas"}
-              >
-                <SelectIcon size={16} />
-              </button>
-              <div className="tag-menu" ref={tagMenu}>
-                <button
-                  type="button"
-                  className={
-                    selectedTags.length > 0
-                      ? "icon-button icon-button--active"
-                      : "icon-button"
-                  }
-                  onClick={() => setTagsOpen((value) => !value)}
-                  aria-expanded={tagsOpen}
-                  aria-label="Filtrar por tags"
-                  title="Filtrar por tags"
-                >
-                  <TagIcon size={16} />
-                </button>
-                {tagsOpen && (
-                  <div className="tag-popover" role="dialog" aria-label="Filtrar por tags">
-                    <div className="tag-popover-head">
-                      <span>Tags</span>
-                      <button
-                        type="button"
-                        className="tag-manage"
-                        onClick={() => {
-                          setTagsOpen(false);
-                          onManageTags();
-                        }}
-                      >
-                        Gerenciar
-                      </button>
-                    </div>
-                    {counts.length === 0 ? (
-                      <p className="tag-popover-empty">Nenhuma tag ainda.</p>
-                    ) : (
-                      <div className="tag-filter">
+          ) : (
+            <kbd className="list-search-key" aria-hidden="true">
+              ⌘K
+            </kbd>
+          )}
+        </label>
+        <div className="list-tools">
+          <button
+            type="button"
+            className="list-action"
+            onClick={() => setArchived((value) => !value)}
+            aria-pressed={archived}
+            aria-label={archived ? "Voltar para as notas" : "Ver notas arquivadas"}
+            title={archived ? "Voltar para as notas" : "Arquivadas"}
+          >
+            {archived ? "Notas" : "Arquivadas"}
+          </button>
+          <div className="tag-menu" ref={tagMenu}>
+            <button
+              type="button"
+              className="list-action"
+              aria-pressed={selectedTags.length > 0}
+              onClick={() => setTagsOpen((value) => !value)}
+              aria-expanded={tagsOpen}
+              aria-label="Filtrar por tags"
+              title="Filtrar por tags"
+            >
+              Tags
+            </button>
+            {tagsOpen && (
+              <div className="tag-popover" role="dialog" aria-label="Filtrar por tags">
+                <div className="tag-popover-head">
+                  <span>Tags</span>
+                  <button
+                    type="button"
+                    className="tag-manage"
+                    onClick={() => {
+                      setTagsOpen(false);
+                      onManageTags();
+                    }}
+                  >
+                    Gerenciar
+                  </button>
+                </div>
+                {counts.length === 0 ? (
+                  <p className="tag-popover-empty">Nenhuma tag ainda.</p>
+                ) : (
+                  <div className="tag-filter">
+                    <button
+                      type="button"
+                      className={
+                        selectedTags.length === 0
+                          ? "tag-filter-all tag-filter-all--on"
+                          : "tag-filter-all"
+                      }
+                      onClick={() => setSelectedTags([])}
+                    >
+                      Todas
+                    </button>
+                    {counts.map((tag) => {
+                      const selected = selectedTags.some(
+                        (item) => normalizeSearch(item) === normalizeSearch(tag.name),
+                      );
+                      return (
                         <button
+                          key={normalizeSearch(tag.name)}
                           type="button"
                           className={
-                            selectedTags.length === 0
-                              ? "tag-filter-all tag-filter-all--on"
-                              : "tag-filter-all"
+                            selected
+                              ? "tag-filter-chip tag-filter-chip--on"
+                              : "tag-filter-chip"
                           }
-                          onClick={() => setSelectedTags([])}
+                          aria-pressed={selected}
+                          onClick={() => toggleTag(tag.name)}
                         >
-                          Todas
+                          <span
+                            className="tag-filter-dot"
+                            style={{ backgroundColor: tagColor(tag.name) }}
+                            aria-hidden
+                          />
+                          {tag.name}
+                          <span className="tag-filter-count">{tag.count}</span>
                         </button>
-                        {counts.map((tag) => {
-                          const selected = selectedTags.some(
-                            (item) => normalizeSearch(item) === normalizeSearch(tag.name),
-                          );
-                          return (
-                            <button
-                              key={normalizeSearch(tag.name)}
-                              type="button"
-                              className={
-                                selected
-                                  ? "tag-filter-chip tag-filter-chip--on"
-                                  : "tag-filter-chip"
-                              }
-                              aria-pressed={selected}
-                              onClick={() => toggleTag(tag.name)}
-                            >
-                              <span
-                                className="tag-filter-dot"
-                                style={{ backgroundColor: tagColor(tag.name) }}
-                                aria-hidden
-                              />
-                              {tag.name}
-                              <span className="tag-filter-count">{tag.count}</span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
+                      );
+                    })}
                   </div>
                 )}
               </div>
-              <button
-                type="button"
-                className="icon-button"
-                onClick={() =>
-                  setNoteOrder((value) => (value === "newest" ? "oldest" : "newest"))
-                }
-                aria-pressed={noteOrder === "oldest"}
-                // Rotulo e dica dizem a mesma coisa (a acao do clique); antes o
-                // title descrevia o estado atual e contradizia o aria-label.
-                aria-label={
-                  noteOrder === "newest"
-                    ? "Ordenar notas: mais antigas primeiro"
-                    : "Ordenar notas: mais recentes primeiro"
-                }
-                title={
-                  noteOrder === "newest"
-                    ? "Ordenar notas: mais antigas primeiro"
-                    : "Ordenar notas: mais recentes primeiro"
-                }
-              >
-                <SortIcon size={16} />
-              </button>
-              <NotificationsMenu refreshKey={refreshKey} onOpen={onOpen} />
-            </div>
-          </>
-        )}
+            )}
+          </div>
+          <button
+            type="button"
+            className="list-action"
+            onClick={() =>
+              setNoteOrder((value) => (value === "newest" ? "oldest" : "newest"))
+            }
+            aria-pressed={noteOrder === "newest"}
+            // Rotulo e dica dizem a mesma coisa (a acao do clique); antes o
+            // title descrevia o estado atual e contradizia o aria-label.
+            aria-label={
+              noteOrder === "newest"
+                ? "Ordenar notas: mais antigas primeiro"
+                : "Ordenar notas: mais recentes primeiro"
+            }
+            title={
+              noteOrder === "newest"
+                ? "Ordenar notas: mais antigas primeiro"
+                : "Ordenar notas: mais recentes primeiro"
+            }
+          >
+            {noteOrder === "newest" ? "Recentes" : "Antigas"}
+          </button>
+          <button
+            type="button"
+            className={
+              selecting
+                ? "icon-button list-select icon-button--active"
+                : "icon-button list-select"
+            }
+            onClick={() => {
+              if (selecting) clearSelection();
+              else setSelecting(true);
+            }}
+            aria-pressed={selecting}
+            aria-label={selecting ? "Cancelar seleção" : "Selecionar notas"}
+            title={selecting ? "Cancelar seleção" : "Selecionar notas"}
+          >
+            <SelectIcon size={14} />
+          </button>
+        </div>
       </div>
 
       {selected.size > 0 && (

@@ -35,7 +35,7 @@ jobs:
           version: 12.6.0
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "24"
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
       - name: Install
@@ -62,7 +62,7 @@ jobs:
           version: 12.6.0
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "24"
           cache: pnpm
           cache-dependency-path: mobile/pnpm-lock.yaml
       - name: Install

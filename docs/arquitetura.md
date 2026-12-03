@@ -904,6 +904,11 @@ O web e um cliente local-first: o banco vive no navegador (wa-sqlite sobre OPFS)
 Drive do proprio usuario e a copia que sobrevive a troca de aparelho. Nao existe banco
 por usuario no backend, e o Worker nao ve conteudo de nota.
 
+**Contexto seguro e obrigatorio.** O OPFS so existe em HTTPS ou localhost; o VFS de
+IndexedDB nao substitui (ver `docs/local-first-spike.md`). Em `http` por IP o banco nao
+abre e a tela diz para usar HTTPS/localhost em vez de mostrar `disk I/O error`. Para
+testar em dev use o `tailscale serve` em `:8445` (HTTPS), nunca `http://<ip>:5173`.
+
 **Login.** Modelo de token do Google Identity Services (`google.accounts.oauth2`), pedindo
 `openid email profile` junto do escopo `drive.file`: o app so enxerga os arquivos que ele
 mesmo criou, e recebe do userinfo (`oauth2/v3/userinfo`) nome, e-mail e foto. O navegador
@@ -911,10 +916,9 @@ recebe um access token de cerca de uma hora e o guarda na sessao da aba
 (`sessionStorage`, `dyarium.drive.session`) e na memoria do modulo
 (`web/src/local/driveSession.ts`): o F5 abre o app ja conectado, sem passar pelo login, e a
 credencial some quando a aba fecha. Nunca vai para `localStorage`, IndexedDB, cookie ou log.
-Nao ha refresh token nem client secret: quando o token vence, o app pede um novo sem tela
-(`prompt: "none"`) ao carregar a pagina e no proximo gesto antes de vencer; se o Google
-recusar (usuario deslogado, janela bloqueada), a tela de conta oferece o Entrar. O client ID
-fica em `VITE_GOOGLE_CLIENT_ID` (`web/.env.example`); ele e publico.
+Nao ha refresh token nem client secret. O token de uma hora e renovado **so por acao do
+usuario**: reabrir a pagina nao pede nada, nao abre janela e nao tenta o Google em segundo
+plano. O client ID fica em `VITE_GOOGLE_CLIENT_ID` (`web/.env.example`); ele e publico.
 
 **Primeiro acesso.** O Google e a acao principal da primeira tela; escolher uma pasta ou
 seguir so naquele navegador sao caminhos secundarios, em link discreto. Quem entra com Google
@@ -929,17 +933,15 @@ duas acoes deste navegador: sincronizar e sair. Sair encerra a sessao, apaga o p
 marca do Drive e revoga o token em melhor esforco. Nome e foto so mudam na conta Google; a
 folha tem o link para la.
 
-**Renovacao silenciosa.** O Google exige gesto para emitir token: nao existe refresh em
-segundo plano no navegador. Entao, quando este navegador ja tem cofre no Drive, perfil
-guardado e a sessao morreu, a tela travada da conta pede o token no primeiro toque com
-`prompt: "none"` — sem tela, sem escolha de conta. Se o Google estiver ativo naquele
-navegador, a sessao volta e o cofre abre antes de o app aparecer; se nao estiver, o pedido
-falha em silencio e o botao `Entrar com Google` continua ali para o login interativo. Sem
-perfil guardado o primeiro toque nao tenta nada: o silencioso nao pede consentimento de
-identidade, entao a foto nunca chegaria — esse caso e do `Entrar com Google`, que pede o
-consentimento uma vez, busca o userinfo e deixa o perfil em cache para os proximos
-silenciosos. O script do GIS e pre-carregado para o gesto nao gastar ativacao do usuario
-baixando script.
+**Sessao sem janela.** O Google exige gesto e abre uma janela para emitir token; nao existe
+refresh invisivel no navegador. Por isso o app **nao tenta renovar sozinho**: com perfil em
+cache (`dyarium.account`) e a marca do Drive, o reload abre o cofre local direto, sem trava e
+sem janela, e o usuario segue no app. O envio ao Drive fica pausado enquanto nao houver
+token; a linha do cofre no pe da sidebar mostra `reconectar` e leva a pagina do cofre, onde a
+reconexao e um clique — o login interativo por redirect (`connectAccount`), nunca um popup em
+segundo plano. Sem perfil em cache, a primeira tela pede Google ou offline como antes. Essa
+escolha troca a renovacao automatica por zero janelas surpresa: o preco e que, vencida a
+hora, o sync so volta quando o usuario toca em reconectar.
 
 **Layout.** A pasta `Dyarium/` na raiz do Drive e o cofre, sem subpasta por cofre:
 
@@ -949,16 +951,20 @@ Dyarium/
   manifest.json              caminho, id, kind, sha256 do conteudo, tamanho e data; claro
   backup.enc                 retrato v1, so as notas: o formato que app e web entendem
   state.enc                  retrato v2: notas ricas, cadernos, analises e ajustes
-  notes/<AAAA-MM-DD>-<slug>.md.enc
-  books/<livro>/<NNN>-<capitulo>.md.enc
-  books/<livro>/capa.bin.enc
-  projects/<projeto>/<NNN>-<slug>.md.enc
-  attachments/<id>.<ext>.enc
+  notes/<AAAA-MM-DD>-<slug>.md
+  books/<livro>/<NNN>-<capitulo>.md
+  books/<livro>/capa.<ext>
+  projects/<projeto>/<NNN>-<slug>.md
+  attachments/<id>.<ext>
 ```
 
-Cada arquivo e selado com AES-256-GCM e IV aleatorio proprio. O `sha256` do manifest e do
-conteudo em claro: e o que permite saber, entre uma sincronizacao e outra, o que nao mudou
-sem decifrar nada. Titulo e corpo nunca aparecem em claro fora do nome do arquivo.
+Desde a versao 5 do manifest, o texto, a imagem e o audio ficam em claro: o Drive abre a
+nota e toca o audio sem chave. O unico segredo e a chave do provedor, que continua cifrada
+dentro do `state.enc` (AES-256-GCM, envelope `iv||ciphertext`). O `.enc` por arquivo da
+versao 4 ainda e lido, entao uma pasta antiga abre sem conversao; na primeira sincronizacao
+o arquivo em claro e escrito e o `.enc` antigo entra em `deletes`. O `sha256` do manifest e
+do conteudo em claro: e o que permite saber, entre uma sincronizacao e outra, o que nao
+mudou, e o que confere, na restauracao, que o arquivo nao foi truncado.
 
 **Dois retratos, um por cliente.** `backup.enc` e o contrato que app e web entendem (versao
 1: notas com titulo, datas, caderno, tags e texto) e os dois o leem com validador estrito. O
@@ -1012,10 +1018,11 @@ tipo serve para inspecao e para restauracao futura arquivo a arquivo; o retrato 
 de restauracao completa, porque carrega titulo, datas, caderno e texto de cada nota.
 
 **Anexo nao segura o login.** O retrato so tem metadado: o que o login guarda de cada anexo
-(ou de cada capa) e id, nota dona, tipo, tamanho e o caminho do `.enc`, sem baixar byte
-nenhum. A nota aberta ja mostra o player e a imagem como pendentes; o audio ou a imagem
-desce quando o usuario toca nela (`attachmentFetch`, em `web/src/local/attachmentFetch.ts`),
-guiado pelo `manifest.json` v4 (`entry_id` e `content_type`), e o byte fica no IndexedDB como
+(ou de cada capa) e id, nota dona, tipo, tamanho e o caminho do arquivo (`.md`, o audio em
+claro ou o `.enc` antigo), sem baixar byte nenhum. A nota aberta ja mostra o player e a
+imagem como pendentes; o audio ou a imagem desce quando o usuario toca nela
+(`attachmentFetch`, em `web/src/local/attachmentFetch.ts`), guiado pelo `manifest.json` v5
+(`entry_id`, `content_type` e o sha256 do conteudo; o v4 continua legivel), e o byte fica no IndexedDB como
 qualquer anexo local. Um arquivo corrompido falha so naquele anexo, e a proxima abertura
 tenta de novo. O metadado com caminho tambem e o que impede o sync de tratar "ainda nao
 baixado" como "apagado": o plano preserva a entrada remota enquanto o registro local
@@ -1063,16 +1070,15 @@ ainda nao pulsa; quando pulsar, entra como `platform: "android"|"ios"`.
 
 **Sessao e reconexao.** O token dura cerca de uma hora e nao sobrevive ao reload (nao ha
 refresh token no navegador). O navegador guarda a marca e o ultimo resumo (bytes, notas),
-nunca a credencial. O reload com a conta marcada e sem sessao viva abre a tela travada da
-conta, no lugar do cofre: o perfil em cache pinta nome, e-mail e foto, e, quando ele existe,
-o primeiro toque tenta o token em silencio (`prompt: "none"`). So quando o cofre abre o app
-entra; se o pedido falhar, a tela continua travada, sem janela do Google e sem erro parado.
-Sem perfil guardado nao ha primeiro toque silencioso (o silencioso nao pede identidade e a
-foto nunca viria): o botao `Entrar com Google` faz o login interativo (`connectAccount`),
-pede o consentimento de identidade uma vez e guarda o perfil, e `Sair desta conta` segue o
-fluxo de saida que grava, confere e apaga o cache. Sem a marca, o navegador continua
-local-first e nenhuma trava aparece. A foto vem do userinfo; o `scope` real do Google traz
-email/profile como URLs de userinfo, e so um consentimento explicito e pedido quando eles
+nunca a credencial. Reload com a conta marcada e sem sessao viva **abre o cofre local**, sem
+trava e sem pedido ao Google: o perfil em cache e o que mantem o usuario dentro, e a linha do
+cofre mostra `reconectar`. So a acao explicita de reconectar (`connectAccount`, redirect de
+pagina inteira) pede o token; nenhum gesto qualquer dispara login. Sem perfil em cache, a
+primeira tela pede Google ou offline: o `Entrar com Google` faz o login interativo, pede o
+consentimento de identidade uma vez e guarda o perfil, e `Sair desta conta` segue o fluxo de
+saida que grava, confere e apaga o cache. Sem a marca, o navegador continua local-first e
+nenhuma trava aparece. A foto vem do userinfo; o `scope` real do Google traz email/profile
+como URLs de userinfo, e so um consentimento explicito e pedido quando eles
 faltam de verdade.
 
 **Sair da conta.** O sair grava o cofre inteiro e confere os tres snapshots no Drive; se a

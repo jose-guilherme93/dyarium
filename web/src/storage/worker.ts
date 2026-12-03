@@ -17,7 +17,7 @@ import wasmUrl from "wa-sqlite/dist/wa-sqlite.wasm?url";
 import wasmAsyncUrl from "wa-sqlite/dist/wa-sqlite-async.wasm?url";
 
 import { handle, type Engine, type Reply, type Request } from "./protocol";
-import { comReserva, SQLITE_IDB_NAME } from "./vfs";
+import { comReserva, opfsDisponivel, SQLITE_IDB_NAME } from "./vfs";
 
 type Api = ReturnType<typeof SQLite.Factory>;
 
@@ -94,11 +94,19 @@ async function openEngine(): Promise<Engine> {
   // `VITE_DB_FORCE_IDB=1` forca o caminho de IndexedDB para testar o fallback
   // num navegador que tem OPFS. Em producao a variavel nao existe.
   const forcarIdb = import.meta.env.VITE_DB_FORCE_IDB === "1";
+  // Fora de contexto seguro (http por IP, sem tailscale serve) o OPFS nao
+  // existe; o VFS nao falha na criacao, mas a primeira escrita estoura
+  // "disk I/O error". Vai direto para o IndexedDB nesse caso.
+  const secure = (self as unknown as { isSecureContext?: boolean }).isSecureContext === true;
+  const storage = navigator as unknown as { storage?: { getDirectory?: () => unknown } };
+  const temGetDirectory = typeof storage.storage?.getDirectory === "function";
+  const opfsOk = opfsDisponivel(secure, temGetDirectory);
   // A reserva cobre tanto a criacao do VFS quanto o open: um OPFS que existe
   // mas recusa a abertura tambem cai no IndexedDB.
   const { api, db } = await comReserva(
     async () => {
       if (forcarIdb) throw new Error("fallback de IndexedDB forcado");
+      if (!opfsOk) throw new Error("OPFS indisponivel fora de contexto seguro");
       const opfs = await openOpfsApi();
       return { api: opfs, db: await opfs.open_v2("dyarium.db") };
     },

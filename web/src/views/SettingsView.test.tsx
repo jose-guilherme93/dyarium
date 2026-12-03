@@ -7,6 +7,7 @@ import type { McpProject, Settings } from "../types";
 
 vi.mock("../api", () => ({
   getToken: () => "token-de-teste",
+  isLocalMode: () => false,
   api: {
     getSettings: vi.fn(),
     putSettings: vi.fn(async () => ({ status: "ok" })),

@@ -9,8 +9,13 @@
 
 import { useCallback, useEffect, useState } from "react";
 
-import { api } from "../api";
+import { api, isLocalMode } from "../api";
 import { formatDateTime } from "../lib/format";
+import {
+  listTrashedNotebooks,
+  restoreLocalNotebook,
+  type TrashedNotebook,
+} from "../local/notebooks";
 import { ListSkeleton } from "./Skeleton";
 import { Spinner } from "./Status";
 import type { Entry } from "../types";
@@ -24,28 +29,35 @@ interface TrashSectionProps {
   refreshKey?: number;
   /** Desenho enxuto de Configuracoes: uma linha e a lista, sem cartao. */
   bare?: boolean;
+  /** Restaurou algo: o dashboard recarrega lista de cadernos e notas. */
+  onChanged?: () => void;
 }
 
-export function TrashSection({ refreshKey = 0, bare = false }: TrashSectionProps) {
+export function TrashSection({ refreshKey = 0, bare = false, onChanged }: TrashSectionProps) {
   const { notify } = useToast();
   const [entries, setEntries] = useState<Entry[]>([]);
+  const [notebooks, setNotebooks] = useState<TrashedNotebook[]>([]);
   const [error, setError] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
+  const local = isLocalMode();
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
       const result = await api.listDeletedEntries();
       setEntries(result.entries ?? []);
+      // Caderno na lixeira so existe no cofre do navegador: com servidor a
+      // lixeira de caderno ainda nao tem contrato.
+      setNotebooks(local ? await listTrashedNotebooks() : []);
       setError("");
     } catch (err) {
       setError(err instanceof Error ? err.message : "falha ao carregar a lixeira");
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [local]);
 
   useEffect(() => {
     if (open) {
@@ -53,12 +65,27 @@ export function TrashSection({ refreshKey = 0, bare = false }: TrashSectionProps
     }
   }, [open, load, refreshKey]);
 
+  const restoreNotebook = async (item: TrashedNotebook) => {
+    setBusyId(item.notebook.id);
+    try {
+      await restoreLocalNotebook(item.notebook.id);
+      notify(`“${item.notebook.name}” voltou com ${item.note_count} nota(s)`, "success");
+      await load();
+      onChanged?.();
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "falha ao restaurar", "error");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   const restore = async (entry: Entry) => {
     setBusyId(entry.id);
     try {
       await api.restoreEntry(entry.id);
       notify(`"${titleOf(entry)}" voltou para a lista`, "success");
       await load();
+      onChanged?.();
     } catch (err) {
       notify(err instanceof Error ? err.message : "falha ao restaurar", "error");
     } finally {
@@ -72,7 +99,15 @@ export function TrashSection({ refreshKey = 0, bare = false }: TrashSectionProps
     return (
       <div>
         <div className="cfg-field">
-          <span className="cfg-state">{open ? (loading ? "carregando" : `${entries.length} nota${entries.length === 1 ? "" : "s"}`) : "notas apagadas"}</span>
+          <span className="cfg-state">
+            {open
+              ? loading
+                ? "carregando"
+                : `${entries.length} nota${entries.length === 1 ? "" : "s"}${
+                    notebooks.length > 0 ? ` · ${notebooks.length} caderno${notebooks.length === 1 ? "" : "s"}` : ""
+                  }`
+              : "notas e cadernos apagados"}
+          </span>
           <span className="cfg-grow" />
           <button
             type="button"
@@ -85,43 +120,76 @@ export function TrashSection({ refreshKey = 0, bare = false }: TrashSectionProps
           <details className="cfg-why">
             <summary aria-label="Explicação">?</summary>
             <p>
-              Nota apagada não some na hora: fica aqui por {RETENTION_DAYS} dias, com áudio e texto intactos. Depois
-              disso o servidor apaga de verdade.
+              Nota apagada não some na hora: fica aqui por {RETENTION_DAYS} dias, com áudio e texto intactos. Caderno
+              apagado leva as notas dele e volta inteiro se restaurado dentro da janela. Depois disso o conteúdo é
+              removido de verdade.
             </p>
           </details>
         </div>
 
         {error && <p className="cfg-state" data-state="bad">{error}</p>}
 
-        {open && (
-          loading ? (
+        {open &&
+          (loading ? (
             <ListSkeleton rows={2} compact />
-          ) : entries.length === 0 ? (
-            <p className="cfg-state">Lixeira vazia.</p>
           ) : (
-            <ul className="cfg-trash-list">
-              {entries.map((entry) => (
-                <li key={entry.id} className="cfg-item">
-                  <span className="cfg-grow">{titleOf(entry)}</span>
-                  <span className="cfg-meta">
-                    {formatDateTime(entry.deleted_at ?? entry.updated_at)}
-                    {entry.duration_seconds > 0 ? ` · ${Math.round(entry.duration_seconds)}s` : ""}
-                  </span>
-                  <button
-                    type="button"
-                    className="cfg-btn cfg-btn--quiet"
-                    disabled={busyId === entry.id || entry.purged === true}
-                    onClick={() => void restore(entry)}
-                    aria-label={`Restaurar ${titleOf(entry)}`}
-                  >
-                    {busyId === entry.id ? <Spinner /> : null}
-                    {entry.purged ? "expirada" : busyId === entry.id ? "restaurando" : "restaurar"}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )
-        )}
+            <>
+              {notebooks.length > 0 ? (
+                <>
+                  <p className="cfg-sub">Cadernos</p>
+                  <ul className="cfg-trash-list">
+                    {notebooks.map((item) => (
+                      <li key={item.notebook.id} className="cfg-item">
+                        <span className="cfg-grow">
+                          {item.notebook.name}
+                          <span className="cfg-meta"> · {item.note_count} nota(s)</span>
+                        </span>
+                        <span className="cfg-meta">
+                          {item.days_left === 0 ? "sai hoje" : `sai em ${item.days_left} dia(s)`}
+                        </span>
+                        <button
+                          type="button"
+                          className="cfg-btn cfg-btn--quiet"
+                          disabled={busyId === item.notebook.id}
+                          onClick={() => void restoreNotebook(item)}
+                          aria-label={`Restaurar ${item.notebook.name}`}
+                        >
+                          {busyId === item.notebook.id ? <Spinner /> : null}
+                          {busyId === item.notebook.id ? "restaurando" : "restaurar"}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              ) : null}
+              <p className="cfg-sub">Notas</p>
+              {entries.length === 0 ? (
+                <p className="cfg-state">Nenhuma nota apagada.</p>
+              ) : (
+                <ul className="cfg-trash-list">
+                  {entries.map((entry) => (
+                    <li key={entry.id} className="cfg-item">
+                      <span className="cfg-grow">{titleOf(entry)}</span>
+                      <span className="cfg-meta">
+                        {formatDateTime(entry.deleted_at ?? entry.updated_at)}
+                        {entry.duration_seconds > 0 ? ` · ${Math.round(entry.duration_seconds)}s` : ""}
+                      </span>
+                      <button
+                        type="button"
+                        className="cfg-btn cfg-btn--quiet"
+                        disabled={busyId === entry.id || entry.purged === true}
+                        onClick={() => void restore(entry)}
+                        aria-label={`Restaurar ${titleOf(entry)}`}
+                      >
+                        {busyId === entry.id ? <Spinner /> : null}
+                        {entry.purged ? "expirada" : busyId === entry.id ? "restaurando" : "restaurar"}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
+          ))}
       </div>
     );
   }
@@ -131,8 +199,8 @@ export function TrashSection({ refreshKey = 0, bare = false }: TrashSectionProps
       <div className="card-head">
         <h2>Lixeira</h2>
         <p className="hint">
-          Nota apagada não some na hora: fica aqui por {RETENTION_DAYS} dias, com audio e texto intactos. Depois
-          disso o servidor apaga de verdade.
+          Nota apagada não some na hora: fica aqui por {RETENTION_DAYS} dias, com audio e texto intactos. Caderno
+          apagado leva as notas dele e volta inteiro dentro da janela. Depois disso o conteudo e removido.
         </p>
       </div>
 

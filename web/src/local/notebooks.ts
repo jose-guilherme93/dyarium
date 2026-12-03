@@ -9,6 +9,7 @@
 import { newId } from "../../../mobile/src/core/id";
 import { getDb } from "../../../mobile/src/core/port";
 import { DEFAULT_NOTEBOOK_ID } from "../../../mobile/src/core/notebooks";
+import { deleteRecordingRow, invalidateRecordingsCache } from "../../../mobile/src/core/repo";
 
 import type { BookFontId } from "../lib/bookFonts";
 import type { BookStatus, Notebook, PageSize } from "../types";
@@ -36,6 +37,21 @@ interface NotebookRow {
   deadline: string;
   has_cover: number;
   cover_updated_at: string;
+  deleted_at: string;
+}
+
+/** Janela em que um caderno apagado pode voltar. */
+export const NOTEBOOK_TRASH_DAYS = 7;
+const NOTEBOOK_TRASH_MS = NOTEBOOK_TRASH_DAYS * 24 * 60 * 60 * 1000;
+
+/** Caderno na lixeira, com as notas que sairam junto e o prazo. */
+export interface TrashedNotebook {
+  notebook: Notebook;
+  note_count: number;
+  deleted_at: string;
+  expires_at: string;
+  /** Dias inteiros ate sair da lixeira; 0 no ultimo dia. */
+  days_left: number;
 }
 
 export interface NotebookInput {
@@ -319,8 +335,14 @@ export async function updateLocalNotebook(
   return atualizado;
 }
 
-/** Apaga o caderno e devolve as notas para o caderno padrao. */
-export async function deleteLocalNotebook(id: string): Promise<void> {
+/**
+ * Apaga o caderno inteiro para a lixeira.
+ *
+ * As notas saem com ele: ficam marcadas com o mesmo carimbo do caderno, sem
+ * trocar de caderno. Assim restaurar dentro da janela devolve a estrutura
+ * exata, com capitulos e ordem no lugar. O caderno padrao continua protegido.
+ */
+export async function deleteLocalNotebook(id: string, now = new Date()): Promise<void> {
   const db = await getDb();
   const row = await db.getFirstAsync<{ is_default: number }>(
     "SELECT is_default FROM notebooks WHERE id = ? AND deleted = 0",
@@ -328,28 +350,101 @@ export async function deleteLocalNotebook(id: string): Promise<void> {
   );
   if (!row) return;
   if (row.is_default !== 0) throw new Error("o caderno padrao nao pode ser apagado");
-  const agora = new Date().toISOString();
-  const kind = await db.getFirstAsync<{ kind: string }>(
-    "SELECT kind FROM notebooks WHERE id = ?",
+  const agora = now.toISOString();
+  await db.runAsync(
+    "UPDATE recordings SET deleted_at = ?, updated_at = ? WHERE notebook_id = ? AND deleted_at IS NULL",
+    [agora, agora, id],
+  );
+  await db.runAsync(
+    "UPDATE notebooks SET deleted = 1, deleted_at = ?, dirty = 1, updated_at = ? WHERE id = ?",
+    [agora, agora, id],
+  );
+  invalidateRecordingsCache();
+}
+
+/** Devolve o caderno e as notas que sairam com ele. */
+export async function restoreLocalNotebook(id: string, now = new Date()): Promise<Notebook> {
+  const db = await getDb();
+  const row = await db.getFirstAsync<{ deleted_at: string }>(
+    "SELECT deleted_at FROM notebooks WHERE id = ? AND deleted = 1",
     [id],
   );
-  if (kind?.kind === "book") {
-    // Livro apagado leva os capitulos junto: sem eles nao ha o que ler, e a
-    // lixeira os mantem recuperaveis.
-    await db.runAsync(
-      "UPDATE recordings SET deleted_at = ?, updated_at = ? WHERE notebook_id = ? AND deleted_at IS NULL",
-      [agora, agora, id],
-    );
-  } else {
-    await db.runAsync(
-      "UPDATE recordings SET notebook_id = ?, updated_at = ? WHERE notebook_id = ?",
-      [DEFAULT_NOTEBOOK_ID, agora, id],
-    );
+  if (!row) throw new Error("caderno nao esta na lixeira");
+  if (!row.deleted_at) throw new Error("este caderno foi apagado por uma versao antiga");
+  const apagadoEm = Date.parse(row.deleted_at);
+  if (!Number.isFinite(apagadoEm) || now.getTime() - apagadoEm > NOTEBOOK_TRASH_MS) {
+    throw new Error("a janela de restauracao desse caderno terminou");
   }
-  await db.runAsync("UPDATE notebooks SET deleted = 1, dirty = 1, updated_at = ? WHERE id = ?", [
-    agora,
-    id,
-  ]);
+  const agora = now.toISOString();
+  await db.runAsync(
+    "UPDATE notebooks SET deleted = 0, deleted_at = '', dirty = 1, updated_at = ? WHERE id = ?",
+    [agora, id],
+  );
+  await db.runAsync(
+    "UPDATE recordings SET deleted_at = NULL, updated_at = ? WHERE notebook_id = ? AND deleted_at = ?",
+    [agora, id, row.deleted_at],
+  );
+  invalidateRecordingsCache();
+  const restaurado = await getLocalNotebook(id);
+  if (!restaurado) throw new Error("caderno nao encontrado depois de restaurar");
+  return restaurado;
+}
+
+/** Cadernos na lixeira dentro da janela, com contagem e prazo. */
+export async function listTrashedNotebooks(now = new Date()): Promise<TrashedNotebook[]> {
+  await purgeExpiredNotebooks(now);
+  const db = await getDb();
+  const rows = await db.getAllAsync<NotebookRow>(
+    `SELECT * FROM notebooks
+     WHERE deleted = 1 AND deleted_at <> ''
+     ORDER BY deleted_at DESC`,
+  );
+  const lista: TrashedNotebook[] = [];
+  for (const row of rows) {
+    const contagem = await db.getFirstAsync<{ total: number }>(
+      `SELECT COUNT(*) AS total FROM recordings WHERE notebook_id = ? AND deleted_at = ?`,
+      [row.id, row.deleted_at],
+    );
+    const expira = Date.parse(row.deleted_at) + NOTEBOOK_TRASH_MS;
+    lista.push({
+      notebook: toNotebook(row, new Map(), new Map()),
+      note_count: contagem?.total ?? 0,
+      deleted_at: row.deleted_at,
+      expires_at: new Date(expira).toISOString(),
+      days_left: Math.max(0, Math.ceil((expira - now.getTime()) / 86_400_000)),
+    });
+  }
+  return lista;
+}
+
+/**
+ * Remove de vez os cadernos que passaram da janela.
+ *
+ * Some com a linha do caderno e com as notas que sairam junto; o arquivo
+ * cifrado de anexo nao e tocado aqui — o cofre so apaga arquivo quando o
+ * tombstone chega ao ambiente dele.
+ */
+export async function purgeExpiredNotebooks(now = new Date()): Promise<number> {
+  const db = await getDb();
+  const limite = new Date(now.getTime() - NOTEBOOK_TRASH_MS).toISOString();
+  const rows = await db.getAllAsync<{ id: string; deleted_at: string }>(
+    `SELECT id, deleted_at FROM notebooks
+     WHERE deleted = 1 AND deleted_at <> '' AND deleted_at < ?`,
+    [limite],
+  );
+  for (const row of rows) {
+    const notas = await db.getAllAsync<{ id: string }>(
+      "SELECT id FROM recordings WHERE notebook_id = ? AND deleted_at = ?",
+      [row.id, row.deleted_at],
+    );
+    // `deleteRecordingRow` leva as entidades do mapa junto; um DELETE cru
+    // deixaria aresta apontando para nota que nao existe.
+    for (const nota of notas) await deleteRecordingRow(nota.id);
+    await db.runAsync("DELETE FROM writing_days WHERE notebook_id = ?", [row.id]);
+    await db.runAsync("DELETE FROM notebooks WHERE id = ?", [row.id]);
+  }
+  if (rows.length > 0) invalidateRecordingsCache();
+  return rows.length;
 }
 
 /** Marca o livro com capa e a versao que a tela usa para nao reaproveitar a antiga. */

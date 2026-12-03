@@ -66,14 +66,17 @@ import {
 const decoder = new TextDecoder();
 const encoder = new TextEncoder();
 
-/** Abre o envelope `iv||ciphertext` do cofre, como o navegador le um `.enc`. */
-async function decifrar(selado: Uint8Array, chave: CryptoKey): Promise<Uint8Array> {
-  const plain = await crypto.subtle.decrypt(
-    { name: "AES-GCM", iv: selado.slice(0, 12) },
-    chave,
-    selado.slice(12),
+/** Sela um `.enc` no mesmo envelope `iv||ciphertext` da versao 4 antiga. */
+async function cifrar(plain: Uint8Array, chave: CryptoKey): Promise<Uint8Array> {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const dados = new Uint8Array(plain);
+  const cipher = new Uint8Array(
+    await crypto.subtle.encrypt({ name: "AES-GCM", iv }, chave, dados),
   );
-  return new Uint8Array(plain);
+  const out = new Uint8Array(iv.length + cipher.length);
+  out.set(iv);
+  out.set(cipher, iv.length);
+  return out;
 }
 
 beforeEach(async () => {
@@ -150,27 +153,24 @@ const notas = (plano: LayoutPlan): string[] =>
   plano.manifest.files.filter((arquivo) => arquivo.kind === "note").map((arquivo) => arquivo.path);
 
 describe("layout do cofre em pasta", () => {
-  it("nota vira notes/<data>-<slug>.md.enc cifrado, listado no manifest", async () => {
+  it("nota vira notes/<data>-<slug>.md em claro, listado no manifest", async () => {
     await novaNota("Compras da semana", "leite, cafe e pao");
     const plano = await planVaultLayout();
 
     const caminho = notas(plano)[0];
-    expect(caminho).toBe(`notes/${new Date().toISOString().slice(0, 10)}-compras-da-semana.md.enc`);
+    expect(caminho).toBe(`notes/${new Date().toISOString().slice(0, 10)}-compras-da-semana.md`);
 
     const write = plano.writes.find((w) => w.path === caminho);
     expect(write).toBeDefined();
-    // `size` e o envelope fechado: iv (12) + ciphertext + tag (16).
-    expect(write!.size).toBe(encoder.encode("leite, cafe e pao").length + 28);
-    const chave = await vaultKeyFromCode(await ensureVaultCode());
-    const selado = await write!.load();
-    expect(selado).toHaveLength(write!.size);
-    expect(decoder.decode(selado)).not.toContain("leite");
-    expect(decoder.decode(await decifrar(selado, chave))).toBe("leite, cafe e pao");
+    // v5 grava o texto em claro no Drive: o tamanho e o do proprio conteudo.
+    expect(write!.size).toBe(encoder.encode("leite, cafe e pao").length);
+    expect(decoder.decode(await write!.load())).toBe("leite, cafe e pao");
 
     const entrada = plano.manifest.files.find((arquivo) => arquivo.path === caminho);
     expect(entrada?.sha256).toMatch(/^[0-9a-f]{64}$/);
-    expect(plano.manifest.version).toBe(4);
+    expect(plano.manifest.version).toBe(5);
     expect(plano.manifest.vault_id).toMatch(/^[0-9a-f]{10}$/);
+    // O manifest nao carrega o texto, so caminho e hash.
     expect(JSON.stringify(plano.manifest)).not.toContain("leite");
   });
 
@@ -193,7 +193,7 @@ describe("layout do cofre em pasta", () => {
     const depois = await planVaultLayout(antes.manifest);
 
     expect(depois.writes.map((w) => w.path)).toEqual([
-      `notes/${new Date().toISOString().slice(0, 10)}-diario.md.enc`,
+      `notes/${new Date().toISOString().slice(0, 10)}-diario.md`,
     ]);
     expect(depois.deletes).toEqual([]);
     expect(depois.unchanged).toBe(1);
@@ -217,8 +217,8 @@ describe("layout do cofre em pasta", () => {
     const hoje = new Date().toISOString().slice(0, 10);
 
     expect(notas(plano).sort()).toEqual([
-      `notes/${hoje}-mesmo-nome-2.md.enc`,
-      `notes/${hoje}-mesmo-nome.md.enc`,
+      `notes/${hoje}-mesmo-nome-2.md`,
+      `notes/${hoje}-mesmo-nome.md`,
     ]);
   });
 
@@ -243,9 +243,9 @@ describe("layout do cofre em pasta", () => {
       .filter((arquivo) => arquivo.kind === "chapter")
       .map((arquivo) => arquivo.path);
     expect(capitulos.sort()).toEqual([
-      "books/a-torre-2/001-comeco.md.enc",
-      "books/a-torre/001-chegada.md.enc",
-      "books/a-torre/002-chegada.md.enc",
+      "books/a-torre-2/001-comeco.md",
+      "books/a-torre/001-chegada.md",
+      "books/a-torre/002-chegada.md",
     ]);
   });
 
@@ -263,10 +263,10 @@ describe("layout do cofre em pasta", () => {
       plano.manifest.files
         .filter((arquivo) => arquivo.kind === "chapter")
         .map((arquivo) => arquivo.path),
-    ).toEqual(["books/sonhos/001-sem-titulo.md.enc"]);
+    ).toEqual(["books/sonhos/001-sem-titulo.md"]);
   });
 
-  it("audio local vira attachments/<id>.<ext>.enc com entry_id e content_type", async () => {
+  it("audio local vira attachments/<id>.<ext> em claro com entry_id e content_type", async () => {
     const id = await novaNota("Com voz", "transcricao aqui");
     const anexo = await saveLocalAttachment(
       id,
@@ -275,17 +275,35 @@ describe("layout do cofre em pasta", () => {
     const plano = await planVaultLayout();
 
     const entrada = plano.manifest.files.find((arquivo) => arquivo.kind === "attachment");
-    expect(entrada?.path).toBe(`attachments/${anexo.id}.m4a.enc`);
+    expect(entrada?.path).toBe(`attachments/${anexo.id}.m4a`);
     expect(entrada?.entry_id).toBe(id);
     expect(entrada?.content_type).toBe("audio/mp4");
     const write = plano.writes.find((w) => w.path === entrada?.path);
-    expect(write?.size).toBe(4 + 28);
-    const chave = await vaultKeyFromCode(await ensureVaultCode());
-    const selado = await write!.load();
-    expect(decoder.decode(selado)).not.toContain("transcricao");
-    expect([...(await decifrar(selado, chave))]).toEqual([1, 2, 3, 4]);
-    // O sha do anexo novo nasce com o selo, quando o blob e lido de verdade.
+    // v5: o audio fica legivel no Drive, entao o tamanho e o do proprio byte.
+    expect(write?.size).toBe(4);
+    expect([...(await write!.load())]).toEqual([1, 2, 3, 4]);
+    // O sha do anexo novo nasce com os bytes, quando o blob e lido de verdade.
     expect(entrada?.sha256).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it("manifest v4 antigo migra para em claro e apaga os .enc", async () => {
+    await novaNota("Migrar", "texto migrado");
+    const plano = await planVaultLayout();
+    const velho = {
+      ...plano.manifest,
+      version: 4 as const,
+      files: plano.manifest.files.map((arquivo) => ({
+        ...arquivo,
+        path: arquivo.path.replace(/\.md$/, ".md.enc"),
+      })),
+    };
+    const pasta = pastaEmMemoria();
+    pasta.arquivos.set(velho.files[0].path, new Uint8Array([9, 9]));
+    const migrado = await planVaultLayout(velho);
+
+    expect(migrado.manifest.version).toBe(5);
+    expect(migrado.writes.map((w) => w.path)).toEqual([plano.manifest.files[0].path]);
+    expect(migrado.deletes).toEqual([velho.files[0].path]);
   });
 
   it("manifest v3 anterior reescreve tudo para entrar entry_id e content_type", async () => {
@@ -420,8 +438,9 @@ describe("layout do cofre em pasta", () => {
     );
     const deNovo = await planVaultLayout(manifest);
 
-    // A capa e mutavel: o sha muda e o arquivo precisa ser reescrito.
-    const escritas = deNovo.writes.filter((write) => write.path.endsWith(".bin.enc"));
+    // A capa e mutavel: o sha muda e o arquivo dela precisa ser reescrito.
+    // A versao 5 grava a imagem com a extensao do tipo, legivel no Drive.
+    const escritas = deNovo.writes.filter((write) => write.path.endsWith(".jpg"));
     expect(escritas).toHaveLength(1);
     expect(deNovo.deletes).toEqual([]);
   });
@@ -439,12 +458,8 @@ describe("layout do cofre em pasta", () => {
     expect(lerA).not.toHaveBeenCalled();
     expect(lerB).not.toHaveBeenCalled();
     // O tamanho sai do `blob.size`, que nao carrega o conteudo.
-    expect(plano.writes.find((w) => w.path === `attachments/${anexoA.id}.aac.enc`)?.size).toBe(
-      3 + 28,
-    );
-    expect(plano.writes.find((w) => w.path === `attachments/${anexoB.id}.m4a.enc`)?.size).toBe(
-      3 + 28,
-    );
+    expect(plano.writes.find((w) => w.path === `attachments/${anexoA.id}.aac`)?.size).toBe(3);
+    expect(plano.writes.find((w) => w.path === `attachments/${anexoB.id}.m4a`)?.size).toBe(3);
 
     const pasta = pastaEmMemoria();
     await writeVaultLayout(pasta as unknown as FolderLike, plano);
@@ -453,11 +468,11 @@ describe("layout do cofre em pasta", () => {
 
     const manifest = await readVaultManifest(pasta);
     const entradaA = manifest?.files.find(
-      (arquivo) => arquivo.path === `attachments/${anexoA.id}.aac.enc`,
+      (arquivo) => arquivo.path === `attachments/${anexoA.id}.aac`,
     );
     expect(entradaA?.sha256).toMatch(/^[0-9a-f]{64}$/);
     const chave = await vaultKeyFromCode(await ensureVaultCode());
-    const voltou = await readVaultFile(pasta, `attachments/${anexoB.id}.m4a.enc`, chave);
+    const voltou = await readVaultFile(pasta, `attachments/${anexoB.id}.m4a`, chave);
     expect([...voltou]).toEqual([4, 5, 6]);
   });
 
@@ -477,9 +492,9 @@ describe("layout do cofre em pasta", () => {
     const bytes = await readVaultFile(pasta, plano.manifest.files[0].path, chave);
     expect(decoder.decode(bytes)).toBe(texto);
 
-    // O byte na pasta nao abre o conteudo sem a chave.
-    const cifrado = pasta.arquivos.get(plano.manifest.files[0].path)!;
-    expect(decoder.decode(cifrado)).not.toContain(texto);
+    // v5: o arquivo no Drive e texto legivel, sem chave.
+    const noDisco = pasta.arquivos.get(plano.manifest.files[0].path)!;
+    expect(decoder.decode(noDisco)).toBe(texto);
   });
 
   it("pasta sem manifest devolve null e manifest estranho e recusado", async () => {
@@ -551,18 +566,19 @@ describe("layout do cofre em pasta", () => {
     ).rejects.toThrow(/invalido/);
   });
 
-  it("ciphertext mexido nao abre e chave errada nao decifra", async () => {
+  it("ainda le o .enc da versao 4 e recusa ciphertext mexido ou chave errada", async () => {
     const texto = "integridade em prova";
-    await novaNota("Selo", texto);
-    const plano = await planVaultLayout();
-    const pasta = pastaEmMemoria();
-    await writeVaultLayout(pasta as unknown as FolderLike, plano);
-
     const chave = await vaultKeyFromCode(await ensureVaultCode());
-    const caminho = plano.manifest.files[0].path;
+    const pasta = pastaEmMemoria();
+    const caminho = "notes/antiga.md.enc";
+    pasta.arquivos.set(caminho, await cifrar(encoder.encode(texto), chave));
 
-    const mexido = pasta.arquivos.get(caminho)!;
+    // O .enc antigo continua abrindo, para a migracao nao perder nota.
+    expect(decoder.decode(await readVaultFile(pasta, caminho, chave))).toBe(texto);
+
+    const mexido = pasta.arquivos.get(caminho)!.slice();
     mexido[mexido.length - 1] ^= 0xff;
+    pasta.arquivos.set(caminho, mexido);
     await expect(readVaultFile(pasta, caminho, chave)).rejects.toThrow();
 
     const outra = await vaultKeyFromCode(await (await import("./vault")).newRecoveryCode());

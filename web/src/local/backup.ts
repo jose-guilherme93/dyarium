@@ -30,7 +30,7 @@ import type {
 
 import { listLocalAnalyses, readLocalAnalysis, saveAnalysisSnapshot } from "./analyze";
 import { listLocalNotebooks } from "./notebooks";
-import { DEFAULT_SETTINGS, loadLocalSettings, saveLocalSettings } from "./settings";
+import { DEFAULT_SETTINGS, loadLocalSettings, loadStoredSettings, saveLocalSettings } from "./settings";
 
 import type { Analysis, Notebook, Settings } from "../types";
 
@@ -81,8 +81,11 @@ export interface VaultSnapshot {
   notes: SnapshotNote[];
   notebooks?: Notebook[];
   analyses?: SnapshotAnalysis[];
-  /** Objeto publico de `loadLocalSettings`: sem chave de provedor. */
-  settings?: Settings;
+  /**
+   * Ajustes do cofre. O v2 antigo nao levava chave de provedor; o novo leva,
+   * para a conta do usuario carregar a configuracao dele entre navegadores.
+   */
+  settings?: Settings & { deepgram_api_key?: string; analyze_api_key?: string };
 }
 
 const IV_BYTES = 12;
@@ -172,11 +175,12 @@ export async function buildNotesSnapshot(vaultId: string): Promise<VaultSnapshot
 
 /** Retrato completo do cofre vivo (a lixeira nao entra no backup). */
 export async function buildSnapshot(vaultId: string): Promise<VaultSnapshot> {
-  const [notes, notebooks, analyses, settings] = await Promise.all([
+  const [notes, notebooks, analyses, settings, guardado] = await Promise.all([
     listRecordings(false),
     listLocalNotebooks(),
     listLocalAnalyses(),
     loadLocalSettings(),
+    loadStoredSettings(),
   ]);
   return {
     version: 2,
@@ -185,7 +189,11 @@ export async function buildSnapshot(vaultId: string): Promise<VaultSnapshot> {
     notes: snapshotNotes(notes),
     notebooks,
     analyses,
-    settings,
+    settings: {
+      ...settings,
+      ...(guardado.deepgram_api_key ? { deepgram_api_key: guardado.deepgram_api_key } : {}),
+      ...(guardado.analyze_api_key ? { analyze_api_key: guardado.analyze_api_key } : {}),
+    },
   };
 }
 
@@ -397,10 +405,15 @@ async function restoreSettings(snapshot: VaultSnapshot): Promise<boolean> {
   if (!settingsNoPadrao(await loadLocalSettings())) return false;
   const patch: Record<string, unknown> = {};
   for (const chave of Object.keys(DEFAULT_SETTINGS) as (keyof Settings)[]) {
-    // `*_api_key_set` sao derivados da chave real, que nao esta no retrato.
+    // `*_api_key_set` sao derivados da chave, gravada logo abaixo.
     if (chave === "deepgram_api_key_set" || chave === "analyze_api_key_set") continue;
     const valor = orig[chave];
     if (valor !== undefined) patch[chave] = valor;
+  }
+  // Chave de provedor veio no retrato: ela e do usuario e a conta e dele.
+  for (const chave of ["deepgram_api_key", "analyze_api_key"] as const) {
+    const valor = orig[chave];
+    if (typeof valor === "string" && valor.trim()) patch[chave] = valor.trim();
   }
   await saveLocalSettings(patch);
   return true;
