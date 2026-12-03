@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Suspense, lazy, useCallback, useEffect, useRef, useState, useSyncExternalStore, type ChangeEvent } from "react";
 import {
   api,
   ApiError,
@@ -80,6 +80,8 @@ import {
 } from "./components/icons";
 import { ALL_NOTEBOOKS, DEFAULT_NOTEBOOK_ID } from "./lib/notebooks";
 import { orderedChapters } from "./lib/books";
+import { EpubError, epubTitleFromFilename, parseEpub } from "./lib/epub";
+import { importEpubAsBook } from "./lib/epubImport";
 import { useProjectsIndex, type ProjectsNode } from "./lib/useProjectsIndex";
 import { ProjectList } from "./components/ProjectList";
 import type { NotionImportResult } from "./lib/notionImport";
@@ -304,6 +306,9 @@ export function App() {
   // O menu "Importar" da barra do app: servidor ou Notion, no mesmo lugar.
   const [importMenuOpen, setImportMenuOpen] = useState(false);
   const importMenuRef = useRef<HTMLDivElement | null>(null);
+  // EPUB entra pelo mesmo parser local; o input fica oculto e o menu o aciona.
+  const [epubBusy, setEpubBusy] = useState(false);
+  const epubInputRef = useRef<HTMLInputElement | null>(null);
   // A busca pedida pela faixa recolhida so vale uma vez: sem isto, reabrir a
   // gaveta no celular abriria o campo de busca de novo sem ninguem pedir.
   const [pendingSearch, setPendingSearch] = useState(false);
@@ -1158,6 +1163,43 @@ export function App() {
     refresh();
   };
 
+  /**
+   * EPUB entra como livro de leitura: o parser local extrai o texto e o livro
+   * nasce com um capitulo por item do spine. Nada do arquivo vira HTML na tela.
+   */
+  const handleEpubFile = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file || epubBusy) return;
+    setEpubBusy(true);
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const parsed = parseEpub(bytes, epubTitleFromFilename(file.name));
+      const result = await importEpubAsBook(parsed);
+      refresh();
+      selectNotebook(result.notebookId);
+      openView("notes");
+      notify(
+        result.chapters === 1
+          ? "EPUB importado: 1 capítulo"
+          : `EPUB importado: ${result.chapters} capítulos`,
+        "success",
+      );
+    } catch (err) {
+      const message =
+        err instanceof EpubError
+          ? err.code === "too_large"
+            ? "EPUB grande demais para importar."
+            : err.code === "empty"
+              ? "O EPUB não tem texto legível."
+              : "O arquivo não é um EPUB válido."
+          : "Não foi possível importar o EPUB.";
+      notify(message, "error");
+    } finally {
+      setEpubBusy(false);
+    }
+  };
+
   const saveNotebook = async (input: { name: string; color: string }) => {
     if (!notebookDialog) return;
     try {
@@ -1651,6 +1693,18 @@ export function App() {
                     >
                       Do Notion
                     </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="menu-item"
+                      onClick={() => {
+                        setImportMenuOpen(false);
+                        epubInputRef.current?.click();
+                      }}
+                      disabled={epubBusy}
+                    >
+                      EPUB
+                    </button>
                   </div>
                 )}
               </div>
@@ -1787,6 +1841,18 @@ export function App() {
                         >
                           Do Notion
                         </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className="menu-item"
+                          onClick={() => {
+                            setImportMenuOpen(false);
+                            epubInputRef.current?.click();
+                          }}
+                          disabled={epubBusy}
+                        >
+                          EPUB
+                        </button>
                       </div>
                     )}
                   </div>
@@ -1828,6 +1894,7 @@ export function App() {
                 closeDrawer();
               }}
               onCloseChapter={() => setOpenEntryId(null)}
+              onCloseBook={() => selectNotebook(ALL_NOTEBOOKS)}
               onCreateChapter={(kind) => void createBookChapter(kind)}
               onCreateChapterAfter={(id) => void createBookChapterAfter(id)}
               onReorderChapter={(source, target) => void reorderBookChapters(source, target)}
@@ -2033,6 +2100,16 @@ export function App() {
         open={tagsOpen}
         onClose={() => setTagsOpen(false)}
         onChanged={refresh}
+      />
+
+      <input
+        ref={epubInputRef}
+        type="file"
+        accept=".epub,application/epub+zip"
+        style={{ display: "none" }}
+        onChange={(event) => void handleEpubFile(event)}
+        aria-hidden="true"
+        tabIndex={-1}
       />
 
       {importServerOpen && (
