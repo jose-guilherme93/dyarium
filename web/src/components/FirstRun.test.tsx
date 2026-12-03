@@ -28,13 +28,13 @@ describe("FirstRun", () => {
 
   it("continuar offline segue sem pasta e sem conta", () => {
     const { onUseBrowserOnly } = gates();
-    fireEvent.click(screen.getByRole("button", { name: "Continuar offline" }));
+    fireEvent.click(screen.getByRole("button", { name: /Continuar offline/ }));
     expect(onUseBrowserOnly).toHaveBeenCalledTimes(1);
   });
 
   it("diz que no offline as notas ficam neste navegador", () => {
     gates();
-    expect(screen.getByText(/ficam neste navegador/)).toBeInTheDocument();
+    expect(screen.getByText(/neste navegador/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Escolher pasta/ })).not.toBeInTheDocument();
   });
 

@@ -102,7 +102,7 @@ export function VaultView({
         if (!vivo) return;
         setCloud(resumo);
         if (!existe && resumo.notes + resumo.attachments > 0) {
-          setError("o cofre do Drive está sem key.txt");
+          setError("o cofre do Drive está incompleto");
         }
       } catch {
         // Sem sessao viva: fica o ultimo resumo conhecido.

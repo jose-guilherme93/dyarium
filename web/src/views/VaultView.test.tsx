@@ -233,7 +233,7 @@ describe("VaultView", () => {
     render(<VaultView onBack={() => undefined} />);
 
     const aviso = await screen.findByRole("alert");
-    expect(aviso).toHaveTextContent("key.txt");
+    expect(aviso).toHaveTextContent("incompleto");
   });
 
   it("progresso durante conexao mostra VaultBoot", async () => {

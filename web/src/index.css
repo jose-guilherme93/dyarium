@@ -209,23 +209,20 @@ select {
   max-width: 33ch;
   color: var(--ink);
 }
-.first-run-facts {
-  list-style: none;
-  margin: 16px 0 0;
-  padding: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 20px;
-}
-.first-run-facts li {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 13px;
+.first-run-tag {
+  display: block;
+  margin-top: 6px;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 450;
+  letter-spacing: 0;
   color: var(--ink-soft);
 }
-.first-run-facts svg {
-  flex: none;
+
+.first-run-hint {
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 1.4;
   color: var(--ink-soft);
 }
 
@@ -562,15 +559,6 @@ select {
   background: var(--line);
 }
 
-.first-run-fine {
-  margin: 10px 0 0;
-  font-size: 12px;
-  line-height: 1.55;
-  color: var(--ink-soft);
-}
-.first-run-fine code {
-  font-family: var(--font-mono);
-}
 .first-run-error {
   margin: 10px 0 0;
   font-size: 12px;

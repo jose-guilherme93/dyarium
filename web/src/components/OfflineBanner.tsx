@@ -10,7 +10,7 @@ export function OfflineBanner() {
   if (!offline) {
     return null;
   }
-  return <div className="offline-banner">Sem conexao — mostrando os dados salvos localmente.</div>;
+  return <div className="offline-banner">Sem conexão</div>;
 }
 
 export default OfflineBanner;

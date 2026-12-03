@@ -15,7 +15,6 @@ export function TokenGate({ onSubmit, error, checking = false }: TokenGateProps)
     <div className="token-gate">
       <div className="token-card">
         <h1 className={brandClass()}>{BRAND.name}</h1>
-        <p>Um diário que fica no seu servidor. Informe o token para entrar.</p>
         <form
           onSubmit={(event) => {
             event.preventDefault();
