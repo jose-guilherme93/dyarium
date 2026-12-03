@@ -34,6 +34,7 @@ const MAP: Record<IconName, Glyph> = {
   tag: 'pricetags-outline',
   alert: 'alert-outline',
   cloud: 'cloud-upload-outline',
+  'cloud-off': 'cloud-offline-outline',
   server: 'server-outline',
   sort: 'swap-vertical-outline',
   chart: 'stats-chart-outline',
