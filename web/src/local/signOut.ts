@@ -11,6 +11,7 @@ import {
   type SignOutOptions,
 } from "./driveSession";
 import { wipeLocalVault } from "../storage/db";
+import { resetVaultOpened } from "./vaultOpened";
 
 async function gravarPendente(): Promise<void> {
   try {
@@ -60,4 +61,5 @@ export async function leaveAccount(options: SignOutOptions = {}): Promise<void> 
   } catch {
     // Best-effort.
   }
+  resetVaultOpened();
 }

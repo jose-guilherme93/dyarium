@@ -210,6 +210,20 @@ describe("layout do cofre em pasta", () => {
     expect(depois.deletes).toEqual([caminho]);
   });
 
+  it("banco vazio sem cofre aberto nao apaga as notas do Drive", async () => {
+    const id = await novaNota("So no Drive", "texto");
+    const antes = await planVaultLayout();
+
+    // Cache despejado ou pagina nova: o banco nao tem nenhuma nota viva, mas a
+    // pasta ainda tem. Sem a protecao, o sync apagaria tudo.
+    await local.deleteEntry(id);
+    const depois = await planVaultLayout(antes.manifest, { protectEmpty: true });
+
+    expect(depois.deletes).toEqual([]);
+    expect(depois.writes).toEqual([]);
+    expect(depois.manifest).toEqual(antes.manifest);
+  });
+
   it("colisao de nota no mesmo dia resolve com -2", async () => {
     await novaNota("Mesmo nome", "primeira");
     await novaNota("Mesmo nome", "segunda");

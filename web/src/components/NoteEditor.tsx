@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { PartialBlock } from "@blocknote/core";
 import { api, isConflict, isLocalMode } from "../api";
 import { AudioTrack } from "./AudioTrack";
@@ -9,7 +9,9 @@ import { createAutosave, type Autosave } from "../lib/autosave";
 import { modelShortLabel } from "../lib/browserModels";
 import { formatBytes, formatDateTime, formatDuration } from "../lib/format";
 import { clientId } from "../lib/id";
-import { isVaultDirty, lastSyncSummary } from "../local/folderSync";
+import { subscribeVaultSync, vaultSyncState } from "../local/folderSync";
+import { driveSessionState } from "../local/driveSession";
+import { notesMayBeLost } from "../lib/storageDurability";
 import { patchNoteViewState, readNoteViewState } from "../lib/noteViewState";
 import {
   clearBodyDraft,
@@ -186,9 +188,9 @@ function formatDay(day: string): string {
 /** Hora local da ultima gravacao, no formato "HH:MM". */
 /** Estado do backup no Drive, sem prometer mais do que o cofre ja fez. */
 function backupLabel(): string {
-  if (isVaultDirty()) return "pendente";
-  const ultimo = lastSyncSummary();
-  return ultimo ? formatDateTime(ultimo.at) : "—";
+  const estado = vaultSyncState();
+  if (estado.dirty) return "pendente";
+  return estado.last ? formatDateTime(estado.last.at) : "—";
 }
 
 function clockOf(timestamp: number): string {
@@ -285,6 +287,11 @@ export function NoteEditor({
   notebooks,
 }: NoteEditorProps) {
   const { notify } = useToast();
+  const vaultSync = useSyncExternalStore(subscribeVaultSync, vaultSyncState);
+  const driveConnected = driveSessionState() === "connected" && vaultSync.target === "drive";
+  /** Webview sem Drive: o texto vive so nesta aba e o reload pode apaga-lo. */
+  const riscoDePerda = notesMayBeLost(driveConnected);
+  const avisouRiscoRef = useRef(false);
   const [entry, setEntry] = useState<Entry | null>(null);
   const [allNotesMine, setAllNotesMine] = useState(true);
   const [analysis, setAnalysis] = useState<Analysis | null>(null);
@@ -500,6 +507,9 @@ export function NoteEditor({
       // a resposta fresca) nao pode desfazer a digitacao que ainda esta so no
       // espelho sincrono.
       const rascunho = readBodyDraft(entryId);
+      // Rascunho igual ao corpo gravado ja cumpriu o papel: o banco tem o texto
+      // e o arquivo nao precisa ficar para tras.
+      if (rascunho !== null && rascunho === markdown) clearBodyDraft(entryId);
       const body = rascunho !== null && rascunho !== markdown ? rascunho : markdown;
       const filled =
         rascunho !== null && rascunho !== markdown
@@ -738,9 +748,23 @@ export function NoteEditor({
           bodyVersionRef.current = created.body_version ?? "";
         }
         mountedMarkdownRef.current = text;
-        clearBodyDraft(entryId);
         setError("");
         markSaved();
+        // O corpo mudou: o cofre precisa enviar. Sem isto o texto ficava so
+        // neste banco e o Drive nunca sabia da edicao.
+        onChanged();
+        // Webview sem sessao do Drive: avisa na hora que o reload apaga a nota,
+        // com o texto pronto para copiar. Uma vez por nota aberta.
+        if (riscoDePerda && !avisouRiscoRef.current) {
+          avisouRiscoRef.current = true;
+          notify("Esta nota não está salva fora desta aba.", "error", {
+            label: "Copiar",
+            onClick: () => {
+              void navigator.clipboard?.writeText(text).catch(() => undefined);
+            },
+            duration: 15000,
+          });
+        }
       } catch (err) {
         setSaving("idle");
         if (isConflict(err) && noteIdRef.current) {
@@ -751,9 +775,9 @@ export function NoteEditor({
             const saved = await api.updateNote(noteIdRef.current, text);
             bodyVersionRef.current = saved.versions?.body ?? bodyVersionRef.current;
             mountedMarkdownRef.current = text;
-            clearBodyDraft(entryId);
             setError("");
             markSaved();
+            onChanged();
             return;
           } catch {
             // sem sorte no reenvio: mostra o erro generico abaixo
@@ -763,12 +787,26 @@ export function NoteEditor({
         notify("Não foi possível salvar a nota", "error");
       }
     },
-    [entryId, notify, markSaved],
+    [entryId, notify, markSaved, onChanged],
   );
 
   useEffect(() => {
     saveBodyRef.current = saveBody;
   }, [saveBody]);
+
+  // O rascunho sincrono so sai quando o cofre confirma o envio: se o Drive
+  // falhar ou a aba morrer antes, o texto ainda volta na proxima abertura.
+  useEffect(
+    () =>
+      subscribeVaultSync(() => {
+        if (vaultSyncState().dirty) return;
+        if (autosaveRef.current?.hasPending()) return;
+        if (mountedMarkdownRef.current === null) return;
+        if (rawMarkdownStateRef.current !== mountedMarkdownRef.current) return;
+        clearBodyDraft(entryId);
+      }),
+    [entryId],
+  );
 
   /** "Manter o meu" não existe mais: a última gravacao vence, sem dialogo. */
   const handleBodyChange = useCallback((markdown: string) => {
@@ -1133,6 +1171,21 @@ export function NoteEditor({
       ? shownAnalysis.people_detail
       : (shownAnalysis?.people ?? []).map((name) => ({ name }));
 
+  // A barra fala o que o cofre fez, nao o que o banco local prometeu.
+  const syncAt = vaultSync.last ? Date.parse(vaultSync.last.at) : NaN;
+  const saveState: "busy" | "saved" | "warn" =
+    saving === "saving" ? "busy" : riscoDePerda || (vaultSync.error && driveConnected) ? "warn" : "saved";
+  const saveLabel =
+    saving === "saving"
+      ? "salvando"
+      : riscoDePerda
+        ? "não salvo"
+        : vaultSync.error && driveConnected
+          ? "não enviado"
+          : vaultSync.dirty || !driveConnected
+            ? `salvo no aparelho${savedAt ? ` · ${clockOf(savedAt)}` : ""}`
+            : `salvo no Drive${Number.isFinite(syncAt) ? ` · ${clockOf(syncAt)}` : ""}`;
+
   return (
     <div
       className={`note note-font--${font}${fullWidth ? " note--wide" : ""}${asideOpen ? " note--aside-open" : ""}`}
@@ -1144,7 +1197,7 @@ export function NoteEditor({
         <header className="note-editbar">
           <span
             className="note-save"
-            data-state={saving === "saving" ? "busy" : savedAt ? "saved" : "idle"}
+            data-state={saveState}
             aria-live="polite"
           >
             {saving === "saving" ? (
@@ -1155,7 +1208,7 @@ export function NoteEditor({
             ) : savedAt ? (
               <>
                 <span className="note-save-dot" aria-hidden="true" />
-                <span>Salvo neste aparelho · {clockOf(savedAt)}</span>
+                <span>{saveLabel}</span>
               </>
             ) : null}
           </span>
@@ -1394,9 +1447,6 @@ export function NoteEditor({
           {bodyLoaded ? (
             rawOpen ? (
               <div className="note-raw">
-                <p className="note-raw-hint">
-                  Markdown da nota: e o mesmo texto que o app le. O que for alterado aqui substitui o corpo.
-                </p>
                 <textarea
                   className="note-raw-area"
                   value={rawMarkdown}

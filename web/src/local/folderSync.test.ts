@@ -21,7 +21,11 @@ import {
   runVaultSync,
   setVaultTarget,
   setVaultWriteHook,
+  subscribeVaultSync,
+  setVaultTargetKind,
+  vaultSyncState,
 } from "./folderSync";
+import { markVaultOpened, resetVaultOpened } from "./vaultOpened";
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -36,21 +40,19 @@ beforeEach(() => {
   plano.mockResolvedValue({ manifest: {}, writes: [], deletes: [], unchanged: 0 });
   gravar.mockResolvedValue(undefined);
   lerManifest.mockResolvedValue(null);
-});
-
-afterEach(() => {
+});afterEach(() => {
   setVaultTarget(null);
   vi.useRealTimers();
 });
 
 describe("backup automatico na pasta", () => {
-  it("espera dois minutos de silencio antes de gravar", async () => {
+  it("grava quinze segundos depois da primeira mudanca", async () => {
     markVaultDirty();
     markVaultDirty();
-    await vi.advanceTimersByTimeAsync(119_000);
+    await vi.advanceTimersByTimeAsync(14_900);
     expect(plano).not.toHaveBeenCalled();
 
-    await vi.advanceTimersByTimeAsync(1_000);
+    await vi.advanceTimersByTimeAsync(100);
     expect(plano).toHaveBeenCalledTimes(1);
     expect(gravar).not.toHaveBeenCalled();
   });
@@ -79,7 +81,7 @@ describe("backup automatico na pasta", () => {
     expect(resultado).toMatchObject({ written: 1 });
     expect(isVaultDirty()).toBe(false);
 
-    // O timer de dois minutos foi cancelado: nada roda de novo depois.
+    // O timer curto foi cancelado: nada roda de novo depois.
     await vi.advanceTimersByTimeAsync(120_000);
     expect(plano).toHaveBeenCalledTimes(1);
     expect(gravar).toHaveBeenCalledTimes(1);
@@ -241,5 +243,73 @@ describe("backup automatico na pasta", () => {
 
     expect(gancho).toHaveBeenCalledTimes(2);
     expect(isVaultDirty()).toBe(false);
+  });
+
+  it("o estado do envio acompanha sujo, gravando e concluido", async () => {
+    const visto: Array<{ dirty: boolean; running: boolean; error: string }> = [];
+    const sair = subscribeVaultSync(() => {
+      const estado = vaultSyncState();
+      visto.push({ dirty: estado.dirty, running: estado.running, error: estado.error });
+    });
+    plano.mockResolvedValueOnce({
+      manifest: {},
+      writes: [{ path: "notes/a.md.enc", bytes: new Uint8Array() }],
+      deletes: [],
+      unchanged: 0,
+    } as never);
+
+    markVaultDirty();
+    expect(vaultSyncState().dirty).toBe(true);
+
+    await flushVaultSync();
+    sair();
+
+    expect(vaultSyncState().dirty).toBe(false);
+    expect(vaultSyncState().running).toBe(false);
+    expect(vaultSyncState().last).toMatchObject({ written: 1 });
+    expect(visto.some((e) => e.dirty)).toBe(true);
+    // "gravando" aparece pelo menos uma vez: a barra da nota nao pode pular
+    // direto de "sujo" para "no Drive" sem ter enviado.
+    expect(visto.some((e) => e.running)).toBe(true);
+  });
+
+  it("falha no envio vira estado de erro, e o proximo sucesso limpa", async () => {
+    setVaultTarget(async () => pasta as never);    gravar.mockRejectedValueOnce(new Error("Drive 500"));
+    plano.mockResolvedValueOnce({
+      manifest: {},
+      writes: [{ path: "notes/a.md.enc", bytes: new Uint8Array() }],
+      deletes: [],
+      unchanged: 0,
+    } as never);
+
+    await expect(runVaultSync()).rejects.toThrow("Drive 500");
+    expect(vaultSyncState()).toMatchObject({ dirty: true, error: "não foi possível enviar" });
+
+    plano.mockResolvedValueOnce({
+      manifest: {},
+      writes: [],
+      deletes: [],
+      unchanged: 0,
+    } as never);
+    await runVaultSync();
+
+    expect(vaultSyncState()).toMatchObject({ dirty: false, error: "" });
+  });
+
+  it("nao grava nem apaga o Drive antes de o cofre ser restaurado", async () => {
+    resetVaultOpened();
+    setVaultTarget(async () => pasta as never);
+    setVaultTargetKind("drive");
+    markVaultDirty();
+
+    expect(await runVaultSync()).toBeNull();
+    expect(plano).not.toHaveBeenCalled();
+
+    markVaultOpened();
+    await runVaultSync();
+    expect(plano).toHaveBeenCalledTimes(1);
+
+    setVaultTargetKind("none");
+    resetVaultOpened();
   });
 });
