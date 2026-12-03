@@ -52,7 +52,8 @@ interface DownloadProgress {
   error: string;
 }
 
-type TabId = "transcricao" | "analise" | "projetos" | "autor" | "cofre" | "dados";
+export type SettingsTabId = "transcricao" | "analise" | "projetos" | "autor" | "cofre" | "dados";
+type TabId = SettingsTabId;
 
 type FetchStatus = "idle" | "loading" | "ready" | "error" | "needs-key";
 
@@ -76,12 +77,15 @@ const IDLE_HOURS = [6, 12, 24, 48];
 
 export function SettingsView({
   refreshKey = 0,
+  initialTab,
   onBack,
   onOpenLab,
   onOpenProject,
   onDataChanged,
 }: {
   refreshKey?: number;
+  /** Secao pedida por quem abriu a tela (a arvore manda "dados" na Lixeira). */
+  initialTab?: SettingsTabId;
   onBack?: () => void;
   /** Abre a tela de processamento local (fila, modelos e perfil do worker). */
   onOpenLab?: () => void;
@@ -122,7 +126,10 @@ export function SettingsView({
   const [showArchived, setShowArchived] = useState(false);
 
   // UI state
-  const [activeTab, setActiveTab] = useState<TabId>("analise");
+  const [activeTab, setActiveTab] = useState<TabId>(initialTab ?? "analise");
+  useEffect(() => {
+    if (initialTab) setActiveTab(initialTab);
+  }, [initialTab]);
   const [modelFilter, setModelFilter] = useState("");
   const [driveState, setDriveState] = useState<DriveSessionState>(() => driveSessionState());
   const [backupBusy, setBackupBusy] = useState(false);

@@ -33,7 +33,7 @@ async function abrirApp(): Promise<HTMLElement> {
   localStorage.setItem("dyarium.mode", "offline");
   render(<App />);
   const sidebar = await screen.findByRole("complementary", { name: /Navegação principal/ });
-  await within(sidebar).findByRole("searchbox", { name: "Buscar nas notas" });
+  await within(sidebar).findByRole("searchbox", { name: "Buscar no workspace" });
   return sidebar;
 }
 
@@ -46,7 +46,9 @@ describe("App casca nova", () => {
   it("o + da sidebar cria a nota vazia direto no editor, sem dialogo", async () => {
     const sidebar = await abrirApp();
 
-    fireEvent.click(within(sidebar).getByRole("button", { name: "Nova nota" }));
+    fireEvent.click(within(sidebar).getByRole("button", { name: "Novo" }));
+    const menu = await screen.findByRole("menu", { name: "Novo" });
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "Nota" }));
 
     const titulo = await screen.findByLabelText("Título da nota");
     expect((titulo as HTMLTextAreaElement).value).toBe("");
@@ -59,15 +61,13 @@ describe("App casca nova", () => {
     await abrirApp();
     const barra = await screen.findByLabelText("Ações globais");
 
-    for (const nome of [
-      "Google Drive",
-      "Importar",
-      "Mapa",
-      "Estatísticas",
-      "Calendário",
-      "Configurações",
-    ]) {
+    for (const nome of ["Importar", "Buscar", "Atalhos"]) {
       expect(within(barra).getByRole("button", { name: nome })).toBeInTheDocument();
+    }
+    // As telas continuam na arvore, nao na barra.
+    const sidebar = screen.getByRole("complementary", { name: /Navegação principal/ });
+    for (const nome of ["Mapa", "Estatísticas", "Calendário", "Configurações"]) {
+      expect(within(sidebar).getAllByRole("button", { name: nome })[0]).toBeInTheDocument();
     }
 
     fireEvent.click(within(barra).getByRole("button", { name: "Importar" }));
@@ -78,12 +78,8 @@ describe("App casca nova", () => {
 
   it("o painel de propriedades mostra os mesmos dados ao abrir e fechar", async () => {
     await criarNota("Nota com painel");
-    const sidebar = await abrirApp();
-    const linha = within(sidebar)
-      .getAllByRole("button")
-      .find((botao) => botao.querySelector(".note-row-title")?.textContent === "Nota com painel");
-    if (!linha) throw new Error("nota nao esta na lista");
-    fireEvent.click(linha);
+    await abrirApp();
+    fireEvent.click(await screen.findByRole("button", { name: "Abrir Nota com painel" }));
 
     await screen.findByLabelText("Título da nota");
     fireEvent.click(screen.getByRole("button", { name: "Abrir propriedades" }));
@@ -122,7 +118,7 @@ describe("App casca nova", () => {
     fireEvent.keyDown(window, { key: "k", ctrlKey: true });
 
     await waitFor(() =>
-      expect(screen.getByRole("searchbox", { name: "Buscar nas notas" })).toHaveFocus(),
+      expect(screen.getByRole("searchbox", { name: "Buscar no workspace" })).toHaveFocus(),
     );
   });
 });

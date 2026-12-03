@@ -51,6 +51,8 @@ interface ChapterEditorProps {
    */
   onWordsSaved?: (entryId: string, words: number) => void;
   onDeleted: () => void;
+  /** Contador da barra do app: cada mudanca abre o painel do capitulo. */
+  panelSignal?: number;
 }
 
 interface ConflictState {
@@ -202,6 +204,7 @@ export function ChapterEditor({
   onChanged,
   onWordsSaved,
   onDeleted,
+  panelSignal = 0,
 }: ChapterEditorProps) {
   const { notify } = useToast();
   const [entry, setEntry] = useState<Entry>(chapter);
@@ -214,6 +217,12 @@ export function ChapterEditor({
   const [saving, setSaving] = useState<"idle" | "saving" | "saved" | "offline" | "conflict">("idle");
   const [conflict, setConflict] = useState<ConflictState | null>(null);
   const [panelOpen, setPanelOpen] = useState(false);
+  const panelSignalSeen = useRef(panelSignal);
+  useEffect(() => {
+    if (panelSignal === panelSignalSeen.current) return;
+    panelSignalSeen.current = panelSignal;
+    if (panelSignal > 0) setPanelOpen(true);
+  }, [panelSignal]);
   const [focus, setFocus] = useState(false);
   const [revisions, setRevisions] = useState<Revision[]>([]);
   const [revisionDiff, setRevisionDiff] = useState<Revision | null>(null);
