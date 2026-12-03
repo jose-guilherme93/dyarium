@@ -2,16 +2,27 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import { registerNodeDatabase } from "./__fixtures__/nodeDb";
 
+import { getDb } from "../../../mobile/src/core/port";
+
 import {
   createLocalNotebook,
   deleteLocalNotebook,
   getLocalNotebook,
   listLocalNotebooks,
+  listTrashedNotebooks,
+  purgeExpiredNotebooks,
+  restoreLocalNotebook,
   updateLocalNotebook,
   upsertLocalNotebook,
 } from "./notebooks";
 import * as local from "./notes";
 import type { Notebook } from "../types";
+
+/** Linha crua, inclusive na lixeira: `getLocalNotebook` esconde apagados. */
+async function notebookRow(id: string): Promise<{ id: string } | null> {
+  const db = await getDb();
+  return db.getFirstAsync<{ id: string }>("SELECT id FROM notebooks WHERE id = ?", [id]);
+}
 
 /** Caderno como `/api/v1/notebooks` devolve. */
 function remoto({
@@ -99,14 +110,71 @@ describe("cadernos e livros no cofre local", () => {
     expect(recarregado?.entry_count).toBe(1);
   });
 
-  it("apagar devolve as notas para o caderno padrao", async () => {
+  it("apagar leva o caderno e as notas dele para a lixeira", async () => {
     const caderno = await createLocalNotebook({ name: "Temporario", color: "" });
     const nota = await local.createEntry({ title: "Fica", notebookId: caderno.id });
 
     await deleteLocalNotebook(caderno.id);
 
     expect((await listLocalNotebooks()).map((item) => item.id)).not.toContain(caderno.id);
+    const apagada = await local.getEntry(nota.id);
+    expect(apagada?.notebook_id).toBe(caderno.id);
+    expect(apagada?.deleted_at).toBeTruthy();
+
+    const lixeira = await listTrashedNotebooks();
+    expect(lixeira).toHaveLength(1);
+    expect(lixeira[0]).toMatchObject({ note_count: 1 });
+    expect(lixeira[0].notebook.id).toBe(caderno.id);
+  });
+
+  it("restaurar devolve o caderno com as notas e a estrutura", async () => {
+    const caderno = await createLocalNotebook({ name: "Temporario", color: "" });
+    const nota = await local.createEntry({ title: "Fica", notebookId: caderno.id });
+    await deleteLocalNotebook(caderno.id);
+
+    const voltou = await restoreLocalNotebook(caderno.id);
+
+    expect(voltou.id).toBe(caderno.id);
+    expect((await listLocalNotebooks()).map((item) => item.id)).toContain(caderno.id);
+    expect((await local.getEntry(nota.id))?.deleted_at).toBeNull();
+    expect((await local.getEntry(nota.id))?.notebook_id).toBe(caderno.id);
+    await expect(listTrashedNotebooks()).resolves.toHaveLength(0);
+  });
+
+  it("nao restaura depois da janela de sete dias", async () => {
+    const caderno = await createLocalNotebook({ name: "Antigo", color: "" });
+    const apagadoEm = new Date("2026-01-01T00:00:00Z");
+    await deleteLocalNotebook(caderno.id, apagadoEm);
+
+    await expect(
+      restoreLocalNotebook(caderno.id, new Date("2026-01-09T00:00:00Z")),
+    ).rejects.toThrow(/janela/);
+  });
+
+  it("limpa o caderno vencido junto com as notas", async () => {
+    const caderno = await createLocalNotebook({ name: "Antigo", color: "" });
+    const nota = await local.createEntry({ title: "Fica", notebookId: caderno.id });
+    await deleteLocalNotebook(caderno.id, new Date("2026-01-01T00:00:00Z"));
+
+    await purgeExpiredNotebooks(new Date("2026-01-08T00:00:00Z"));
+    // Um segundo antes do prazo nada foi tocado.
+    expect(await notebookRow(caderno.id)).not.toBeNull();
+
+    const removidos = await purgeExpiredNotebooks(new Date("2026-01-09T00:00:00Z"));
+    expect(removidos).toBe(1);
+    expect(await notebookRow(caderno.id)).toBeNull();
+    expect(await local.getEntry(nota.id)).toBeNull();
+  });
+
+  it("restaurar uma nota sozinha nao a deixa num caderno apagado", async () => {
+    const caderno = await createLocalNotebook({ name: "Temporario", color: "" });
+    const nota = await local.createEntry({ title: "Fica", notebookId: caderno.id });
+    await deleteLocalNotebook(caderno.id);
+
+    await local.restoreEntry(nota.id);
+
     expect((await local.getEntry(nota.id))?.notebook_id).toBe("notas-ao-acaso");
+    expect((await local.getEntry(nota.id))?.deleted_at).toBeNull();
   });
 
   it("nao apaga o caderno padrao", async () => {

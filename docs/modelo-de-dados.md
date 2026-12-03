@@ -103,6 +103,15 @@ vindo de cliente.
 | book_status | TEXT | `drafting`, `revising` ou `done` |
 | created_at | TEXT | |
 | updated_at | TEXT | |
+| deleted_at | TEXT | quando entrou na lixeira; vazio = vivo ou apagado por versao antiga |
+
+No cofre do navegador, apagar um caderno e reversivel por sete dias: o caderno e
+as notas dele saem com o **mesmo carimbo** em `deleted_at` (sem trocar de
+caderno) e voltam juntos enquanto a janela estiver aberta. Passados os sete dias,
+o caderno e as notas saem do banco; anexos cifrados seguem a regra do cofre e so
+somem quando o tombstone chega ao ambiente. Caderno apagado por versao anterior
+(`deleted = 1`, `deleted_at` vazio) nao volta. O servidor e o app ainda fazem a
+exclusao antiga (notas para o caderno padrao, sem lixeira de caderno).
 
 Invariantes: o caderno padrao nunca e livro; ativar exige zero entries vivas
 (inclusive arquivadas); desativar com capitulos exige `confirm_convert`; a

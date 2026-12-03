@@ -8,6 +8,7 @@
 
 import { DEFAULT_NOTEBOOK_ID } from "../../../mobile/src/core/notebooks";
 import { newId } from "../../../mobile/src/core/id";
+import { getDb } from "../../../mobile/src/core/port";
 import {
   getRecording,
   listRecordings,
@@ -239,8 +240,16 @@ export async function deleteEntry(id: string): Promise<void> {
 export async function restoreEntry(id: string): Promise<Entry | null> {
   const recording = await getRecording(id);
   if (!recording) return null;
+  // Nota restaurada sozinha de um caderno que esta na lixeira nao teria onde
+  // aparecer: ela volta para "Notas ao acaso" em vez de sumir da lista.
+  const db = await getDb();
+  const dono = await db.getFirstAsync<{ deleted: number }>(
+    "SELECT deleted FROM notebooks WHERE id = ?",
+    [recording.notebookId ?? NOTEBOOK_PADRAO],
+  );
   const restaurado: Recording = {
     ...recording,
+    notebookId: dono?.deleted ? NOTEBOOK_PADRAO : recording.notebookId,
     deletedAt: undefined,
     updatedAt: new Date().toISOString(),
   };

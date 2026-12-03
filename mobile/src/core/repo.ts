@@ -623,7 +623,7 @@ const RECORDINGS_CACHE_MS = 1_000;
  */
 let recordingsGeneration = 0;
 
-function invalidateRecordingsCache(): void {
+export function invalidateRecordingsCache(): void {
   recordingsCache = null;
   recordingsGeneration += 1;
 }
