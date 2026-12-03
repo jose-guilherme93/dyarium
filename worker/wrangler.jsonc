@@ -9,7 +9,14 @@
   //
   //   npx wrangler -c worker/wrangler.jsonc d1 migrations apply dyarium-admin --remote
   //   npx wrangler -c worker/wrangler.jsonc secret put ADMIN_TOKEN
+  //   npx wrangler -c worker/wrangler.jsonc secret put GOOGLE_CLIENT_ID
+  //   npx wrangler -c worker/wrangler.jsonc secret put GOOGLE_CLIENT_SECRET
+  //   npx wrangler -c worker/wrangler.jsonc secret put TOKEN_KEY
   //   npx wrangler -c worker/wrangler.jsonc deploy
+  //
+  // TOKEN_KEY e a chave AES-GCM do refresh token: 32 bytes em base64, gerada
+  // com `openssl rand -base64 32`. Sem ela o login responde 500, nunca grava
+  // token em claro.
   "name": "dyarium-api",
   "main": "index.ts",
   "compatibility_date": "2026-11-13",

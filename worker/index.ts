@@ -12,7 +12,11 @@
  * Este Worker tambem e o backend minimo do site: `/ai/chat` e
  * `/ai/transcribe` repassam a chamada ao provedor do usuario (CORS). Nada
  * disso toca o D1, e corpo, chave e header nao sao lidos nem registrados.
+ * `/auth/*` guarda a permissao do Google cifrada para o login nao pedir a
+ * conta a cada abertura; o cofre continua sendo do usuario, no Drive dele.
  */
+
+import { handleAuth } from "./auth";
 
 interface D1Result<T = Record<string, unknown>> {
   results?: T[];
@@ -35,6 +39,9 @@ interface Env {
   ASSETS?: { fetch(request: Request): Promise<Response> };
   DB: D1Database;
   ADMIN_TOKEN: string;
+  GOOGLE_CLIENT_ID: string;
+  GOOGLE_CLIENT_SECRET: string;
+  TOKEN_KEY: string;
 }
 
 const FUSO = "America/Sao_Paulo";
@@ -451,6 +458,8 @@ async function removerConta(request: Request, env: Env, url: URL): Promise<Respo
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
+    const auth = handleAuth(request, env);
+    if (auth) return auth;
     const api =
       url.pathname === "/pulse" ||
       url.pathname === "/admin-api/stats" ||
@@ -469,6 +478,11 @@ export default {
 
   async scheduled(_event: unknown, env: Env): Promise<void> {
     const limite = diaLocal(new Date(Date.now() - RETENCAO_DIAS * 86_400_000));
-    await env.DB.prepare("DELETE FROM event WHERE day < ?").bind(limite).run();
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM event WHERE day < ?").bind(limite),
+      // Sessao vencida nao serve para nada e guarda refresh cifrado: sai no
+      // mesmo cron, para nao acumular credencial parada.
+      env.DB.prepare("DELETE FROM auth_session WHERE expires_at < ?").bind(Date.now()),
+    ]);
   },
 };
