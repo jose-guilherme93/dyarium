@@ -378,12 +378,31 @@ Decisões do workspace:
   Os capítulos vêm do sumário do EPUB (nav/NCX), não do spine: arquivos sem
   alvo continuam o capítulo anterior, e capa, sumário e ficha ficam fora.
   Imagens ainda não entram.
-- Livro importado não mostra estimativa de páginas (a paginação do EPUB não é
-  a nossa): a ficha mostra capítulos e palavras; o leitor mostra a posição.
-- O livro importado abre para ler: capítulo inteiro em coluna rolável, sumário,
-  posição por capítulo, marcador local e tamanho/fonte do livro na barra.
-  Editar leva ao editor do capítulo. Os marcadores ficam neste navegador até a
-  lane de leitura do app.
+- Livro importado não usa a estimativa de páginas do editor. A leitura pagina
+  o texto de verdade: `lib/epubColumns` mede as colunas do navegador com a
+  largura e a altura úteis de uma folha A4, e `lib/epubPagination` guarda o
+  início de cada capítulo. Cada capítulo mostra a página em que começa.
+- O livro importado abre direto na leitura, não no workspace e sem tela
+  inicial. A folha é A4; no desktop duas páginas lado a lado (espelho), no
+  estreito uma. O sumário fica à esquerda, aberto por padrão e recolhível, com
+  as abas Sumário, Marcadores e Citações. O cabeçalho é só voltar, livro e
+  capítulo, sumário, fonte e zoom. Nada de Editar, status, exportar ou contagem
+  de palavras.
+- Ctrl+roda e os botões −/+ mudam o tamanho da letra; a folha continua A4 e o
+  texto repagina. O botão Aa escolhe família e tamanho, persistidos no livro,
+  porque customizar a leitura é o motivo de ler EPUB aqui.
+- Ao selecionar um trecho no leitor, o submenu marca citação amarela (guardada
+  com o texto e a posição em caracteres), copia ou marca a página. Citações e
+  marcadores ficam neste navegador e aparecem nas abas do sumário.
+- As laterais de fora viram a página: a margem esquerda e o vazio à esquerda
+  voltam, a margem direita e o vazio à direita avançam. O cabeçalho mostra só
+  livro, autor, capítulo, sumário, fonte e tamanho, em peso 600.
+- A posição é guardada por capítulo e fração de página; reabrir cai na última
+  página lida. Livro escrito no app continua abrindo no workspace de escrita,
+  com a leitura como ação explícita.
+- Movimento é estado: clique encolhe para 0.97, bloco aberto sobe 4px, lista
+  entra escalonada e painel desliza. `web/src/ui/motion.css` traz as classes e
+  `lib/motion.ts` os helpers; tudo desliga em `prefers-reduced-motion`.
 
 Cada lote de migração abre com a ficha da tela e fecha com a tela vista no
 emulador `hp240-debian`.
