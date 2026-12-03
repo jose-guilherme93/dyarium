@@ -1,0 +1,128 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import App from "./App";
+import { api } from "./api";
+import { registerNodeDatabase } from "./local/__fixtures__/nodeDb";
+import { DEFAULT_NOTEBOOK_ID } from "./lib/notebooks";
+
+beforeEach(async () => {
+  localStorage.clear();
+  await registerNodeDatabase();
+  Object.defineProperty(window, "matchMedia", {
+    writable: true,
+    value: (query: string) => ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+      addListener: () => undefined,
+      removeListener: () => undefined,
+      dispatchEvent: () => false,
+    }),
+  });
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+
+async function abrirApp(): Promise<HTMLElement> {
+  localStorage.setItem("dyarium.mode", "offline");
+  render(<App />);
+  const sidebar = await screen.findByRole("complementary", { name: /Navegação principal/ });
+  await within(sidebar).findByRole("searchbox", { name: "Buscar nas notas" });
+  return sidebar;
+}
+
+async function criarNota(titulo: string): Promise<string> {
+  const entry = await api.createEntry(titulo, null, DEFAULT_NOTEBOOK_ID);
+  return entry.id;
+}
+
+describe("App casca nova", () => {
+  it("o + da sidebar cria a nota vazia direto no editor, sem dialogo", async () => {
+    const sidebar = await abrirApp();
+
+    fireEvent.click(within(sidebar).getByRole("button", { name: "Nova nota" }));
+
+    const titulo = await screen.findByLabelText("Título da nota");
+    expect((titulo as HTMLTextAreaElement).value).toBe("");
+    // Nenhuma folha de composicao no caminho: o editor e a unica parada.
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Abrir propriedades" })).toBeInTheDocument();
+  });
+
+  it("a barra do app leva as acoes globais e o menu Importar", async () => {
+    await abrirApp();
+    const barra = await screen.findByLabelText("Ações globais");
+
+    for (const nome of [
+      "Google Drive",
+      "Importar",
+      "Mapa",
+      "Estatísticas",
+      "Calendário",
+      "Configurações",
+    ]) {
+      expect(within(barra).getByRole("button", { name: nome })).toBeInTheDocument();
+    }
+
+    fireEvent.click(within(barra).getByRole("button", { name: "Importar" }));
+    const menu = await screen.findByRole("menu", { name: "Importar" });
+    expect(within(menu).getByRole("menuitem", { name: "De um servidor" })).toBeInTheDocument();
+    expect(within(menu).getByRole("menuitem", { name: "Do Notion" })).toBeInTheDocument();
+  });
+
+  it("o painel de propriedades mostra os mesmos dados ao abrir e fechar", async () => {
+    await criarNota("Nota com painel");
+    const sidebar = await abrirApp();
+    const linha = within(sidebar)
+      .getAllByRole("button")
+      .find((botao) => botao.querySelector(".note-row-title")?.textContent === "Nota com painel");
+    if (!linha) throw new Error("nota nao esta na lista");
+    fireEvent.click(linha);
+
+    await screen.findByLabelText("Título da nota");
+    fireEvent.click(screen.getByRole("button", { name: "Abrir propriedades" }));
+
+    const painel = await screen.findByRole("complementary", { name: "Propriedades" });
+    expect(within(painel).getByRole("heading", { name: "Propriedades" })).toBeInTheDocument();
+    for (const bloco of ["Análise", "Organização", "Detalhes", "Histórico"]) {
+      expect(within(painel).getByRole("heading", { name: bloco })).toBeInTheDocument();
+    }
+    expect(within(painel).getByText("sem análise")).toBeInTheDocument();
+    expect(within(painel).getByText("Caderno")).toBeInTheDocument();
+    expect(within(painel).getByText("Autor")).toBeInTheDocument();
+
+    // Detalhes comeca dobrado e abre com a mesma lista de antes.
+    fireEvent.click(within(painel).getByRole("button", { name: "Detalhes" }));
+    for (const rotulo of ["Criada", "Origem", "Áudios", "Caracteres", "Tamanho", "Status"]) {
+      expect(within(painel).getByText(rotulo)).toBeInTheDocument();
+    }
+
+    // Fechar e reabrir nao perde nada: o painel e o mesmo.
+    fireEvent.click(within(painel).getByRole("button", { name: "Fechar propriedades" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("complementary", { name: "Propriedades" })).not.toBeInTheDocument(),
+    );
+    expect(screen.getByLabelText("Título da nota")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Abrir propriedades" }));
+    const reaberto = await screen.findByRole("complementary", { name: "Propriedades" });
+    expect(within(reaberto).getByText("sem análise")).toBeInTheDocument();
+    expect(within(reaberto).getByText("Caderno")).toBeInTheDocument();
+  });
+
+  it("Ctrl+K foca a busca da sidebar", async () => {
+    await abrirApp();
+
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+
+    await waitFor(() =>
+      expect(screen.getByRole("searchbox", { name: "Buscar nas notas" })).toHaveFocus(),
+    );
+  });
+});

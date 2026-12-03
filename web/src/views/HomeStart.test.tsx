@@ -33,7 +33,6 @@ function snapshot(overrides: Record<string, unknown> = {}): MetricsSnapshot {
         summary: [
           "Você escreveu 24.180 palavras em 34 notas.",
           "Você registrou notas em 22 dias.",
-          "Uma terceira frase não deve aparecer.",
         ],
       },
       "365d": {},
@@ -60,28 +59,27 @@ describe("HomeStart", () => {
     expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent("Bom dia");
   });
 
-  it("usa no máximo duas frases do resumo calculado", async () => {
+  it("mostra numeros rotulados, sem frase de resumo", async () => {
     getMetrics.mockResolvedValue({ snapshots: [snapshot()], schema: 2 });
     render(<HomeStart noteCount={34} onNewNote={() => {}} onOpenAnalysis={() => {}} />);
 
-    expect(await screen.findByText(/24\.180 palavras em 34 notas/)).toBeInTheDocument();
-    expect(screen.queryByText(/terceira frase/)).toBeNull();
-  });
-
-  it("mostra palavra, assunto e números da janela de 30 dias", async () => {
-    getMetrics.mockResolvedValue({ snapshots: [snapshot()], schema: 2 });
-    render(<HomeStart noteCount={34} onNewNote={() => {}} onOpenAnalysis={() => {}} />);
-
-    expect(await screen.findByText("reunião")).toBeInTheDocument();
+    expect(await screen.findByText("24.180")).toBeInTheDocument();
+    expect(screen.getByText("notas")).toBeInTheDocument();
+    expect(screen.getByText("palavras")).toBeInTheDocument();
+    expect(screen.getByText("sequência")).toBeInTheDocument();
     expect(screen.getByText("entrega")).toBeInTheDocument();
-    expect(screen.getByText("24.180")).toBeInTheDocument();
+    // O texto que explicava o que o usuario ja ve saiu da tela.
+    expect(screen.queryByText(/Você escreveu/)).toBeNull();
+    // A palavra mais usada nao vira numero sem dizer o que e.
+    expect(screen.queryByText("reunião")).toBeNull();
   });
 
-  it("sem resumo, mostra só a contagem que o cliente já tem", async () => {
+  it("sem metricas, mostra só a contagem que o cliente já tem", async () => {
     getMetrics.mockResolvedValue({ snapshots: [], schema: 2 });
     render(<HomeStart noteCount={128} onNewNote={() => {}} onOpenAnalysis={() => {}} />);
 
-    expect(await screen.findByText(/128 notas/)).toBeInTheDocument();
+    expect(await screen.findByText("128")).toBeInTheDocument();
+    expect(screen.getByText("notas")).toBeInTheDocument();
     await waitFor(() => expect(getMetrics).toHaveBeenCalledTimes(1));
   });
 

@@ -916,10 +916,9 @@ recebe um access token de cerca de uma hora e o guarda na sessao da aba
 (`sessionStorage`, `dyarium.drive.session`) e na memoria do modulo
 (`web/src/local/driveSession.ts`): o F5 abre o app ja conectado, sem passar pelo login, e a
 credencial some quando a aba fecha. Nunca vai para `localStorage`, IndexedDB, cookie ou log.
-Nao ha refresh token nem client secret: quando o token vence, o app pede um novo sem tela
-(`prompt: "none"`) ao carregar a pagina e no proximo gesto antes de vencer; se o Google
-recusar (usuario deslogado, janela bloqueada), a tela de conta oferece o Entrar. O client ID
-fica em `VITE_GOOGLE_CLIENT_ID` (`web/.env.example`); ele e publico.
+Nao ha refresh token nem client secret. O token de uma hora e renovado **so por acao do
+usuario**: reabrir a pagina nao pede nada, nao abre janela e nao tenta o Google em segundo
+plano. O client ID fica em `VITE_GOOGLE_CLIENT_ID` (`web/.env.example`); ele e publico.
 
 **Primeiro acesso.** O Google e a acao principal da primeira tela; escolher uma pasta ou
 seguir so naquele navegador sao caminhos secundarios, em link discreto. Quem entra com Google
@@ -934,17 +933,15 @@ duas acoes deste navegador: sincronizar e sair. Sair encerra a sessao, apaga o p
 marca do Drive e revoga o token em melhor esforco. Nome e foto so mudam na conta Google; a
 folha tem o link para la.
 
-**Renovacao silenciosa.** O Google exige gesto para emitir token: nao existe refresh em
-segundo plano no navegador. Entao, quando este navegador ja tem cofre no Drive, perfil
-guardado e a sessao morreu, a tela travada da conta pede o token no primeiro toque com
-`prompt: "none"` — sem tela, sem escolha de conta. Se o Google estiver ativo naquele
-navegador, a sessao volta e o cofre abre antes de o app aparecer; se nao estiver, o pedido
-falha em silencio e o botao `Entrar com Google` continua ali para o login interativo. Sem
-perfil guardado o primeiro toque nao tenta nada: o silencioso nao pede consentimento de
-identidade, entao a foto nunca chegaria — esse caso e do `Entrar com Google`, que pede o
-consentimento uma vez, busca o userinfo e deixa o perfil em cache para os proximos
-silenciosos. O script do GIS e pre-carregado para o gesto nao gastar ativacao do usuario
-baixando script.
+**Sessao sem janela.** O Google exige gesto e abre uma janela para emitir token; nao existe
+refresh invisivel no navegador. Por isso o app **nao tenta renovar sozinho**: com perfil em
+cache (`dyarium.account`) e a marca do Drive, o reload abre o cofre local direto, sem trava e
+sem janela, e o usuario segue no app. O envio ao Drive fica pausado enquanto nao houver
+token; a linha do cofre no pe da sidebar mostra `reconectar` e leva a pagina do cofre, onde a
+reconexao e um clique — o login interativo por redirect (`connectAccount`), nunca um popup em
+segundo plano. Sem perfil em cache, a primeira tela pede Google ou offline como antes. Essa
+escolha troca a renovacao automatica por zero janelas surpresa: o preco e que, vencida a
+hora, o sync so volta quando o usuario toca em reconectar.
 
 **Layout.** A pasta `Dyarium/` na raiz do Drive e o cofre, sem subpasta por cofre:
 
@@ -1073,16 +1070,15 @@ ainda nao pulsa; quando pulsar, entra como `platform: "android"|"ios"`.
 
 **Sessao e reconexao.** O token dura cerca de uma hora e nao sobrevive ao reload (nao ha
 refresh token no navegador). O navegador guarda a marca e o ultimo resumo (bytes, notas),
-nunca a credencial. O reload com a conta marcada e sem sessao viva abre a tela travada da
-conta, no lugar do cofre: o perfil em cache pinta nome, e-mail e foto, e, quando ele existe,
-o primeiro toque tenta o token em silencio (`prompt: "none"`). So quando o cofre abre o app
-entra; se o pedido falhar, a tela continua travada, sem janela do Google e sem erro parado.
-Sem perfil guardado nao ha primeiro toque silencioso (o silencioso nao pede identidade e a
-foto nunca viria): o botao `Entrar com Google` faz o login interativo (`connectAccount`),
-pede o consentimento de identidade uma vez e guarda o perfil, e `Sair desta conta` segue o
-fluxo de saida que grava, confere e apaga o cache. Sem a marca, o navegador continua
-local-first e nenhuma trava aparece. A foto vem do userinfo; o `scope` real do Google traz
-email/profile como URLs de userinfo, e so um consentimento explicito e pedido quando eles
+nunca a credencial. Reload com a conta marcada e sem sessao viva **abre o cofre local**, sem
+trava e sem pedido ao Google: o perfil em cache e o que mantem o usuario dentro, e a linha do
+cofre mostra `reconectar`. So a acao explicita de reconectar (`connectAccount`, redirect de
+pagina inteira) pede o token; nenhum gesto qualquer dispara login. Sem perfil em cache, a
+primeira tela pede Google ou offline: o `Entrar com Google` faz o login interativo, pede o
+consentimento de identidade uma vez e guarda o perfil, e `Sair desta conta` segue o fluxo de
+saida que grava, confere e apaga o cache. Sem a marca, o navegador continua local-first e
+nenhuma trava aparece. A foto vem do userinfo; o `scope` real do Google traz email/profile
+como URLs de userinfo, e so um consentimento explicito e pedido quando eles
 faltam de verdade.
 
 **Sair da conta.** O sair grava o cofre inteiro e confere os tres snapshots no Drive; se a

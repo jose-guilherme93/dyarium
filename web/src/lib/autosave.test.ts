@@ -67,3 +67,25 @@ describe("createAutosave", () => {
     expect(save).not.toHaveBeenCalled();
   });
 });
+
+describe("createAutosave hasPending", () => {
+  it("acompanha a janela de debounce e a gravacao em voo", async () => {
+    vi.useFakeTimers();
+    let release: () => void = () => {};
+    const inFlight = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const save = vi.fn().mockImplementation(() => inFlight);
+    const autosave = createAutosave(save, 800);
+
+    expect(autosave.hasPending()).toBe(false);
+    autosave.schedule("a");
+    expect(autosave.hasPending()).toBe(true);
+
+    const flush = autosave.flush();
+    expect(autosave.hasPending()).toBe(true);
+    release();
+    await flush;
+    expect(autosave.hasPending()).toBe(false);
+  });
+});

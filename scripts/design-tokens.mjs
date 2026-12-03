@@ -25,6 +25,7 @@ const PALETTE_KEYS = [
   'text-muted',
   'primary',
   'primary-soft',
+  'on-primary',
   'danger',
   'success',
   'warning',
@@ -119,12 +120,13 @@ for (const key of ['sm', 'md', 'lg', 'box', 'stroke', 'strokeDetail']) {
   }
 }
 for (const [section, keys] of [
-  ['row', ['touch', 'dense']],
+  ['row', ['touch', 'dense', 'list']],
+  ['chip', ['height', 'small', 'radius']],
   ['tree', ['cell', 'rail', 'guide']],
   ['mark', ['size', 'stroke', 'tick']],
-  ['layout', ['page', 'measure', 'gutter', 'sidebar', 'rail', 'toolbar', 'tab', 'spread', 'phone']],
+  ['layout', ['page', 'measure', 'gutter', 'sidebar', 'rail', 'toolbar', 'appbar', 'editbar', 'aside', 'tab', 'spread', 'phone']],
   ['layer', ['content', 'rail', 'toolbar', 'sheet', 'dialog', 'notice', 'tooltip']],
-  ['motion', ['fast', 'base']],
+  ['motion', ['fast', 'base', 'drawer']],
   ['notice', ['dwell']],
   ['wave', ['height', 'bar', 'gap', 'min', 'idle', 'played']],
   ['state', ['bar', 'disabled']],
@@ -224,6 +226,10 @@ function scaleBlock() {
   lines.push(`  --dy-meter-compose: ${tokens.meter.compose}px;`);
   lines.push(`  --dy-row-touch: ${tokens.row.touch}px;`);
   lines.push(`  --dy-row-dense: ${tokens.row.dense}px;`);
+  lines.push(`  --dy-row-list: ${tokens.row.list}px;`);
+  lines.push(`  --dy-chip-height: ${tokens.chip.height}px;`);
+  lines.push(`  --dy-chip-small: ${tokens.chip.small}px;`);
+  lines.push(`  --dy-chip-radius: ${tokens.chip.radius}px;`);
   lines.push(`  --dy-tree-cell: ${tokens.tree.cell}px;`);
   lines.push(`  --dy-tree-rail: ${tokens.tree.rail}px;`);
   lines.push(`  --dy-tree-guide: ${tokens.tree.guide}px;`);
@@ -257,6 +263,9 @@ function scaleBlock() {
   lines.push(`  --dy-sidebar: ${tokens.layout.sidebar}px;`);
   lines.push(`  --dy-rail: ${tokens.layout.rail}px;`);
   lines.push(`  --dy-toolbar: ${tokens.layout.toolbar}px;`);
+  lines.push(`  --dy-appbar: ${tokens.layout.appbar}px;`);
+  lines.push(`  --dy-editbar: ${tokens.layout.editbar}px;`);
+  lines.push(`  --dy-aside: ${tokens.layout.aside}px;`);
   lines.push(`  --dy-tab: ${tokens.layout.tab}px;`);
   lines.push(`  --dy-spread: ${tokens.layout.spread}px;`);
   lines.push(`  --dy-phone: ${tokens.layout.phone}px;`);
@@ -265,6 +274,7 @@ function scaleBlock() {
   }
   lines.push(`  --dy-motion-fast: ${tokens.motion.fast}ms;`);
   lines.push(`  --dy-motion-base: ${tokens.motion.base}ms;`);
+  lines.push(`  --dy-motion-drawer: ${tokens.motion.drawer}ms;`);
   lines.push(`  --dy-motion-ease: ${tokens.motion.ease};`);
   lines.push(`  --dy-notice-dwell: ${tokens.notice.dwell}ms;`);
   lines.push(`  --dy-wave-height: ${tokens.wave.height}px;`);
@@ -407,6 +417,13 @@ export const designMeter = {
 export const designRow = {
   touch: ${tokens.row.touch},
   dense: ${tokens.row.dense},
+  list: ${tokens.row.list},
+} as const;
+
+export const designChip = {
+  height: ${tokens.chip.height},
+  small: ${tokens.chip.small},
+  radius: ${tokens.chip.radius},
 } as const;
 
 export const designTree = {
@@ -460,6 +477,9 @@ export const designLayout = {
   sidebar: ${tokens.layout.sidebar},
   rail: ${tokens.layout.rail},
   toolbar: ${tokens.layout.toolbar},
+  appbar: ${tokens.layout.appbar},
+  editbar: ${tokens.layout.editbar},
+  aside: ${tokens.layout.aside},
   tab: ${tokens.layout.tab},
   spread: ${tokens.layout.spread},
   phone: ${tokens.layout.phone},
@@ -472,6 +492,7 @@ ${Object.entries(tokens.layer).map(([name, value]) => `  ${name}: ${value},`).jo
 export const designMotion = {
   fast: ${tokens.motion.fast},
   base: ${tokens.motion.base},
+  drawer: ${tokens.motion.drawer},
   ease: ${JSON.stringify(tokens.motion.ease)},
 } as const;
 
@@ -792,13 +813,13 @@ section > .dy-label{margin:0 0 var(--dy-space-6)}
 .dy-btn--lg{height:var(--dy-control-lg);padding:0 var(--dy-control-pad-lg)}
 .dy-btn:disabled{cursor:not-allowed}
 
-.dy-btn--primary{background:var(--dy-primary);border-color:var(--dy-primary);color:var(--dy-surface)}
+.dy-btn--primary{background:var(--dy-primary);border-color:var(--dy-primary);color:var(--dy-on-primary)}
 .dy-btn--primary.is-hover{background:var(--dy-primary-soft);border-color:var(--dy-primary);color:var(--dy-text)}
 .dy-btn--primary:disabled{background:var(--dy-primary-soft);border-color:var(--dy-line);color:var(--dy-text-muted)}
 
-.dy-btn--secondary{background:var(--dy-surface-alt);border-color:var(--dy-line);color:var(--dy-text)}
-.dy-btn--secondary.is-hover{background:var(--dy-surface-raised);border-color:var(--dy-line);color:var(--dy-text)}
-.dy-btn--secondary:disabled{background:var(--dy-surface);border-color:var(--dy-line);color:var(--dy-text-muted)}
+.dy-btn--secondary{background:transparent;border-color:var(--dy-line);color:var(--dy-text)}
+.dy-btn--secondary.is-hover{background:var(--dy-surface-alt);border-color:var(--dy-line);color:var(--dy-text)}
+.dy-btn--secondary:disabled{background:transparent;border-color:var(--dy-line);color:var(--dy-text-muted)}
 
 .dy-btn--ghost{background:transparent;border-color:transparent;color:var(--dy-text)}
 .dy-btn--ghost.is-hover{background:var(--dy-surface-alt);border-color:transparent;color:var(--dy-text)}
@@ -878,7 +899,7 @@ section > .dy-label{margin:0 0 var(--dy-space-6)}
 .state-glyph.todo svg{fill:none;stroke:var(--dy-text-muted);stroke-width:1.5}
 .state-glyph.out svg{fill:none;stroke:var(--dy-warning);stroke-width:1.5}
 
-/* 7. notas */
+/* 7. notas e chips */
 .notes{
   list-style:none;
   padding:0;
@@ -891,9 +912,28 @@ section > .dy-label{margin:0 0 var(--dy-space-6)}
   display:flex;
   align-items:center;
   gap:var(--dy-space-8);
-  min-height:var(--dy-control-md);
+  min-height:var(--dy-row-list);
   padding:0 var(--dy-space-8);
 }
+.note .note-name{font-weight:600}
+.chips{display:flex;flex-wrap:wrap;align-items:center;gap:var(--dy-space-6)}
+.gchip{
+  display:inline-flex;
+  align-items:center;
+  height:var(--dy-chip-height);
+  padding:0 var(--dy-space-8);
+  border:1px solid var(--dy-line);
+  border-radius:var(--dy-chip-radius);
+  background:transparent;
+  color:var(--dy-text-muted);
+  font-family:var(--dy-font-sans);
+  font-size:10px;
+  font-weight:500;
+  letter-spacing:0.08em;
+  text-transform:uppercase;
+}
+.gchip.is-on{background:var(--dy-primary-soft);border-color:var(--dy-primary);color:var(--dy-primary);font-weight:600}
+.gchip--sm{height:var(--dy-chip-small)}
 .note + .note{border-top:1px solid var(--dy-line)}
 .note .note-name{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .note .date{margin-left:auto;padding-left:var(--dy-space-8);color:var(--dy-text-muted);white-space:nowrap}
@@ -1174,7 +1214,18 @@ ${BUTTON_VARIANTS_HTML}
       </ul>
     </section>
 
-    <!-- 8. notificação -->
+    <!-- 8. chips -->
+    <section>
+      <h2 class="dy-label dy-muted">chips</h2>
+      <div class="chips">
+        <span class="gchip">arquivadas</span>
+        <span class="gchip">tags</span>
+        <span class="gchip is-on">recentes</span>
+        <span class="gchip gchip--sm">positivo</span>
+      </div>
+    </section>
+
+    <!-- 9. notificação -->
     <section>
       <h2 class="dy-label dy-muted">notificação</h2>
       <div class="notif">

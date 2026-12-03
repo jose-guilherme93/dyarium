@@ -52,9 +52,10 @@
   --dy-surface-raised: #dadfd7;
   --dy-line: #d2d6cf;
   --dy-text: #232622;
-  --dy-text-muted: #6a6f68;
-  --dy-primary: #5b6f66;
+  --dy-text-muted: #5c625b;
+  --dy-primary: #3f5a4e;
   --dy-primary-soft: #dce3e0;
+  --dy-on-primary: #fbfaf7;
   --dy-danger: #9c6259;
   --dy-success: #5c7a63;
   --dy-warning: #8b7444;
@@ -71,8 +72,9 @@
     --dy-line: #2f3431;
     --dy-text: #e4e8e3;
     --dy-text-muted: #a1a8a2;
-    --dy-primary: #a2b8ae;
-    --dy-primary-soft: #2a3431;
+    --dy-primary: #7fd3a8;
+    --dy-primary-soft: #14251d;
+    --dy-on-primary: #07120c;
     --dy-danger: #c78f85;
     --dy-success: #94b09a;
     --dy-warning: #c6ab77;
@@ -88,9 +90,10 @@
   --dy-surface-raised: #dadfd7;
   --dy-line: #d2d6cf;
   --dy-text: #232622;
-  --dy-text-muted: #6a6f68;
-  --dy-primary: #5b6f66;
+  --dy-text-muted: #5c625b;
+  --dy-primary: #3f5a4e;
   --dy-primary-soft: #dce3e0;
+  --dy-on-primary: #fbfaf7;
   --dy-danger: #9c6259;
   --dy-success: #5c7a63;
   --dy-warning: #8b7444;
@@ -106,8 +109,9 @@
   --dy-line: #2f3431;
   --dy-text: #e4e8e3;
   --dy-text-muted: #a1a8a2;
-  --dy-primary: #a2b8ae;
-  --dy-primary-soft: #2a3431;
+  --dy-primary: #7fd3a8;
+  --dy-primary-soft: #14251d;
+  --dy-on-primary: #07120c;
   --dy-danger: #c78f85;
   --dy-success: #94b09a;
   --dy-warning: #c6ab77;
@@ -123,8 +127,9 @@
   --dy-line: #242826;
   --dy-text: #e4e8e3;
   --dy-text-muted: #9aa198;
-  --dy-primary: #a2b8ae;
-  --dy-primary-soft: #1e2624;
+  --dy-primary: #7fd3a8;
+  --dy-primary-soft: #14251d;
+  --dy-on-primary: #07120c;
   --dy-danger: #c78f85;
   --dy-success: #94b09a;
   --dy-warning: #c6ab77;
@@ -142,8 +147,8 @@
   --dy-space-16: 16px;
   --dy-space-24: 24px;
   --dy-space-32: 32px;
-  --dy-radius-control: 2px;
-  --dy-radius-surface: 3px;
+  --dy-radius-control: 3px;
+  --dy-radius-surface: 7px;
   --dy-focus-width: 1px;
   --dy-focus-offset: 2px;
   --dy-control-sm: 20px;
@@ -157,6 +162,10 @@
   --dy-meter-compose: 44px;
   --dy-row-touch: 44px;
   --dy-row-dense: 26px;
+  --dy-row-list: 44px;
+  --dy-chip-height: 20px;
+  --dy-chip-small: 18px;
+  --dy-chip-radius: 999px;
   --dy-tree-cell: 14px;
   --dy-tree-rail: 6px;
   --dy-tree-guide: 1px;
@@ -190,6 +199,9 @@
   --dy-sidebar: 238px;
   --dy-rail: 34px;
   --dy-toolbar: 34px;
+  --dy-appbar: 44px;
+  --dy-editbar: 38px;
+  --dy-aside: 340px;
   --dy-tab: 26px;
   --dy-spread: 520px;
   --dy-phone: 324px;
@@ -200,8 +212,9 @@
   --dy-layer-dialog: 50;
   --dy-layer-notice: 60;
   --dy-layer-tooltip: 70;
-  --dy-motion-fast: 90ms;
-  --dy-motion-base: 160ms;
+  --dy-motion-fast: 120ms;
+  --dy-motion-base: 200ms;
+  --dy-motion-drawer: 200ms;
   --dy-motion-ease: cubic-bezier(0.2, 0, 0, 1);
   --dy-notice-dwell: 6000ms;
   --dy-wave-height: 44px;
@@ -418,13 +431,13 @@ section > .dy-label{margin:0 0 var(--dy-space-6)}
 .dy-btn--lg{height:var(--dy-control-lg);padding:0 var(--dy-control-pad-lg)}
 .dy-btn:disabled{cursor:not-allowed}
 
-.dy-btn--primary{background:var(--dy-primary);border-color:var(--dy-primary);color:var(--dy-surface)}
+.dy-btn--primary{background:var(--dy-primary);border-color:var(--dy-primary);color:var(--dy-on-primary)}
 .dy-btn--primary.is-hover{background:var(--dy-primary-soft);border-color:var(--dy-primary);color:var(--dy-text)}
 .dy-btn--primary:disabled{background:var(--dy-primary-soft);border-color:var(--dy-line);color:var(--dy-text-muted)}
 
-.dy-btn--secondary{background:var(--dy-surface-alt);border-color:var(--dy-line);color:var(--dy-text)}
-.dy-btn--secondary.is-hover{background:var(--dy-surface-raised);border-color:var(--dy-line);color:var(--dy-text)}
-.dy-btn--secondary:disabled{background:var(--dy-surface);border-color:var(--dy-line);color:var(--dy-text-muted)}
+.dy-btn--secondary{background:transparent;border-color:var(--dy-line);color:var(--dy-text)}
+.dy-btn--secondary.is-hover{background:var(--dy-surface-alt);border-color:var(--dy-line);color:var(--dy-text)}
+.dy-btn--secondary:disabled{background:transparent;border-color:var(--dy-line);color:var(--dy-text-muted)}
 
 .dy-btn--ghost{background:transparent;border-color:transparent;color:var(--dy-text)}
 .dy-btn--ghost.is-hover{background:var(--dy-surface-alt);border-color:transparent;color:var(--dy-text)}
@@ -504,7 +517,7 @@ section > .dy-label{margin:0 0 var(--dy-space-6)}
 .state-glyph.todo svg{fill:none;stroke:var(--dy-text-muted);stroke-width:1.5}
 .state-glyph.out svg{fill:none;stroke:var(--dy-warning);stroke-width:1.5}
 
-/* 7. notas */
+/* 7. notas e chips */
 .notes{
   list-style:none;
   padding:0;
@@ -517,9 +530,28 @@ section > .dy-label{margin:0 0 var(--dy-space-6)}
   display:flex;
   align-items:center;
   gap:var(--dy-space-8);
-  min-height:var(--dy-control-md);
+  min-height:var(--dy-row-list);
   padding:0 var(--dy-space-8);
 }
+.note .note-name{font-weight:600}
+.chips{display:flex;flex-wrap:wrap;align-items:center;gap:var(--dy-space-6)}
+.gchip{
+  display:inline-flex;
+  align-items:center;
+  height:var(--dy-chip-height);
+  padding:0 var(--dy-space-8);
+  border:1px solid var(--dy-line);
+  border-radius:var(--dy-chip-radius);
+  background:transparent;
+  color:var(--dy-text-muted);
+  font-family:var(--dy-font-sans);
+  font-size:10px;
+  font-weight:500;
+  letter-spacing:0.08em;
+  text-transform:uppercase;
+}
+.gchip.is-on{background:var(--dy-primary-soft);border-color:var(--dy-primary);color:var(--dy-primary);font-weight:600}
+.gchip--sm{height:var(--dy-chip-small)}
 .note + .note{border-top:1px solid var(--dy-line)}
 .note .note-name{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .note .date{margin-left:auto;padding-left:var(--dy-space-8);color:var(--dy-text-muted);white-space:nowrap}
@@ -696,17 +728,22 @@ section > .dy-label{margin:0 0 var(--dy-space-6)}
           <div class="swatch">
             <div class="chip" style="--c:var(--dy-text-muted)"></div>
             <span class="dy-mono">text-muted</span>
-            <span class="dy-mono hex">#6a6f68</span>
+            <span class="dy-mono hex">#5c625b</span>
           </div>
           <div class="swatch">
             <div class="chip" style="--c:var(--dy-primary)"></div>
             <span class="dy-mono">primary</span>
-            <span class="dy-mono hex">#5b6f66</span>
+            <span class="dy-mono hex">#3f5a4e</span>
           </div>
           <div class="swatch">
             <div class="chip" style="--c:var(--dy-primary-soft)"></div>
             <span class="dy-mono">primary-soft</span>
             <span class="dy-mono hex">#dce3e0</span>
+          </div>
+          <div class="swatch">
+            <div class="chip" style="--c:var(--dy-on-primary)"></div>
+            <span class="dy-mono">on-primary</span>
+            <span class="dy-mono hex">#fbfaf7</span>
           </div>
           <div class="swatch">
             <div class="chip" style="--c:var(--dy-danger)"></div>
@@ -776,12 +813,17 @@ section > .dy-label{margin:0 0 var(--dy-space-6)}
           <div class="swatch">
             <div class="chip" style="--c:var(--dy-primary)"></div>
             <span class="dy-mono">primary</span>
-            <span class="dy-mono hex">#a2b8ae</span>
+            <span class="dy-mono hex">#7fd3a8</span>
           </div>
           <div class="swatch">
             <div class="chip" style="--c:var(--dy-primary-soft)"></div>
             <span class="dy-mono">primary-soft</span>
-            <span class="dy-mono hex">#2a3431</span>
+            <span class="dy-mono hex">#14251d</span>
+          </div>
+          <div class="swatch">
+            <div class="chip" style="--c:var(--dy-on-primary)"></div>
+            <span class="dy-mono">on-primary</span>
+            <span class="dy-mono hex">#07120c</span>
           </div>
           <div class="swatch">
             <div class="chip" style="--c:var(--dy-danger)"></div>
@@ -851,12 +893,17 @@ section > .dy-label{margin:0 0 var(--dy-space-6)}
           <div class="swatch">
             <div class="chip" style="--c:var(--dy-primary)"></div>
             <span class="dy-mono">primary</span>
-            <span class="dy-mono hex">#a2b8ae</span>
+            <span class="dy-mono hex">#7fd3a8</span>
           </div>
           <div class="swatch">
             <div class="chip" style="--c:var(--dy-primary-soft)"></div>
             <span class="dy-mono">primary-soft</span>
-            <span class="dy-mono hex">#1e2624</span>
+            <span class="dy-mono hex">#14251d</span>
+          </div>
+          <div class="swatch">
+            <div class="chip" style="--c:var(--dy-on-primary)"></div>
+            <span class="dy-mono">on-primary</span>
+            <span class="dy-mono hex">#07120c</span>
           </div>
           <div class="swatch">
             <div class="chip" style="--c:var(--dy-danger)"></div>
@@ -943,11 +990,11 @@ section > .dy-label{margin:0 0 var(--dy-space-6)}
       <div class="radii">
         <div class="radius">
           <span class="sq r-control"></span>
-          <span class="dy-mono">2</span>
+          <span class="dy-mono">3</span>
         </div>
         <div class="radius">
           <span class="sq r-surface"></span>
-          <span class="dy-mono">3</span>
+          <span class="dy-mono">7</span>
         </div>
       </div>
       <div class="icones">
@@ -1146,7 +1193,18 @@ section > .dy-label{margin:0 0 var(--dy-space-6)}
       </ul>
     </section>
 
-    <!-- 8. notificação -->
+    <!-- 8. chips -->
+    <section>
+      <h2 class="dy-label dy-muted">chips</h2>
+      <div class="chips">
+        <span class="gchip">arquivadas</span>
+        <span class="gchip">tags</span>
+        <span class="gchip is-on">recentes</span>
+        <span class="gchip gchip--sm">positivo</span>
+      </div>
+    </section>
+
+    <!-- 9. notificação -->
     <section>
       <h2 class="dy-label dy-muted">notificação</h2>
       <div class="notif">

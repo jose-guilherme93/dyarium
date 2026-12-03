@@ -14,6 +14,7 @@ export type DesignColors = {
   textMuted: string;
   primary: string;
   primarySoft: string;
+  onPrimary: string;
   danger: string;
   success: string;
   warning: string;
@@ -29,9 +30,10 @@ export const designColors: Record<DesignThemeName, DesignColors> = {
     surfaceRaised: '#dadfd7',
     line: '#d2d6cf',
     text: '#232622',
-    textMuted: '#6a6f68',
-    primary: '#5b6f66',
+    textMuted: '#5c625b',
+    primary: '#3f5a4e',
     primarySoft: '#dce3e0',
+    onPrimary: '#fbfaf7',
     danger: '#9c6259',
     success: '#5c7a63',
     warning: '#8b7444',
@@ -46,8 +48,9 @@ export const designColors: Record<DesignThemeName, DesignColors> = {
     line: '#2f3431',
     text: '#e4e8e3',
     textMuted: '#a1a8a2',
-    primary: '#a2b8ae',
-    primarySoft: '#2a3431',
+    primary: '#7fd3a8',
+    primarySoft: '#14251d',
+    onPrimary: '#07120c',
     danger: '#c78f85',
     success: '#94b09a',
     warning: '#c6ab77',
@@ -62,8 +65,9 @@ export const designColors: Record<DesignThemeName, DesignColors> = {
     line: '#242826',
     text: '#e4e8e3',
     textMuted: '#9aa198',
-    primary: '#a2b8ae',
-    primarySoft: '#1e2624',
+    primary: '#7fd3a8',
+    primarySoft: '#14251d',
+    onPrimary: '#07120c',
     danger: '#c78f85',
     success: '#94b09a',
     warning: '#c6ab77',
@@ -130,8 +134,8 @@ export const designSpace = {
 } as const;
 
 export const designRadius = {
-  control: 2,
-  surface: 3,
+  control: 3,
+  surface: 7,
 } as const;
 
 export const designFocus = {
@@ -157,6 +161,13 @@ export const designMeter = {
 export const designRow = {
   touch: 44,
   dense: 26,
+  list: 44,
+} as const;
+
+export const designChip = {
+  height: 20,
+  small: 18,
+  radius: 999,
 } as const;
 
 export const designTree = {
@@ -210,6 +221,9 @@ export const designLayout = {
   sidebar: 238,
   rail: 34,
   toolbar: 34,
+  appbar: 44,
+  editbar: 38,
+  aside: 340,
   tab: 26,
   spread: 520,
   phone: 324,
@@ -226,8 +240,9 @@ export const designLayer = {
 } as const;
 
 export const designMotion = {
-  fast: 90,
-  base: 160,
+  fast: 120,
+  base: 200,
+  drawer: 200,
   ease: "cubic-bezier(0.2, 0, 0, 1)",
 } as const;
 

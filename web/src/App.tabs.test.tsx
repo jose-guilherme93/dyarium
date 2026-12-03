@@ -79,7 +79,9 @@ function linhaDaNota(sidebar: HTMLElement, titulo: string): HTMLElement {
 }
 
 function abrirPelaLista(sidebar: HTMLElement, titulo: string) {
-  const abrir = within(linhaDaNota(sidebar, titulo)).getByRole("button");
+  // A linha tem dois botoes: abrir a nota e o menu sempre visivel.
+  const abrir = linhaDaNota(sidebar, titulo).querySelector<HTMLElement>(".note-row-open");
+  if (!abrir) throw new Error(`linha de ${titulo} sem botao de abrir`);
   fireEvent.click(abrir);
 }
 

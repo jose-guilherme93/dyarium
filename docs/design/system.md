@@ -56,7 +56,11 @@ app: o app abre nas notas.
 ## Cor e estado
 
 Três paletas: claro, escuro e amoled. Além dos papéis, cada paleta declara
-`overlay` para o véu de folha e diálogo.
+`overlay` para o véu de folha e diálogo e `on-primary` para o texto sobre a
+primária. No escuro e no amoled a primária é a menta `#7fd3a8` sobre
+`primary-soft` `#14251d`, com texto `#07120c`; no claro é um verde profundo
+(ajuste de luminosidade do mesmo matiz) que passa 4.5 sobre `surface`,
+`surface-alt` e `primary-soft`. Sucesso, aviso e perigo continuam semânticos.
 
 Estados de uma peça: padrão, hover (web), pressionado, foco, desabilitado,
 selecionado. Desabilitado usa `state.disabled` de opacidade e texto apagado.
@@ -67,16 +71,20 @@ enviando, enviada, falhou. A marca de forma continua valendo; o rótulo é curto
 
 ## Forma e densidade
 
-- Raio 2 em controle, 3 em superfície. Nada acima de 4.
-- Exceções circulares, por função: o disco de gravação e o FAB. Nada mais é
-  círculo.
+- Raio 3 em controle, 7 em superfície e cartão. Toda peça tem hairline de 1px.
+- Chip de tag e de estado é a exceção circular da casa: raio 999 e altura
+  18–20. Também são circulares, por função, o disco de gravação e o FAB.
+- A elevação vem de degrau tonal (`surface` → `surface-alt` → `surface-raised`),
+  nunca de sombra difusa.
 - Foco é contorno de 1px com offset de 2px.
 - Grade de espaço 2/4/6/8/12/16/24/32.
-- Web trabalha com linha densa de 26 e alvo de ponteiro de 26.
+- Web trabalha com linha densa de 26 e alvo de ponteiro de 26; a linha da lista é
+  44, com nome 13/600, prévia 12 e data mono 11.
 - App trabalha com linha de toque de 44; o desenho do ícone continua 14 ou 16.
 
 Medidas de layout (px, salvo indicação): página 420, medida 58ch, gutter 24,
-sidebar 238, trilho 34, barra 34, aba 26, página dupla de livro 520, telefone 324.
+sidebar 238, barra do app 44, barra de edição 38, painel 340, aba 26,
+página dupla de livro 520, telefone 324. O trilho de 34 não existe mais no web.
 
 ## Camadas, movimento e aviso
 
@@ -90,9 +98,13 @@ sidebar 238, trilho 34, barra 34, aba 26, página dupla de livro 520, telefone 3
 | aviso | 60 | toast e aviso de fila |
 | dica | 70 | tooltip |
 
-Movimento só para estado: 90ms no curto, 160ms no base, curva
-`cubic-bezier(0.2, 0, 0, 1)`. Nada decorativo, nada que atrase a leitura. Aviso
-fica 6s na tela e nunca cobre ação.
+Movimento só para estado: 120ms no curto e 200ms no painel e no base, curva
+`cubic-bezier(0.2, 0, 0, 1)`. Hover sobe um degrau tonal, clareia a borda e o
+item acende; o clique encolhe para 0.97; cartões e botões sobem 1px. A ficha
+desliza e some dentro do espaço reservado, o medidor de compreensão cresce até o
+valor e a marca de salvo pulsa devagar. As linhas da lista entram escalonadas na
+montagem. Tudo respeita `prefers-reduced-motion`. Nada decorativo, nada que
+atrase a leitura. Aviso fica 6s na tela e nunca cobre ação.
 
 ## Onda
 
@@ -112,8 +124,9 @@ Conjunto atual: menu, plus, back, forward, search, mic, panel, theme, more, tree
 book, grid, sync, close, chevron, check, pin, cloud, server, sort, chart, image,
 link, doc, clock, bell, calendar, network, trash, play, pause, stop, gear.
 
-Regras da barra: `gravar` é o único botão preenchido; `buscar` é ícone que abre
-campo sobre a lista; painel aberto sai de fantasma para contorno mais claro.
+Regras da barra: a única ação preenchida da região é a primária (Nova nota); a
+busca é campo permanente na sidebar; a aba ativa usa `primary-soft` e texto
+primário; painel aberto sai de fantasma para contorno mais claro.
 
 ## Marca
 
@@ -139,9 +152,12 @@ mostra o desenho; esta seção diz o comportamento.
 
 ### Botão (`Button`)
 
-Rótulo em caixa alta, altura 20/26/30, raio 2. Variantes primária, secundária e
-fantasma. Primária é a única preenchida da região. Nunca duas primárias na mesma
-linha de ação. No app, alvo 44 com desenho de 30.
+Rótulo visível em caixa alta, altura 20/26/30, raio 3. Variantes primária,
+secundária e fantasma. Primária é a única preenchida da região e escreve em
+`on-primary`; a secundária é hairline. Nunca duas primárias na mesma linha de
+ação. Hover clareia a borda e sobe 1px; clique encolhe para 0.97. No app, alvo 44
+com desenho de 30. Nenhum ícone solto sem `title` e `aria-label`; na barra de
+edição, Imagem, Link, Áudio, Markdown e Propriedades levam rótulo visível.
 
 ### Campo (`Field`)
 
@@ -160,21 +176,24 @@ a forma resolve sozinha para quem não distingue verde de vermelho.
 
 ### Linha
 
-Web: 26 de altura, hairline embaixo, nome em corpo, data em mono à direita.
-App: 44 de altura, duas linhas (nome e meta em mono), marca à esquerda e um dado
-à direita. Selecionada ganha degrau tonal e barra de 2px.
+Web: 44 de altura, nome 13/600, prévia 12 e data em mono 11, com o menu da nota
+(`⋯`) sempre visível, nunca escondido atrás do hover. App: 44 de altura, duas
+linhas (nome e meta em mono), marca à esquerda e um dado à direita. Selecionada
+ganha degrau tonal e barra de 2px de primária na borda de ataque.
 
 ### Superfície
 
-Três degraus: `surface` (papel), `surface-alt` (chrome e lista), `surface-raised`
-(peça elevada, item selecionado, folha). Toda separação é hairline; não existe
-sombra.
+Três degraus: `surface` (papel), `surface-alt` (chrome, lista e cartão) e
+`surface-raised` (peça elevada, item selecionado, folha). Toda separação é
+hairline; não existe sombra. Os blocos da ficha (Análise, Organização, Detalhes e
+Histórico) são cartões `surface-alt` com borda de 1px, raio 7 e 8 de respiro.
 
 ### Chip
 
-20 de altura (web) ou 26 (app), raio 2, rótulo de 10 em caixa alta, contorno.
-Ativo usa `primary-soft` e texto cheio. Chip de status usa a cor do estado no
-contorno, nunca preenchimento.
+20 de altura no web e 18 no cartão da ficha (26 no app), raio 999, rótulo curto
+com contorno. Ativo usa `primary-soft` e texto primário. Chip de status usa a cor
+do estado no contorno, nunca preenchimento. Os filtros da lista (Arquivadas,
+Tags, Recentes) e o sentimento da análise são chips circulares.
 
 ### Segmentado e abas
 
@@ -182,11 +201,16 @@ Segmentado escolhe janela (dia/semana/mês) e vive junto do título. Abas são n
 abertas: só nota aberta vira aba, a ativa leva 2px de primária no topo. No app,
 abas não existem: a navegação é a pilha.
 
-### Barra de ferramentas
+### Barra do app
 
-34 de altura, fundo `surface-raised`. Esquerda: menu, nova, voltar, avançar.
-Centro: caminho curto. Direita: buscar, gravar, painel, tema, mais. Ícone de 14
-dentro de alvo de 26 (web) ou 44 (app). Ações destrutivas nunca ficam na barra.
+44 de altura no topo da área de trabalho. À esquerda ficam o botão da sidebar e
+as abas de texto **Notas, Mapa, Estatísticas e Calendário**; a ativa usa
+`primary-soft` e texto primário, raio 3. À direita ficam só **Drive** (com o
+ponto de estado), **Importar** (menu com servidor e Notion) e **Configurações**.
+Abaixo de 1180 px a navegação cede lugar à barra mobile e à gaveta, que levam as
+mesmas ações no pé. Com uma nota aberta, a barra de edição de 38 traz o estado de
+salvamento e as ações do editor, com rótulo visível. Ações destrutivas nunca
+ficam na barra.
 
 ### Folha e diálogo
 
@@ -238,14 +262,16 @@ livro, ao lado de exportar.
 
 ### Saudação (início do web)
 
-Só o web tem início; o app abre nas notas. Bloco centralizado, coluna de 420:
-saudação pela hora do aparelho (05–11 bom dia, 12–17 boa tarde, 18–04 boa noite),
-até duas frases do resumo que já é calculado sem LLM, e no máximo quatro números
-(notas do mês, palavra, assunto, palavras). Ações: nova nota e análise.
+Só o web tem início; o app abre nas notas. Bloco ancorado à esquerda, coluna de
+600: saudação pela hora do aparelho (05–11 bom dia, 12–17 boa tarde, 18–04 boa
+noite), a data em mono e até quatro números rotulados (notas, palavras,
+sequência, assunto), cada um com rótulo em caixa alta e valor. Nenhuma frase
+explica o que o usuário já vê. Ações: nova nota (primária) e análise.
 
-As opções de importação não ficam no vazio: o importador do Notion vive no
-`+` (texto, áudio, Notion), o de servidor continua no trilho, e a nuvem do
-trilho abre o cofre, com números e backup.
+As opções de importação não ficam no vazio: o importador do Notion e o de
+servidor vivem no menu **Importar** da barra do app, e a nuvem dessa barra abre
+o cofre, com números e backup. O `+` cria a nota vazia direto, sem escolher
+entre texto, áudio ou importação.
 
 ## Paridade
 
@@ -281,17 +307,34 @@ estados:     pronto, carregando (esqueleto), vazio, offline, busca ativa
 
 ```
 tela:        início do web (sem nota aberta)
-mostra:      saudação, até duas frases do resumo, quatro números,
-             nova nota (texto, áudio, Notion), importar de servidor,
-             ver mapa, estado do cofre (nuvem do trilho) e fila
+mostra:      saudação pela hora, data em mono, até quatro números rotulados,
+             nova nota (primária) e análise
 estados:     com notas, caderno vazio, primeira vez
 ```
 
 ```
 tela:        barra do web
-mostra:      menu, nova, voltar, avançar, caminho, buscar, gravar, painel,
-             tema, mais, abas de notas abertas com fechar e adicionar
-estados:     painel aberto, busca aberta, nota ativa, sem nota aberta
+mostra:      menu da sidebar, abas de texto Notas/Mapa/Estatísticas/Calendário,
+             Drive com estado, Importar (servidor e Notion), Configurações,
+             abas de notas abertas com fechar
+estados:     tela ativa, painel aberto, busca aberta, nota ativa, sem nota aberta
+```
+
+```
+tela:        ficha da nota (web)
+mostra:      fechar, propriedades, meta, cartões Análise (sentimento, resumo,
+             medidor de compreensão, Analisar de novo e Mapa), Organização
+             (caderno, autor, tags), Detalhes recolhidos e Histórico
+estados:     sem análise, analisando, com análise, fechando, estreito (gaveta)
+não muda:    abrir e fechar não move o texto, a barra de edição nem os botões
+```
+
+```
+tela:        lista de notas (web)
+mostra:      busca permanente, filtros Arquivadas/Tags/Recentes, selecionar,
+             linhas de 44 com nome, prévia, data e menu da nota sempre visível,
+             barra de seleção (abrir, arquivar, apagar, limpar)
+estados:     carregando, vazio, arquivadas, busca ativa, seleção
 ```
 
 Cada lote de migração abre com a ficha da tela e fecha com a tela vista no

@@ -1,3 +1,24 @@
+/* ---------- ponte de cores ---------- */
+
+/* O CSS antigo ainda fala `--color-*`; aqui ele aponta para a fonte unica
+   (`--dy-*`), para uma mudanca de paleta nao deixar dois sistemas na tela.
+   `:root:root` vence a definicao de index.css, que carrega depois. */
+:root:root {
+  --color-bg: var(--dy-surface);
+  --color-surface: var(--dy-surface-alt);
+  --color-surface-2: var(--dy-surface-raised);
+  --color-border: var(--dy-line);
+  --color-text: var(--dy-text);
+  --color-muted: var(--dy-text-muted);
+  --color-accent: var(--dy-primary);
+  --color-accent-soft: var(--dy-primary-soft);
+  --color-danger: var(--dy-danger);
+  --color-ok: var(--dy-success);
+  --color-warn: var(--dy-warning);
+  --color-info: var(--dy-info);
+  --focus-ring: var(--dy-primary);
+}
+
 /* ---------- shell ---------- */
 
 .app {
@@ -323,9 +344,14 @@
 
 .skeleton {
   border-radius: var(--radius-sm);
-  background: linear-gradient(90deg, var(--color-surface), var(--color-surface-2), var(--color-surface));
-  background-size: 200% 100%;
-  animation: shimmer 1.2s ease-in-out infinite;
+  background: var(--dy-surface-raised);
+  animation: skeleton-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes skeleton-pulse {
+  50% {
+    opacity: 0.5;
+  }
 }
 
 .skeleton-title {
@@ -351,7 +377,8 @@
 }
 
 @media (prefers-reduced-motion: reduce){
-  .skeleton {
+  .skeleton,
+  .settings-page .skeleton-cell {
     animation: none;
   }
 }
@@ -3160,7 +3187,10 @@
   right: 0;
   display: flex;
   flex-direction: column;
-  min-width: 264px;
+  /* O menu vive dentro da sidebar (222px uteis) e ela recorta o que passa:
+     com min-width de 264 o slot do "..." ficava fora e o botao de acoes era
+     invisivel. Ocupa a largura disponivel e trunca o nome. */
+  min-width: 0;
   max-width: 100%;
   margin: 0;
   padding: 0;
@@ -3257,7 +3287,9 @@
 }
 
 .notebook-menu-more .icon-button {
-  opacity: 0;
+  /* Sempre visivel: escondido ate o hover, o menu de acoes era impossivel de
+     descobrir — a linha so abria o caderno. */
+  opacity: 1;
   border: 0;
   background: transparent;
   color: var(--color-muted);
@@ -3268,9 +3300,10 @@
   color: var(--color-text);
 }
 
+/* A acao ganha contraste no hover, mas existe desde o primeiro olhar. */
 .notebook-menu-row:hover .notebook-menu-more .icon-button,
 .notebook-menu-row:focus-within .notebook-menu-more .icon-button {
-  opacity: 1;
+  color: var(--color-text);
 }
 
 .notebook-menu-meter {
@@ -7809,7 +7842,7 @@
   height: 15px;
   margin-left: auto;
   border: 1px solid var(--color-border);
-  border-radius: 4px;
+  border-radius: var(--dy-radius-control);
   color: var(--color-bg);
 }
 
@@ -8280,7 +8313,7 @@
   /* A lista entra na ordem do DOM: o primeiro item aparece antes, e os demais
      em cascata curta. Itens ja montados nao reiniciam quando a lista recarrega. */
   .stagger-in > * {
-    animation: rise-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+    animation: rise-in var(--dy-motion-base) var(--dy-motion-ease) both;
   }
 
   .stagger-in > *:nth-child(1) { animation-delay: 0ms; }
@@ -11741,9 +11774,8 @@ button.save-glyph:focus-visible {
 
 .settings-page .skeleton-cell {
   border-radius: var(--radius-sm);
-  background: linear-gradient(90deg, var(--color-surface), var(--color-bg), var(--color-surface));
-  background-size: 200% 100%;
-  animation: shimmer 1.2s ease-in-out infinite;
+  background: var(--dy-surface-raised);
+  animation: skeleton-pulse 1.4s ease-in-out infinite;
 }
 
 .settings-page .skeleton-title { width: 55%; height: 14px; }
@@ -13346,3 +13378,1786 @@ button.save-glyph:focus-visible {
   background: var(--color-muted);
 }
 
+/* ============================================================
+   Casca v6 (dez/2026)
+
+   A barra do app assume a navegacao global (antes no trilho de 34) e
+   fica fixa no topo da area de trabalho, a direita da sidebar. A
+   sidebar guarda o caderno, a busca, a lista e o pe (cofre e sino).
+   A nota ganha barra de edicao de 38 e o painel de propriedades vira
+   coluna reservada: abrir e fechar nao move nada.
+   ============================================================ */
+
+/* ---------- grade da casca ---------- */
+
+.app,
+.app--collapsed {
+  display: grid;
+  grid-template-columns: var(--dy-sidebar) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  height: 100%;
+  overflow: hidden;
+}
+
+.app--collapsed {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.sidebar {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.workspace {
+  grid-column: 2;
+  grid-row: 1;
+  display: grid;
+  grid-template-rows: var(--dy-appbar) minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+.app--collapsed .workspace {
+  grid-column: 1;
+}
+
+.workspace-stack {
+  min-height: 0;
+  height: 100%;
+}
+
+/* ---------- barra do app (44) ---------- */
+
+.app-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--dy-space-4);
+  height: var(--dy-appbar);
+  padding: 0 var(--dy-space-8) 0 var(--dy-space-6);
+  border-bottom: 1px solid var(--dy-line);
+  background: var(--dy-surface);
+  z-index: var(--dy-layer-toolbar);
+}
+
+.app-bar-title {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--dy-text);
+  font-family: var(--dy-font-sans);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.app-bar-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+/* Abas de texto: a tela ativa acende em primary-soft com texto primario. */
+.app-bar-nav {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  margin-left: var(--dy-space-4);
+  overflow: hidden;
+}
+
+.app-bar-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--dy-control-md);
+  flex: none;
+  padding: 0 var(--dy-space-8);
+  border: 1px solid transparent;
+  border-radius: var(--dy-radius-control);
+  background: transparent;
+  color: var(--dy-text-muted);
+  font-family: var(--dy-font-sans);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background var(--dy-motion-fast) var(--dy-motion-ease),
+    border-color var(--dy-motion-fast) var(--dy-motion-ease),
+    color var(--dy-motion-fast) var(--dy-motion-ease);
+}
+
+.app-bar-tab:hover {
+  background: var(--dy-surface-alt);
+  border-color: var(--dy-line);
+  color: var(--dy-text);
+  transform: translateY(-1px);
+}
+
+.app-bar-tab:active {
+  transform: scale(0.97);
+}
+
+.app-bar-tab--active,
+.app-bar-tab[aria-pressed="true"] {
+  background: var(--dy-primary-soft);
+  border-color: color-mix(in srgb, var(--dy-primary) 38%, transparent);
+  color: var(--dy-primary);
+  font-weight: 600;
+}
+
+.app-bar-tab:focus-visible {
+  outline: var(--dy-focus-width) solid var(--dy-primary);
+  outline-offset: var(--dy-focus-offset);
+}
+
+.app-bar-action {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--dy-radius-control);
+  background: transparent;
+  color: var(--dy-text-muted);
+  cursor: pointer;
+  transition:
+    background var(--dy-motion-fast) var(--dy-motion-ease),
+    border-color var(--dy-motion-fast) var(--dy-motion-ease),
+    color var(--dy-motion-fast) var(--dy-motion-ease);
+}
+
+/* Acao com rotulo visivel: deixa de ser um icone solto. */
+.app-bar-action--labeled {
+  width: auto;
+  gap: var(--dy-space-6);
+  padding: 0 var(--dy-space-8);
+  font-family: var(--dy-font-sans);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.app-bar-action-label {
+  line-height: 1;
+}
+
+.app-bar-action--labeled .app-bar-dot {
+  position: static;
+  flex: none;
+  margin-left: 1px;
+}
+
+.app-bar-action:hover {
+  background: var(--dy-surface-alt);
+  border-color: var(--dy-line);
+  color: var(--dy-text);
+  transform: translateY(-1px);
+}
+
+.app-bar-action:active {
+  transform: translateY(0) scale(0.97);
+}
+
+.app-bar-action--active,
+.app-bar-action[aria-pressed="true"] {
+  background: var(--dy-primary-soft);
+  color: var(--dy-primary);
+}
+
+.app-bar-action:focus-visible {
+  outline: var(--dy-focus-width) solid var(--dy-primary);
+  outline-offset: var(--dy-focus-offset);
+}
+
+.app-bar-menu-wrap {
+  position: relative;
+  display: flex;
+}
+
+.app-bar-dot {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--dy-text-muted);
+}
+
+.app-bar-dot[data-state="ok"] {
+  background: var(--dy-success);
+}
+
+.app-bar-dot[data-state="warn"] {
+  background: var(--dy-warning);
+}
+
+.appbar-cloud--off {
+  color: var(--dy-danger);
+}
+
+/* Dica propria: 11px, fundo elevado, borda de linha, 350ms de espera e
+   aparece abaixo do alvo sem empurrar nada. */
+.app-bar-action[data-tip]::after {
+  content: attr(data-tip);
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: var(--dy-layer-tooltip);
+  padding: 3px 6px;
+  border: 1px solid var(--dy-line);
+  border-radius: var(--dy-radius-control);
+  background: var(--dy-surface-raised);
+  color: var(--dy-text);
+  font-family: var(--dy-font-sans);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.3;
+  white-space: nowrap;
+  opacity: 0;
+  transform: translateY(-2px);
+  pointer-events: none;
+  transition:
+    opacity 100ms var(--dy-motion-ease),
+    transform 100ms var(--dy-motion-ease);
+}
+
+.app-bar-action[data-tip]:hover::after,
+.app-bar-action[data-tip]:focus-visible::after {
+  opacity: 1;
+  transform: none;
+  transition-delay: 350ms;
+}
+
+.app-bar-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: var(--dy-layer-sheet);
+  min-width: 176px;
+  display: flex;
+  flex-direction: column;
+  padding: var(--dy-space-4);
+  border: 1px solid var(--dy-line);
+  border-radius: var(--dy-radius-surface);
+  background: var(--dy-surface-raised);
+  box-shadow: none;
+}
+
+.app-bar-popover--up {
+  top: auto;
+  bottom: calc(100% + 6px);
+}
+
+.app-bar-popover .menu-item {
+  height: var(--dy-row-dense);
+  padding: 0 var(--dy-space-6);
+  border-radius: var(--dy-radius-control);
+  color: var(--dy-text);
+  font-size: 12px;
+}
+
+.app-bar-popover .menu-item:hover {
+  background: var(--dy-surface-alt);
+}
+
+/* ---------- sidebar ---------- */
+
+.sidebar-brand-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--dy-space-4);
+}
+
+.sidebar-collapse {
+  width: var(--dy-row-dense);
+  height: var(--dy-row-dense);
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: var(--dy-radius-control);
+  background: transparent;
+  color: var(--dy-text-muted);
+}
+
+.sidebar-collapse svg {
+  transform: rotate(180deg);
+}
+
+.sidebar-collapse:hover {
+  background: var(--dy-surface-alt);
+  color: var(--dy-text);
+}
+
+.sidebar-collapse:focus-visible {
+  outline: var(--dy-focus-width) solid var(--dy-primary);
+  outline-offset: var(--dy-focus-offset);
+}
+
+/* A unica acao preenchida da sidebar. */
+.sidebar-new {
+  display: flex;
+  align-items: center;
+  gap: var(--dy-space-6);
+  width: 100%;
+  height: var(--dy-control-lg);
+  flex: none;
+  padding: 0 var(--dy-control-pad-lg);
+  border: 0;
+  border-radius: var(--dy-radius-control);
+  background: var(--dy-primary);
+  color: var(--dy-on-primary);
+  font-family: var(--dy-font-sans);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  transition:
+    background var(--dy-motion-fast) var(--dy-motion-ease),
+    transform var(--dy-motion-fast) var(--dy-motion-ease);
+}
+
+.sidebar-new:hover {
+  background: color-mix(in srgb, var(--dy-primary) 86%, var(--dy-text));
+  transform: translateY(-1px);
+}
+
+.sidebar-new:active {
+  transform: scale(0.97);
+}
+
+.sidebar-new:focus-visible {
+  outline: var(--dy-focus-width) solid var(--dy-primary);
+  outline-offset: var(--dy-focus-offset);
+}
+
+/* Busca permanente + acoes curtas da lista. */
+.list-head {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--dy-space-4);
+  padding: 0 0 var(--dy-space-4);
+}
+
+.list-head .list-search,
+.list-head .list-search--persistent,
+.list-search--persistent {
+  flex: 0 0 auto;
+  height: 28px;
+  padding: 0 var(--dy-space-6);
+  gap: var(--dy-space-4);
+  border: 1px solid var(--dy-line);
+  border-radius: var(--dy-radius-control);
+  background: var(--dy-surface-alt);
+  color: var(--dy-text-muted);
+}
+
+.list-search input {
+  color: var(--dy-text);
+  font-family: var(--dy-font-sans);
+  font-size: 12px;
+}
+
+.list-search input::placeholder {
+  color: var(--dy-text-muted);
+}
+
+.list-search input:focus-visible {
+  outline: none;
+}
+
+.list-search--persistent:focus-within {
+  border-color: var(--dy-primary);
+}
+
+.list-search-key {
+  flex: none;
+  padding: 0 3px;
+  border: 1px solid var(--dy-line);
+  border-radius: 2px;
+  color: var(--dy-text-muted);
+  font-family: var(--dy-font-mono);
+  font-size: 10px;
+  line-height: 14px;
+}
+
+.list-search .search-close {
+  width: 18px;
+  height: 18px;
+  color: var(--dy-text-muted);
+}
+
+.list-search .search-close:hover {
+  background: var(--dy-surface);
+  color: var(--dy-text);
+}
+
+.list-tools {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.list-action {
+  height: var(--dy-row-dense);
+  flex: none;
+  padding: 0 var(--dy-space-6);
+  border: 0;
+  border-radius: var(--dy-radius-control);
+  background: transparent;
+  color: var(--dy-text-muted);
+  font-family: var(--dy-font-sans);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background var(--dy-motion-fast) var(--dy-motion-ease),
+    color var(--dy-motion-fast) var(--dy-motion-ease);
+}
+
+.list-action:hover {
+  background: var(--dy-surface-alt);
+  color: var(--dy-text);
+}
+
+.list-action:active {
+  transform: scale(0.96);
+}
+
+.list-action[aria-pressed="true"] {
+  background: var(--dy-primary-soft);
+  color: var(--dy-primary);
+}
+
+.list-action:focus-visible,
+.list-select:focus-visible {
+  outline: var(--dy-focus-width) solid var(--dy-primary);
+  outline-offset: var(--dy-focus-offset);
+}
+
+.list-select {
+  width: var(--dy-row-dense);
+  height: var(--dy-row-dense);
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  border-radius: var(--dy-radius-control);
+  background: transparent;
+  color: var(--dy-text-muted);
+}
+
+.list-head .list-select {
+  width: var(--dy-row-dense);
+  height: var(--dy-row-dense);
+  border: 0;
+  border-radius: var(--dy-radius-control);
+  color: var(--dy-text-muted);
+}
+
+.list-select:hover {
+  background: var(--dy-surface-alt);
+  color: var(--dy-text);
+}
+
+/* ---------- linha da lista (44) ---------- */
+
+/* Uma linha de 44 com nome, previa e data no mesmo compasso. A selecao (a nota
+   aberta ou o conjunto marcado) acende por degrau tonal e barra de 2px. */
+.note-row {
+  display: flex;
+  align-items: center;
+  min-height: var(--dy-row-list);
+  border-left: var(--dy-state-bar) solid transparent;
+  border-radius: 0 var(--dy-radius-control) var(--dy-radius-control) 0;
+  transition:
+    background var(--dy-motion-fast) var(--dy-motion-ease),
+    border-color var(--dy-motion-fast) var(--dy-motion-ease);
+}
+
+.note-row:hover {
+  background: var(--dy-surface-alt);
+}
+
+.note-row--active,
+.note-row--selected {
+  background: var(--dy-surface-raised);
+  border-left-color: var(--dy-primary);
+}
+
+.note-row-open {
+  flex: 1;
+  min-width: 0;
+  padding: var(--dy-space-4) var(--dy-space-2) var(--dy-space-4) var(--dy-space-6);
+  gap: 1px;
+  border-radius: inherit;
+}
+
+.note-row-head {
+  display: flex;
+  align-items: center;
+  gap: var(--dy-space-4);
+  min-width: 0;
+}
+
+.note-row-title {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--dy-text);
+  font-family: var(--dy-font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.note-row-line {
+  display: flex;
+  align-items: center;
+  gap: var(--dy-space-4);
+  width: 100%;
+  min-width: 0;
+  color: var(--dy-text-muted);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.note-row-preview {
+  flex: 1;
+  min-width: 0;
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: inherit;
+  font-size: 12px;
+}
+
+.note-row-line-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--dy-space-4);
+  flex: none;
+}
+
+.note-row-date {
+  flex: none;
+  font-family: var(--dy-font-mono);
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* O menu da linha nao se esconde: acao sempre alcancavel, inclusive no toque. */
+.note-row-menu {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  margin-right: var(--dy-space-2);
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--dy-radius-control);
+  background: transparent;
+  color: var(--dy-text-muted);
+  cursor: pointer;
+  transition:
+    background var(--dy-motion-fast) var(--dy-motion-ease),
+    border-color var(--dy-motion-fast) var(--dy-motion-ease),
+    color var(--dy-motion-fast) var(--dy-motion-ease);
+}
+
+.note-row-menu:hover {
+  background: var(--dy-surface-raised);
+  border-color: var(--dy-line);
+  color: var(--dy-text);
+}
+
+.note-row-menu:active {
+  transform: scale(0.97);
+}
+
+.note-row-menu:focus-visible {
+  outline: var(--dy-focus-width) solid var(--dy-primary);
+  outline-offset: var(--dy-focus-offset);
+}
+
+/* Filtros da lista como chips circulares, a excecao da casa. Sem caixa alta:
+   com 0.08em de espacamento os tres rotulos mais o "selecionar" nao cabiam nos
+   222px da sidebar e o botao caia sozinho na linha de baixo. */
+.list-tools {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--dy-space-4);
+}
+
+.list-action {
+  height: var(--dy-chip-height);
+  padding: 0 var(--dy-space-6);
+  border: 1px solid var(--dy-line);
+  border-radius: var(--dy-chip-radius);
+  background: transparent;
+  color: var(--dy-text-muted);
+  font-family: var(--dy-font-sans);
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+
+.list-action:hover {
+  background: var(--dy-surface-alt);
+  border-color: var(--dy-line);
+  color: var(--dy-text);
+  transform: translateY(-1px);
+}
+
+.list-action:active {
+  transform: scale(0.97);
+}
+
+.list-action[aria-pressed="true"] {
+  background: var(--dy-primary-soft);
+  border-color: color-mix(in srgb, var(--dy-primary) 38%, transparent);
+  color: var(--dy-primary);
+  font-weight: 600;
+}
+
+.list-select {
+  margin-left: auto;
+}
+
+/* Pe da sidebar: cofre a esquerda, sino a direita. */
+.sidebar-foot {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--dy-space-4);
+  padding-top: var(--dy-space-6);
+  border-top: 1px solid var(--dy-line);
+}
+
+.sidebar-sync {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--dy-row-dense);
+  padding: 0 var(--dy-space-4);
+  border: 0;
+  border-radius: var(--dy-radius-control);
+  background: transparent;
+  color: var(--dy-text-muted);
+  font-family: var(--dy-font-sans);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.sidebar-sync:hover {
+  background: var(--dy-surface-alt);
+  color: var(--dy-text);
+}
+
+.sidebar-sync[data-state="warn"] {
+  color: var(--dy-danger);
+}
+
+.sidebar-sync[data-state="ok"] {
+  color: var(--dy-primary);
+}
+
+.sidebar-sync:focus-visible {
+  outline: var(--dy-focus-width) solid var(--dy-primary);
+  outline-offset: var(--dy-focus-offset);
+}
+
+.sidebar-foot .notifications-root {
+  display: block;
+  margin-left: auto;
+}
+
+.sidebar-foot .notifications-menu .icon-button {
+  width: var(--dy-row-dense);
+  height: var(--dy-row-dense);
+  border: 0;
+  background: transparent;
+  color: var(--dy-text-muted);
+}
+
+.sidebar-foot .notifications-menu .icon-button:hover {
+  background: var(--dy-surface-alt);
+  color: var(--dy-text);
+}
+
+.sidebar-foot .notifications-popover {
+  top: auto;
+  bottom: calc(100% + 6px);
+  left: auto;
+  right: 0;
+  background: var(--dy-surface-raised);
+  border: 1px solid var(--dy-line);
+  border-radius: var(--dy-radius-surface);
+  box-shadow: none;
+}
+
+/* ---------- botoes do sistema ---------- */
+
+.button {
+  border: 1px solid var(--dy-line);
+  border-radius: var(--dy-radius-control);
+  background: var(--dy-surface-alt);
+  color: var(--dy-text);
+  transition:
+    background var(--dy-motion-fast) var(--dy-motion-ease),
+    border-color var(--dy-motion-fast) var(--dy-motion-ease),
+    color var(--dy-motion-fast) var(--dy-motion-ease),
+    transform var(--dy-motion-fast) var(--dy-motion-ease);
+}
+
+.button:hover:not(:disabled) {
+  background: var(--dy-surface-raised);
+  border-color: var(--dy-line);
+  transform: translateY(-1px);
+}
+
+.button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.button--ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--dy-text);
+}
+
+.button--ghost:hover:not(:disabled) {
+  background: var(--dy-surface-alt);
+  border-color: transparent;
+}
+
+.button--primary {
+  border-color: var(--dy-primary);
+  background: var(--dy-primary);
+  color: var(--dy-on-primary);
+}
+
+.button--primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--dy-primary) 86%, var(--dy-text));
+  border-color: var(--dy-primary);
+}
+
+.button--danger {
+  background: transparent;
+  border-color: var(--dy-danger);
+  color: var(--dy-danger);
+}
+
+.primary {
+  border-color: var(--dy-primary);
+  background: var(--dy-primary);
+  color: var(--dy-on-primary);
+}
+
+.primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--dy-primary) 86%, var(--dy-text));
+  border-color: var(--dy-primary);
+}
+
+.primary:disabled {
+  background: var(--dy-primary-soft);
+  border-color: var(--dy-line);
+  color: var(--dy-text-muted);
+}
+
+.button:focus-visible,
+.primary:focus-visible {
+  outline: var(--dy-focus-width) solid var(--dy-primary);
+  outline-offset: var(--dy-focus-offset);
+}
+
+/* Menus flutuantes: degrau tonal e hairline no lugar de sombra. */
+.context-menu,
+.menu,
+.transcript-menu {
+  background: var(--dy-surface-raised);
+  border-color: var(--dy-line);
+  border-radius: var(--dy-radius-surface);
+  box-shadow: none;
+}
+
+/* ---------- nota: barra de edicao (38) ---------- */
+
+.note {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--dy-aside);
+  min-width: 0;
+  height: 100%;
+  min-height: 0;
+  position: relative;
+}
+
+.note-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  height: 100%;
+  min-height: 0;
+}
+
+.note-editbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--dy-space-4);
+  height: var(--dy-editbar);
+  padding: 0 calc(var(--space) * 3);
+  border-bottom: 1px solid var(--dy-line);
+  background: var(--dy-surface);
+  z-index: 5;
+}
+
+.note-save {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--dy-text-muted);
+  font-family: var(--dy-font-sans);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.note-save[data-state="busy"] svg {
+  color: var(--dy-text-muted);
+}
+
+.note-save[data-state="saved"] svg {
+  color: var(--dy-success);
+}
+
+/* O ponto de salvo respira devagar: presenca sem piscar por atencao. */
+.note-save-dot {
+  width: 5px;
+  height: 5px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--dy-success);
+  animation: save-dot-breathe 2.4s ease-in-out infinite;
+}
+
+@keyframes save-dot-breathe {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.note-head-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.note-head-actions .icon-button {
+  width: var(--dy-row-dense);
+  height: var(--dy-row-dense);
+  padding: 0;
+  border: 0;
+  border-radius: var(--dy-radius-control);
+  background: transparent;
+  color: var(--dy-text-muted);
+  transition:
+    background var(--dy-motion-fast) var(--dy-motion-ease),
+    color var(--dy-motion-fast) var(--dy-motion-ease);
+}
+
+.note-head-actions .icon-button:hover {
+  background: var(--dy-surface-alt);
+  color: var(--dy-text);
+}
+
+.note-head-actions .icon-button:active {
+  transform: scale(0.94);
+}
+
+.note-head-actions .icon-button--active {
+  background: var(--dy-primary-soft);
+  color: var(--dy-primary);
+}
+
+.note-head-actions .icon-button:focus-visible {
+  outline: var(--dy-focus-width) solid var(--dy-primary);
+  outline-offset: var(--dy-focus-offset);
+}
+
+/* Acoes da barra de edicao com rotulo visivel: deixa de ser icone solto. */
+.note-head-actions .editbar-btn {
+  width: auto;
+  gap: var(--dy-space-4);
+  padding: 0 var(--dy-space-6);
+  border: 1px solid transparent;
+  border-radius: var(--dy-radius-control);
+  font-family: var(--dy-font-sans);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.note-head-actions .editbar-btn:hover {
+  background: var(--dy-surface-alt);
+  border-color: var(--dy-line);
+  color: var(--dy-text);
+  transform: translateY(-1px);
+}
+
+.note-head-actions .editbar-btn:active {
+  transform: scale(0.97);
+}
+
+.note-head-actions .editbar-btn.icon-button--active {
+  background: var(--dy-primary-soft);
+  border-color: color-mix(in srgb, var(--dy-primary) 38%, transparent);
+  color: var(--dy-primary);
+}
+
+.editbar-label {
+  line-height: 1;
+}
+
+.note-head-actions .head-sep {
+  width: 1px;
+  height: 16px;
+  margin: 0 2px;
+  background: var(--dy-line);
+}
+
+/* ---------- painel de propriedades ---------- */
+
+.note-aside {
+  position: static;
+  inset: auto;
+  width: auto;
+  flex: none;
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--dy-space-8);
+  padding: var(--dy-space-8);
+  border-left: 1px solid var(--dy-line);
+  border-radius: 0;
+  background: var(--dy-surface);
+  box-shadow: none;
+  z-index: 1;
+  transition:
+    opacity var(--dy-motion-base) var(--dy-motion-ease),
+    transform var(--dy-motion-base) var(--dy-motion-ease);
+}
+
+.note-aside--closing {
+  opacity: 0;
+  transform: translateX(8px);
+  pointer-events: none;
+}
+
+/* A ficha entra deslizando e desaparecendo dentro do espaco reservado; os
+   blocos acompanham em cascata curta. O texto e as barras ficam parados. */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes aside-item-in {
+    from {
+      opacity: 0;
+      transform: translateX(6px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  .note-aside:not(.note-aside--closing) > * {
+    animation: aside-item-in var(--dy-motion-base) var(--dy-motion-ease) both;
+  }
+
+  .note-aside:not(.note-aside--closing) > :nth-child(2) {
+    animation-delay: 20ms;
+  }
+
+  .note-aside:not(.note-aside--closing) > :nth-child(3) {
+    animation-delay: 40ms;
+  }
+
+  .note-aside:not(.note-aside--closing) > :nth-child(n + 4) {
+    animation-delay: 60ms;
+  }
+}
+
+/* A coluna do painel fica reservada mesmo fechada: o texto, a barra de edicao
+   e a barra do app nao mudam de lugar quando o painel abre. O fundo vazio e
+   proposital e discreto, para nao parecer um buraco no layout. */
+@media (min-width: 1181px) {
+  .note::after {
+    content: "";
+    position: absolute;
+    inset: 0 0 0 auto;
+    width: var(--dy-aside);
+    border-left: 1px solid var(--dy-line);
+    background: var(--dy-surface);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .note-main {
+    position: relative;
+    z-index: 1;
+  }
+
+  .note-aside {
+    position: relative;
+    z-index: 1;
+  }
+}
+
+.aside-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--dy-space-4);
+  height: 24px;
+}
+
+.aside-head-title {
+  margin: 0;
+  color: var(--dy-text);
+  font-family: var(--dy-font-sans);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.aside-head .icon-button {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--dy-radius-control);
+  background: transparent;
+  color: var(--dy-text-muted);
+}
+
+.aside-head .icon-button:hover {
+  background: var(--dy-surface-alt);
+  color: var(--dy-text);
+}
+
+.aside-head .icon-button:focus-visible {
+  outline: var(--dy-focus-width) solid var(--dy-primary);
+  outline-offset: var(--dy-focus-offset);
+}
+
+.aside-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  color: var(--dy-text-muted);
+  font-family: var(--dy-font-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Cada bloco da ficha e um cartao: superficie propria, hairline e raio de
+   superficie. A elevacao vem do degrau tonal, nunca de sombra. */
+.aside-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dy-space-4);
+  padding: var(--dy-space-8);
+  border: 1px solid var(--dy-line);
+  border-radius: var(--dy-radius-surface);
+  background: var(--dy-surface-alt);
+  transition:
+    transform var(--dy-motion-fast) var(--dy-motion-ease),
+    border-color var(--dy-motion-fast) var(--dy-motion-ease);
+}
+
+.aside-block:hover {
+  border-color: color-mix(in srgb, var(--dy-line) 60%, var(--dy-text) 40%);
+  transform: translateY(-1px);
+}
+
+.aside-block h3 {
+  margin: 0;
+  color: var(--dy-text-muted);
+  font-family: var(--dy-font-sans);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.aside-block-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--dy-space-4);
+  min-height: 20px;
+  margin: 0;
+  position: relative;
+}
+
+.aside-block-head h3 {
+  margin: 0;
+}
+
+.aside-summary {
+  margin: 0;
+  color: var(--dy-text);
+  font-size: 13px;
+  line-height: 1.42;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.aside-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* Chip de sentimento: circular, como todo chip da casa. */
+.aside-sentiment {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  height: var(--dy-chip-small);
+  padding: 0 var(--dy-space-8);
+  border: 1px solid var(--dy-line);
+  border-radius: var(--dy-chip-radius);
+  color: var(--dy-text-muted);
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+
+.aside-sentiment[data-tone="pos"] {
+  border-color: var(--dy-success);
+  color: var(--dy-success);
+}
+
+.aside-sentiment[data-tone="neg"] {
+  border-color: var(--dy-danger);
+  color: var(--dy-danger);
+}
+
+.aside-meter {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.aside-meter-label {
+  color: var(--dy-text-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.aside-meter-track {
+  display: block;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--dy-line);
+  overflow: hidden;
+}
+
+.aside-meter-fill {
+  display: block;
+  height: 100%;
+  background: var(--dy-primary);
+  transform-origin: left center;
+  animation: meter-draw var(--dy-motion-base) var(--dy-motion-ease) both;
+  transition: width var(--dy-motion-base) var(--dy-motion-ease);
+}
+
+@keyframes meter-draw {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.aside-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.aside-chips .chip-button {
+  height: var(--dy-chip-small);
+  padding: 0 var(--dy-space-6);
+  border: 1px solid var(--dy-line);
+  border-radius: var(--dy-chip-radius);
+  color: var(--dy-text-muted);
+  font-size: 11px;
+  line-height: calc(var(--dy-chip-small) - 2px);
+}
+
+.aside-chips .chip-button:hover {
+  border-color: var(--dy-primary);
+  color: var(--dy-primary);
+}
+
+.aside-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dy-space-4);
+}
+
+/* Acoes da analise com rotulo visivel e hairline; a primaria continua unica. */
+.aside-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--dy-control-md);
+  padding: 0 var(--dy-space-6);
+  border: 1px solid var(--dy-line);
+  border-radius: var(--dy-radius-control);
+  background: transparent;
+  color: var(--dy-text);
+  font-family: var(--dy-font-sans);
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background var(--dy-motion-fast) var(--dy-motion-ease),
+    border-color var(--dy-motion-fast) var(--dy-motion-ease),
+    color var(--dy-motion-fast) var(--dy-motion-ease);
+}
+
+.aside-action:hover:not(:disabled) {
+  background: var(--dy-surface-raised);
+  border-color: var(--dy-line);
+  transform: translateY(-1px);
+}
+
+.aside-action:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.aside-action:disabled {
+  color: var(--dy-text-muted);
+  opacity: var(--dy-state-disabled);
+  cursor: default;
+}
+
+.aside-links .link-button {
+  color: var(--dy-primary);
+  font-family: var(--dy-font-sans);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.aside-links .link-button:disabled {
+  opacity: var(--dy-state-disabled);
+  cursor: default;
+}
+
+.aside-links .aside-more {
+  color: var(--dy-text-muted);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.aside-links .link-button:focus-visible,
+.aside-head .icon-button:focus-visible {
+  outline: var(--dy-focus-width) solid var(--dy-primary);
+  outline-offset: var(--dy-focus-offset);
+}
+
+.aside-full {
+  padding-top: var(--dy-space-6);
+  border-top: 1px solid var(--dy-line);
+}
+
+.aside-empty {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--dy-space-4);
+}
+
+.aside-empty .primary.small {
+  padding: 0 var(--dy-space-6);
+  height: var(--dy-control-md);
+  border: 1px solid var(--dy-primary);
+  border-radius: var(--dy-radius-control);
+  background: var(--dy-primary);
+  color: var(--dy-on-primary);
+  font-size: 11px;
+}
+
+/* Organizacao em linhas rotulo/valor, sem select nativo. */
+.aside-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.aside-row-wrap {
+  position: relative;
+}
+
+.aside-row {
+  display: flex;
+  align-items: center;
+  gap: var(--dy-space-4);
+  width: 100%;
+  min-height: var(--dy-row-dense);
+  padding: 0 var(--dy-space-4);
+  border: 0;
+  border-radius: var(--dy-radius-control);
+  background: transparent;
+  color: var(--dy-text);
+  font-family: var(--dy-font-sans);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.aside-row:hover {
+  background: var(--dy-surface-raised);
+}
+
+.aside-row:focus-visible {
+  outline: var(--dy-focus-width) solid var(--dy-primary);
+  outline-offset: calc(var(--dy-focus-offset) * -1);
+}
+
+.aside-row-label {
+  flex: none;
+  width: 62px;
+  color: var(--dy-text-muted);
+  font-size: 11px;
+}
+
+.aside-row-value {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.aside-row-more {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-left: auto;
+  flex: none;
+  color: var(--dy-text-muted);
+  opacity: 0;
+  transition: opacity var(--dy-motion-fast) var(--dy-motion-ease);
+}
+
+.aside-row:hover .aside-row-more,
+.aside-row:focus-visible .aside-row-more {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .aside-row-more {
+    opacity: 1;
+  }
+}
+
+.aside-row--static {
+  align-items: flex-start;
+  padding-top: 4px;
+  padding-bottom: 4px;
+  cursor: default;
+}
+
+.aside-row--static:hover {
+  background: transparent;
+}
+
+.aside-row-tags {
+  flex: 1;
+  min-width: 0;
+}
+
+.aside-menu {
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  min-width: 0;
+  padding: var(--dy-space-4);
+  border: 1px solid var(--dy-line);
+  border-radius: var(--dy-radius-surface);
+  background: var(--dy-surface-raised);
+  box-shadow: none;
+}
+
+.aside-menu .menu-item {
+  height: var(--dy-row-dense);
+  padding: 0 var(--dy-space-6);
+  border-radius: var(--dy-radius-control);
+  color: var(--dy-text);
+  font-size: 12px;
+}
+
+.aside-menu .menu-item:hover {
+  background: var(--dy-surface-alt);
+}
+
+.aside-menu .menu-item--active {
+  color: var(--dy-primary);
+}
+
+/* Detalhes: dobra de 180ms. */
+.aside-fold {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--dy-space-4);
+  width: 100%;
+  min-height: 20px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.aside-fold h3 {
+  margin: 0;
+}
+
+.aside-fold > svg {
+  color: var(--dy-text-muted);
+  transition: transform var(--dy-motion-base) var(--dy-motion-ease);
+}
+
+.aside-fold[aria-expanded="true"] > svg {
+  transform: rotate(180deg);
+}
+
+.aside-fold:focus-visible {
+  outline: var(--dy-focus-width) solid var(--dy-primary);
+  outline-offset: var(--dy-focus-offset);
+}
+
+.aside-fold-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  overflow: hidden;
+  transition:
+    grid-template-rows var(--dy-motion-base) var(--dy-motion-ease),
+    opacity var(--dy-motion-base) var(--dy-motion-ease);
+}
+
+.aside-fold-body[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.aside-fold-body > * {
+  min-height: 0;
+}
+
+.aside-block .props {
+  grid-template-columns: auto 1fr;
+  gap: 2px var(--dy-space-6);
+  margin: 0;
+  font-size: 11px;
+}
+
+.aside-block .props dt {
+  color: var(--dy-text-muted);
+}
+
+.aside-block .props dd {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Historico: linha do tempo compacta. */
+.aside-history-created {
+  margin: 0;
+  font-size: 11px;
+}
+
+.aside-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.aside-timeline li {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-height: 22px;
+  padding-left: 12px;
+  font-size: 11px;
+}
+
+.aside-timeline li::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--dy-line);
+}
+
+.aside-timeline li:first-child::before {
+  top: 50%;
+}
+
+.aside-timeline li:last-child::before {
+  bottom: 50%;
+}
+
+.aside-timeline-dot {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 5px;
+  height: 5px;
+  margin-top: -2.5px;
+  border-radius: 50%;
+  background: var(--dy-line);
+}
+
+.aside-timeline-dot[data-tone="add"] {
+  background: var(--dy-primary);
+}
+
+.aside-timeline-day {
+  color: var(--dy-text-muted);
+  font-family: var(--dy-font-mono);
+}
+
+.aside-timeline-counts {
+  margin-left: auto;
+  display: flex;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.aside-timeline-excerpt {
+  flex-basis: 100%;
+  overflow: hidden;
+  color: var(--dy-text-muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.aside-timeline .history-added {
+  color: var(--dy-success);
+}
+
+.aside-timeline .history-removed {
+  color: var(--dy-danger);
+}
+
+/* ---------- estreito: painel vira gaveta, nada de coluna reservada ---------- */
+
+@media (max-width: 1180px) {
+  .note {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .note-aside {
+    position: absolute;
+    inset: 0 0 0 auto;
+    width: min(var(--dy-aside), 88%);
+    z-index: 30;
+    transform: none;
+  }
+
+  .note-aside--closing {
+    transform: translateX(100%);
+    opacity: 1;
+    transition: transform var(--dy-motion-drawer) var(--dy-motion-ease);
+  }
+}
+
+@media (max-width: 900px) {
+  .app,
+  .app--collapsed {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .workspace,
+  .app--collapsed .workspace {
+    grid-column: 1;
+    grid-template-rows: minmax(0, 1fr);
+    padding-top: 52px;
+  }
+
+  /* Alvos de toque de 44 na gaveta. */
+  .sidebar-new {
+    height: var(--dy-row-touch);
+  }
+
+  .list-head .list-search--persistent {
+    height: var(--dy-row-touch);
+  }
+
+  .list-select,
+  .sidebar-collapse {
+    min-height: var(--dy-row-touch);
+    min-width: var(--dy-row-touch);
+  }
+
+  /* O chip continua chip na gaveta: altura 20, nao vira pilula de 44. */
+  .list-action {
+    min-height: var(--dy-chip-height);
+    min-width: 0;
+  }
+
+  .sidebar-sync {
+    height: var(--dy-row-touch);
+  }
+
+  .aside-row {
+    min-height: var(--dy-row-touch);
+  }
+
+  .aside-head .icon-button,
+  .aside-fold {
+    min-height: var(--dy-row-touch);
+    min-width: var(--dy-row-touch);
+  }
+
+  .note-head-actions .icon-button {
+    width: var(--dy-row-touch);
+    height: var(--dy-row-touch);
+  }
+
+  /* Com rotulo, a acao cresce na horizontal e mantem o alvo de 44. */
+  .note-head-actions .editbar-btn {
+    width: auto;
+    height: var(--dy-row-touch);
+    padding: 0 var(--dy-space-8);
+  }
+
+  .note-row-menu {
+    width: var(--dy-row-touch);
+    height: var(--dy-row-touch);
+    margin-right: 0;
+  }
+
+  .note-editbar {
+    height: auto;
+    min-height: var(--dy-editbar);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-bar-action,
+  .app-bar-action[data-tip]::after,
+  .app-bar-tab,
+  .button,
+  .aside-block,
+  .aside-fold-body,
+  .aside-fold > svg,
+  .aside-meter-fill,
+  .aside-action,
+  .note-row,
+  .note-row-menu,
+  .note-aside,
+  .note-aside--closing {
+    transition: none;
+  }
+
+  .note-save-dot,
+  .aside-meter-fill,
+  .note-aside > * {
+    animation: none;
+  }
+
+  .app-bar-action:active,
+  .app-bar-tab:active,
+  .sidebar-new:active,
+  .list-action:active,
+  .aside-action:active,
+  .note-head-actions .icon-button:active,
+  .note-row-menu:active,
+  .aside-block:hover {
+    transform: none;
+  }
+}
+
+
+
+/* O seletor abre popovers sobre a coluna da nota. A sidebar vive na camada de
+   conteudo (0) e o ProseMirror fica acima dela para receber clique; sem subir a
+   sidebar enquanto o menu esta aberto, o popover aparece atras do editor e o
+   clique cai na nota. */
+.sidebar:has(.notebook-switcher[data-menu="open"]) {
+  z-index: var(--dy-layer-sheet);
+}
+
+/* A gaveta compacta leva as telas e a importacao no pe. A regra antiga de
+   `.foot-item` (34x30, so icone) ainda vencia e o rotulo novo saia por cima do
+   icone; aqui o item volta a ser uma linha de menu inteira. */
+.sidebar-screens .foot-item {
+  width: 100%;
+  height: 32px;
+  justify-content: flex-start;
+  gap: var(--dy-space-8);
+  padding: 0 var(--dy-space-8);
+  color: var(--dy-text-muted);
+  font-size: 12px;
+}
+
+.sidebar-screens .foot-item span {
+  display: inline;
+}
+
+.sidebar-screens .foot-item:hover {
+  background: var(--dy-surface-alt);
+  color: var(--dy-text);
+}

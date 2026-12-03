@@ -118,16 +118,16 @@ describe("App", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: /Continuar com Google/ }));
 
-    await waitFor(() => expect(screen.getByRole("navigation", { name: "Trilho" })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByLabelText("Ações globais")).toBeInTheDocument());
     expect(screen.queryByText(/Falta autorizar o Drive/)).not.toBeInTheDocument();
     expect(localStorage.getItem("dyarium.driveScopeDenied")).toBe("1");
-    expect(document.querySelector(".rail-cloud--off")).not.toBeNull();
+    expect(document.querySelector(".appbar-cloud--off")).not.toBeNull();
 
     // O F5 (nova montagem) continua mostrando o sync quebrado, sem travar a conta.
     unmount();
     render(<App />);
-    await waitFor(() => expect(screen.getByRole("navigation", { name: "Trilho" })).toBeInTheDocument());
-    expect(document.querySelector(".rail-cloud--off")).not.toBeNull();
+    await waitFor(() => expect(screen.getByLabelText("Ações globais")).toBeInTheDocument());
+    expect(document.querySelector(".appbar-cloud--off")).not.toBeNull();
     expect(screen.queryByRole("main", { name: "Conta Google" })).not.toBeInTheDocument();
   });
 
@@ -166,7 +166,7 @@ describe("App", () => {
     );
     render(<App />);
     await waitFor(() => expect(screen.getByText("Nenhuma nota")).toBeInTheDocument());
-    expect(screen.getByRole("navigation")).toBeInTheDocument();
+    expect(screen.getByLabelText("Ações globais")).toBeInTheDocument();
     vi.unstubAllGlobals();
   });
 
@@ -183,13 +183,13 @@ describe("App", () => {
     );
     render(<App />);
 
-    await waitFor(() => expect(screen.getByRole("navigation")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByLabelText("Ações globais")).toBeInTheDocument());
     expect(screen.queryByRole("button", { name: "Insights" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Mapa" })).toBeInTheDocument();
     vi.unstubAllGlobals();
   });
 
-  it("o trilho fica de pe com a sidebar aberta e sozinho quando ela recolhe", async () => {
+  it("a barra do app fica de pe com a sidebar aberta e sozinha quando ela recolhe", async () => {
     localStorage.setItem("dyarium.token", "token-de-teste");
     vi.stubGlobal(
       "fetch",
@@ -202,20 +202,20 @@ describe("App", () => {
     );
     render(<App />);
 
-    const rail = await screen.findByRole("navigation", { name: "Trilho" });
+    const barra = await screen.findByLabelText("Ações globais");
 
     for (const nome of ["Mapa", "Estatísticas", "Calendário", "Configurações"]) {
-      expect(within(rail).getByRole("button", { name: nome })).toBeInTheDocument();
+      expect(within(barra).getByRole("button", { name: nome })).toBeInTheDocument();
     }
 
-    // Recolher desmonta a sidebar e deixa o trilho; expandir traz de volta.
-    fireEvent.click(within(rail).getByRole("button", { name: "Recolher menu" }));
+    // Recolher desmonta a sidebar e deixa a barra do app; expandir traz de volta.
+    fireEvent.click(within(barra).getByRole("button", { name: "Recolher menu" }));
     await waitFor(() =>
       expect(
         screen.queryByRole("complementary", { name: /Navegação principal/ }),
       ).not.toBeInTheDocument(),
     );
-    expect(screen.getByRole("navigation", { name: "Trilho" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Ações globais")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Expandir menu" }));
     expect(
@@ -224,19 +224,20 @@ describe("App", () => {
     vi.unstubAllGlobals();
   });
 
-  it("o icone de nuvem abre o cofre e a lupa fica so no trilho", async () => {
+  it("o icone de nuvem abre o cofre e a busca vive na sidebar", async () => {
     vi.stubEnv("VITE_GOOGLE_CLIENT_ID", "");
     localStorage.setItem("dyarium.mode", "offline");
     render(<App />);
     await waitFor(() => expect(screen.getByText("Nenhuma nota")).toBeInTheDocument());
 
-    // Uma lupa so: o trilho. A faixa da lista nao repete o botao no desktop.
-    expect(screen.getAllByRole("button", { name: "Buscar nas notas" })).toHaveLength(1);
+    // A busca e permanente na sidebar; nao existe lupa na barra do app.
+    expect(screen.queryByRole("button", { name: "Buscar nas notas" })).not.toBeInTheDocument();
+    expect(screen.getByRole("searchbox", { name: "Buscar nas notas" })).toBeInTheDocument();
 
     // A area das notas nao carrega mais a linha do Google Drive.
     expect(screen.queryByText("Google Drive")).not.toBeInTheDocument();
 
-    // A nuvem do trilho e o menu do cofre.
+    // A nuvem da barra do app e o menu do cofre.
     fireEvent.click(screen.getByRole("button", { name: "Google Drive" }));
     expect(await screen.findByRole("heading", { name: "Google Drive" })).toBeInTheDocument();
     expect(screen.getByText("Google não configurado")).toBeInTheDocument();
@@ -258,7 +259,7 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Entrar" }));
 
     await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Token invalido"));
-    expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Ações globais")).not.toBeInTheDocument();
     expect(localStorage.getItem("dyarium.token")).toBeNull();
     vi.unstubAllGlobals();
   });
@@ -296,7 +297,7 @@ describe("App", () => {
     fireEvent.change(campo, { target: { value: "bom" } });
     fireEvent.click(screen.getByRole("button", { name: "Entrar" }));
 
-    await waitFor(() => expect(screen.getByRole("navigation")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByLabelText("Ações globais")).toBeInTheDocument());
     expect(localStorage.getItem("dyarium.token")).toBe("bom");
     vi.unstubAllGlobals();
   });
@@ -326,34 +327,28 @@ describe("App entrada: Google ou offline", () => {
     vi.mocked(connectDrive).mockReset();
   });
 
-  it("com marca e sem sessão, a tela pede Google ou offline e não mostra nota", async () => {
-    vi.mocked(connectDrive).mockRejectedValueOnce(new Error("sem gesto"));
+  it("sem perfil em cache, a tela pede Google ou offline e não mostra nota", async () => {
+    localStorage.removeItem("dyarium.account");
     render(<App />);
 
     expect(await screen.findByRole("button", { name: "Continuar com Google" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Continuar offline" })).toBeInTheDocument();
     expect(screen.queryByText("Nenhuma nota")).not.toBeInTheDocument();
-    expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Ações globais")).not.toBeInTheDocument();
   });
 
-  it("com marca e perfil, o carregamento tenta em silêncio e destrava", async () => {
+  it("com perfil em cache abre sem pedir login e sem tentar o Google sozinho", async () => {
     render(<App />);
-    await waitFor(() => expect(openDriveVault).toHaveBeenCalledTimes(1));
-    expect(screen.getByRole("navigation")).toBeInTheDocument();
+
+    await waitFor(() => expect(screen.getByLabelText("Ações globais")).toBeInTheDocument());
     expect(screen.queryByRole("button", { name: "Continuar com Google" })).not.toBeInTheDocument();
-  });
-
-  it("Continuar com Google faz o caminho interativo e destrava", async () => {
-    vi.mocked(connectDrive).mockRejectedValueOnce(new Error("sem gesto"));
-    render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Continuar com Google" }));
-
-    await waitFor(() => expect(openDriveVault).toHaveBeenCalled());
-    expect(await screen.findByRole("navigation")).toBeInTheDocument();
+    // Nada de janela do Google em segundo plano: nenhuma renovacao automatica.
+    expect(connectDrive).not.toHaveBeenCalled();
+    expect(openDriveVault).not.toHaveBeenCalled();
   });
 
   it("Continuar offline mostra o banco local e não trava no F5", async () => {
-    vi.mocked(connectDrive).mockRejectedValue(new Error("sem gesto"));
+    localStorage.removeItem("dyarium.account");
     const { unmount } = render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: "Continuar offline" }));
 
@@ -417,7 +412,7 @@ describe("App abre o cofre que a conta ja tem", () => {
       undefined,
       expect.objectContaining({ attachments: "skip", sync: "background" }),
     );
-    await waitFor(() => expect(screen.getByRole("navigation")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByLabelText("Ações globais")).toBeInTheDocument());
     expect(localStorage.getItem("dyarium.drive")).toBe("1");
   });
 });
@@ -437,7 +432,7 @@ describe("App importacao do servidor", () => {
     const listar = vi.spyOn(api, "listEntriesCached");
 
     render(<App />);
-    await waitFor(() => expect(screen.getByRole("navigation")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByLabelText("Ações globais")).toBeInTheDocument());
     await waitFor(() => expect(listar.mock.calls.length).toBeGreaterThan(0));
     const antes = listar.mock.calls.length;
 

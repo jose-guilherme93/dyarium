@@ -10,6 +10,8 @@ export interface Autosave {
   flush(): Promise<void>;
   /** Desiste do que esta pendente sem gravar. */
   cancel(): void;
+  /** Ha algo agendado ou gravando agora? Serve para o aviso de saida. */
+  hasPending(): boolean;
 }
 
 /**
@@ -25,6 +27,7 @@ export function createAutosave(
   let timer: ReturnType<typeof setTimeout> | null = null;
   let latest: unknown;
   let pending = false;
+  let running = 0;
   let chain: Promise<void> = Promise.resolve();
 
   const clearTimer = () => {
@@ -41,11 +44,14 @@ export function createAutosave(
     const value = latest;
     pending = false;
     clearTimer();
+    running += 1;
     chain = chain.then(async () => {
       try {
         await save(value);
       } catch {
         // `save` reporta o erro no proprio fluxo; nao deixe a fila travar.
+      } finally {
+        running -= 1;
       }
     });
     return chain;
@@ -68,6 +74,9 @@ export function createAutosave(
     cancel() {
       clearTimer();
       pending = false;
+    },
+    hasPending() {
+      return pending || timer !== null || running > 0;
     },
   };
 }

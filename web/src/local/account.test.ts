@@ -82,8 +82,9 @@ describe("signOut through the session", () => {
     const { signOutAccount } = await import("./driveSession");
     localStorage.setItem("dyarium.drive", "1");
     cacheProfile({ name: "Ada", email: "a@b.com", picture: "" });
-    const resultado = await signOutAccount();
-    expect(resultado).toEqual({ ok: true });
+    // `signOutAccount` deixou de devolver um objeto; o que importa sao os
+    // efeitos: conta e marca do Drive somem.
+    await signOutAccount();
     expect(cachedProfile()).toBeNull();
     expect(localStorage.getItem("dyarium.drive")).toBeNull();
   });

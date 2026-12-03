@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { NoteList } from "./NoteList";
 import { api } from "../api";
 import { ALL_NOTEBOOKS } from "../lib/notebooks";
@@ -114,7 +114,6 @@ function renderList(notebookId: string, activeId: string | null = null) {
       notebookId={notebookId}
       notebooks={NOTEBOOKS}
       onOpen={() => undefined}
-      onCreate={() => undefined}
       onManageTags={() => undefined}
     />,
   );
@@ -129,7 +128,6 @@ function renderListOpen(onOpen: (id: string) => void) {
       notebookId={ALL_NOTEBOOKS}
       notebooks={NOTEBOOKS}
       onOpen={onOpen}
-      onCreate={() => undefined}
       onManageTags={() => undefined}
     />,
   );
@@ -212,7 +210,14 @@ describe("NoteList", () => {
     expect(screen.getByRole("button", { name: "Remover filtro contrato" })).toBeInTheDocument();
   });
 
-  it("showSearch={false} esconde a lupa mas autoSearch abre a busca", async () => {
+  it("a busca fica sempre visivel, sem lupa para abrir", async () => {
+    renderList(ALL_NOTEBOOKS);
+    await waitFor(() => expect(screen.getByText("Viagem de fim de ano")).toBeInTheDocument());
+    expect(screen.queryByRole("button", { name: "Buscar nas notas" })).not.toBeInTheDocument();
+    expect(screen.getByRole("searchbox", { name: "Buscar nas notas" })).toBeInTheDocument();
+  });
+
+  it("autoSearch foca o campo de busca", async () => {
     render(
       <NoteList
         refreshKey={0}
@@ -221,27 +226,17 @@ describe("NoteList", () => {
         notebookId={ALL_NOTEBOOKS}
         notebooks={NOTEBOOKS}
         autoSearch
-        showSearch={false}
         onOpen={() => undefined}
-        onCreate={() => undefined}
         onManageTags={() => undefined}
       />,
     );
     await waitFor(() => expect(screen.getByText("Viagem de fim de ano")).toBeInTheDocument());
-    expect(screen.queryByRole("button", { name: "Buscar nas notas" })).not.toBeInTheDocument();
-    expect(screen.getByRole("searchbox", { name: "Buscar nas notas" })).toBeInTheDocument();
-  });
-
-  it("sem showSearch o botao Buscar nas notas continua", async () => {
-    renderList(ALL_NOTEBOOKS);
-    await waitFor(() => expect(screen.getByText("Viagem de fim de ano")).toBeInTheDocument());
-    expect(screen.getByRole("button", { name: "Buscar nas notas" })).toBeInTheDocument();
+    expect(screen.getByRole("searchbox", { name: "Buscar nas notas" })).toHaveFocus();
   });
 
   it("busca sem acento encontra a nota acentuada", async () => {
     renderList(ALL_NOTEBOOKS);
     await waitFor(() => expect(screen.getByText("Viagem de fim de ano")).toBeInTheDocument());
-    fireEvent.click(screen.getByRole("button", { name: "Buscar nas notas" }));
     fireEvent.change(screen.getByRole("searchbox", { name: "Buscar nas notas" }), {
       target: { value: "reuniao" },
     });
@@ -266,6 +261,16 @@ describe("NoteList", () => {
       expect(screen.queryByRole("status", { name: "Carregando" })).not.toBeInTheDocument(),
     );
     expect(screen.getByText("Viagem de fim de ano")).toBeInTheDocument();
+  });
+
+  it("abre o menu pela acao sempre visivel da linha", async () => {
+    renderList(ALL_NOTEBOOKS);
+    const titulo = await screen.findByText("Viagem de fim de ano");
+    const linha = titulo.closest(".note-row");
+    if (!linha) throw new Error("linha sem container");
+    fireEvent.click(within(linha as HTMLElement).getByRole("button", { name: "Ações da nota" }));
+    const menu = await screen.findByRole("menu", { name: "Ações da nota" });
+    expect(within(menu).getByRole("menuitem", { name: "Abrir" })).toBeInTheDocument();
   });
 
   it("abre o menu do site no clique direito da nota", async () => {
@@ -297,8 +302,7 @@ describe("NoteList", () => {
         notebooks={NOTEBOOKS}
         onOpen={onOpen}
         onOpenInNewTab={onOpenInNewTab}
-        onCreate={() => undefined}
-        onManageTags={() => undefined}
+          onManageTags={() => undefined}
       />,
     );
     fireEvent.contextMenu(await screen.findByText("Viagem de fim de ano"), {
@@ -323,8 +327,7 @@ describe("NoteList", () => {
         notebookId={ALL_NOTEBOOKS}
         notebooks={NOTEBOOKS}
         onOpen={() => undefined}
-        onCreate={() => undefined}
-        onManageTags={() => undefined}
+          onManageTags={() => undefined}
         onMutated={mutated}
       />,
     );
@@ -435,8 +438,7 @@ describe("NoteList", () => {
         notebookId={ALL_NOTEBOOKS}
         notebooks={NOTEBOOKS}
         onOpen={vi.fn()}
-        onCreate={() => undefined}
-        onManageTags={() => undefined}
+          onManageTags={() => undefined}
         onMutated={onMutated}
       />,
     );

@@ -3,12 +3,16 @@
 ## Principios visuais
 
 - Sem emojis em nenhum lugar (interface, textos, estados vazios).
-- Sem gradientes. Cores solidas e bordas discretas.
-- Tipografia sobria: uma familia serifada para titulos e uma sans-serif para o corpo, com
-  escala tipografica contida.
+- Sem gradientes e sem sombra difusa. Separacao por hairline de 1px e degrau tonal
+  (`surface` -> `surface-alt` -> `surface-raised`).
+- Tipografia Schibsted Grotesk em titulos, interface e corpo; a serifada (Newsreader)
+  fica so na leitura longa, com medida de 44 caracteres.
+- Raio 3 em controle e 7 em superficie e cartao; o chip de tag/estado e circular
+  (999), com 18 a 20 de altura.
 - Espacamento baseado em uma unidade de 4px; densidade media.
 - Hierarquia por peso, tamanho e cor, nao por decoracao.
-- Tema claro e escuro (respeitando `prefers-color-scheme`), ambos sem gradientes.
+- Tema claro, escuro e amoled; no escuro a primaria e a menta `#7fd3a8` com texto
+  `on-primary` `#07120c`.
 - O que ainda nao chegou aparece como skeleton no formato do conteudo (lista de notas,
   configuracoes, lixeira, notificacoes, tags, historico). Nada de "Carregando..." solto
   quando da para mostrar a forma do que vai entrar.
@@ -18,22 +22,32 @@
 
 ## Layout base
 
-- Barra lateral a esquerda: a lista de notas e, no rodape, Mapa, Estatísticas, Calendário e
-  Configuracoes, com estado selecionado e recolhimento opcional. O processamento no PC
-  deixou o rodape e abre por Configurações > Transcrição.
-- Area central: conteudo da tela atual.
-- Painel recolhivel a direita: contexto da entrada aberta (analise, metadados, notas).
-- Cabecalho discreto com titulo da tela e acoes contextuais.
+- Barra lateral a esquerda: seletor de caderno, botao primario "Nova nota", busca
+  permanente, chips de filtro (Arquivadas, Tags, Recentes), selecionar e a lista de
+  notas. No pe, estado do cofre e notificacoes. Recolhimento opcional no desktop.
+- Area central: barra do app fixa no topo, com o botao da sidebar na ponta esquerda e as
+  abas de texto **Notas, Mapa, Estatisticas e Calendario** (a ativa usa `primary-soft`).
+  A direita ficam so **Drive** (com o ponto de estado), **Importar** (servidor e Notion)
+  e **Configuracoes**. Com uma nota aberta, a barra de edicao de 38px traz o estado de
+  salvamento e as acoes do editor com rotulo visivel (Imagem, Link, Audio, Markdown,
+  Propriedades e mais opcoes).
+- Painel a direita: ficha da nota em cartoes `surface-alt` com borda e raio 7 (Analise,
+  Organizacao, Detalhes e Historico). O espaco dela fica reservado: abrir e fechar a
+  ficha desliza e some dentro da coluna, sem mover o texto nem as barras.
+- O trilho vertical de icones nao existe mais.
 
 Layout responsivo:
-- Em telas largas: tres colunas (sidebar, centro, painel).
-- Em telas medias: painel recolhe automaticamente; sidebar pode virar icone.
-- Em telas estreitas: navegacao colapsa em menu; painel abre como sobreposicao.
+- Em telas largas: sidebar, area central e a coluna reservada da ficha.
+- Abaixo de 1180px: a ficha vira gaveta sobreposta.
+- Em telas estreitas: barra compacta no topo, gaveta sobreposta e acoes globais no pe
+  da gaveta (as mesmas abas e acoes, com o mesmo alcance).
 
 ## Telas
 
 ### 1. Lista de entradas
-- Cabecalho com acao primaria (Enviar audio) e filtros (status, tag, intervalo de datas).
+- Cabecalho com acao primaria (Nova nota) e chips de filtro (Arquivadas, Tags, Recentes).
+- Linhas de 44 com nome 13/600, previa 12 e data em mono 11; o menu da nota (`...`)
+  fica sempre visivel, nunca escondido atras do hover.
 - Itens com titulo, data do evento, duracao, status e trecho inicial da transcricao.
 - A seta de ordenacao alterna entre mais recente e mais antiga usando a data do evento
   (`recorded_at`, com `created_at` de reserva): editar uma nota antiga nao a sobe na lista.
@@ -46,8 +60,9 @@ Layout responsivo:
   central rola ate o fim com folga na borda inferior.
 
 ### 2. Entrada aberta
-- Header fixo com as acoes da nota (imagem, link, audio, markdown, propriedades, mais): o
-  texto rola por baixo e a barra nao sai do lugar.
+- Header fixo com as acoes da nota com rotulo visivel (Imagem, Link, Audio, Markdown,
+  Propriedades, mais): hover clareia a borda e sobe 1px; o texto rola por baixo e a barra
+  nao sai do lugar.
 - Cabecalho: titulo editavel, data, duracao, tags, status.
 - Corpo: transcricao com segmentos e marcas de tempo; reprodução do audio cifrado
   (decifrado sob demanda) com sincronizacao pela marca de tempo do segmento.
@@ -67,7 +82,10 @@ Layout responsivo:
 - Acoes: retranscrever, adicionar tag, exportar texto.
 
 ### 3. Painel de analise
-- A analise fica no topo da coluna da direita, que e fixa: rolar o texto nao move o painel.
+- A analise fica no topo do cartao **Analise** da ficha, na coluna da direita reservada:
+  rolar o texto nao move o painel e abrir/fechar a ficha nao move o texto.
+- O cartao mostra o chip de sentimento, o resumo em tres linhas, o medidor de compreensao
+  (que anima ate o valor) e as acoes **Analisar de novo** e **Mapa**.
 - **Analisar** e a unica acao; ao lado, o interruptor **neste PC** liga o worker do
   navegador (sem processar nada sozinho) e a seta abre o laboratorio (`/lab`), com
   **Voltar** devolvendo a nota.

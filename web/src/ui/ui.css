@@ -46,7 +46,7 @@
 .dy-btn--primary {
   background: var(--dy-primary);
   border-color: var(--dy-primary);
-  color: var(--dy-surface);
+  color: var(--dy-on-primary);
 }
 
 .dy-btn--primary:hover:not(:disabled) {
@@ -62,19 +62,19 @@
 }
 
 .dy-btn--secondary {
-  background: var(--dy-surface-alt);
+  background: transparent;
   border-color: var(--dy-line);
   color: var(--dy-text);
 }
 
 .dy-btn--secondary:hover:not(:disabled) {
-  background: var(--dy-surface-raised);
+  background: var(--dy-surface-alt);
   border-color: var(--dy-line);
   color: var(--dy-text);
 }
 
 .dy-btn--secondary:disabled {
-  background: var(--dy-surface);
+  background: transparent;
   border-color: var(--dy-line);
   color: var(--dy-text-muted);
 }

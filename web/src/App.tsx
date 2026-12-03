@@ -1,11 +1,11 @@
-import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import type { MouseEvent as ReactMouseEvent } from "react";
+import { Suspense, lazy, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   api,
   ApiError,
   clearToken,
   getSetupState,
   getToken,
+  isLocalMode,
   probeServer,
   setToken,
   tokenIsPersisted,
@@ -42,14 +42,13 @@ import { readTabs, writeTabs, openInNewTab, activateTab, closeTab, closeTabs, re
 import { noteTitle } from "./lib/noteTitle";
 import { ImportJobStrip } from "./components/ImportJobStrip";
 import { importJobState, subscribeImportJob, type ImportJobState } from "./local/importJob";
-import { markVaultDirty, runVaultSync, setVaultTarget, flushVaultSync } from "./local/folderSync";
+import { markVaultDirty, runVaultSync, setVaultTarget } from "./local/folderSync";
 import { rememberFolder } from "./local/folder";
-import { connectDrive, driveClient, driveConfigured, driveProfile, driveSessionExpiresAt, driveSessionState, driveVaultRoot, onDriveSessionChange, takeDriveLoginReturn } from "./local/driveSession";
+import { driveClient, driveConfigured, driveProfile, driveSessionState, driveVaultRoot, onDriveSessionChange, takeDriveLoginReturn } from "./local/driveSession";
 import { cachedProfile as cachedAccountProfile, onAccountChange } from "./local/account";
-import { preloadGoogle } from "./local/google";
 import { driveMarked, rememberDriveVault } from "./local/driveMark";
 import { connectAccount } from "./local/accountConnect";
-import { openDriveVault, type VaultStage } from "./local/vaultCloud";
+import type { VaultStage } from "./local/vaultCloud";
 import type { StepProgress } from "./local/backup";
 import { TokenGate } from "./components/TokenGate";
 import { SetupGate } from "./components/SetupGate";
@@ -59,6 +58,7 @@ import { NoteList } from "./components/NoteList";
 import { NoteEditor } from "./components/NoteEditor";
 import { HomeStart } from "./views/HomeStart";
 import { Icon } from "./ui";
+import { DeleteNotebookDialog } from "./components/DeleteNotebookDialog";
 import { NotebookDialog } from "./components/NotebookDialog";
 import { NotebookSwitcher } from "./components/NotebookSwitcher";
 import { BookDialog, type BookForm } from "./components/BookDialog";
@@ -66,16 +66,15 @@ import { BookSidebar } from "./components/BookSidebar";
 import { NotionImportDialog } from "./components/NotionImportDialog";
 import { OfflineBanner } from "./components/OfflineBanner";
 import { TagManager } from "./components/TagManager";
-import { ComposeDialog, type ComposeAnchor } from "./components/ComposeDialog";
 import { ImportServerDialog } from "./components/ImportServerDialog";
+import { NotificationsMenu } from "./components/NotificationsMenu";
 import { useToast } from "./components/Toasts";
+import { useEscape } from "./lib/useEscape";
 import {
   CalendarIcon,
-  ChevronIcon,
   MapIcon,
   MenuIcon,
   PlusIcon,
-  SearchIcon,
   SettingsIcon,
   WritingIcon,
 } from "./components/icons";
@@ -200,12 +199,20 @@ export function App() {
    * tela de entrada pede Google ou offline; nao existe terceira origem.
    */
   const [entered, setEntered] = useState(
-    () => localOnly || driveSessionState() === "connected" || readOfflineMode(),
+    () =>
+      localOnly ||
+      driveSessionState() === "connected" ||
+      readOfflineMode() ||
+      // Conta lembrada com perfil em cache: o app abre no cofre local sem
+      // pedir login. A sessao do Google so e renovada quando o usuario manda.
+      (driveMarked() && cachedAccountProfile() !== null),
   );
   const [accountLocked, setAccountLocked] = useState(
     () =>
       driveMarked() &&
       driveSessionState() !== "connected" &&
+      // Perfil em cache = conta lembrada; nao trava, nao abre janela sozinho.
+      cachedAccountProfile() === null &&
       localStorage.getItem("dyarium.driveScopeDenied") !== "1" &&
       !readOfflineMode(),
   );
@@ -216,12 +223,6 @@ export function App() {
   const locked = !token && accountLocked;
   /** Tentativa de abertura em curso: a sessao nao destrava antes do cofre. */
   const unlockInFlight = useRef(false);
-  /** O primeiro toque da tela travada tenta o Google uma vez. */
-  const silentTried = useRef(false);
-  /** A tentativa silenciosa de carregamento roda uma vez por pagina. */
-  const autoSilentTried = useRef(false);
-  /** Aponta para `renovarContaEmSilencio`, definida junto do resto da trava. */
-  const renovarSilenciosoRef = useRef<((auto?: boolean) => void) | null>(null);
   /** Aponta para `entrarPelaContaTravada`, usada quando o redirect volta. */
   const entrarPelaContaRef = useRef<(() => Promise<void>) | null>(null);
   // "Ja tenho uma instalacao propria" troca a apresentacao pelo portao do token.
@@ -232,16 +233,7 @@ export function App() {
     stage: VaultStage;
     progress?: StepProgress;
     done: boolean;
-  } | null>(() => {
-    // Conta lembrada sem sessao viva: ja comeca contando a tentativa
-    // silenciosa, para a trava nao piscar antes de o Google responder.
-    const tentandoSozinho =
-      driveMarked() &&
-      driveSessionState() !== "connected" &&
-      driveConfigured() &&
-      Boolean(cachedAccountProfile()?.picture);
-    return tentandoSozinho ? { stage: "conectando", done: false } : null;
-  });
+  } | null>(null);
   const [serverAvailable, setServerAvailable] = useState(false);
   const [view, setView] = useState<ViewId>(() =>
     typeof window !== "undefined" && window.location.pathname === "/lab" ? "lab" : "notes",
@@ -301,16 +293,47 @@ export function App() {
     notebook?: Notebook;
   } | null>(null);
   const [bookDialog, setBookDialog] = useState<{ notebook?: Notebook } | null>(null);
+  /** Caderno esperando a confirmacao de apagar (lixeira de 7 dias). */
+  const [deleteTarget, setDeleteTarget] = useState<Notebook | null>(null);
+  const [deletingNotebook, setDeletingNotebook] = useState(false);
   const [ownerName, setOwnerName] = useState("");
   const [tagsOpen, setTagsOpen] = useState(false);
-  const [composeOpen, setComposeOpen] = useState(false);
   /** Importacao do acervo de uma instancia self-hosted para este cofre. */
   const [importServerOpen, setImportServerOpen] = useState(false);
-  const [composeAnchor, setComposeAnchor] = useState<ComposeAnchor | null>(null);
   const [importOpen, setImportOpen] = useState(false);
+  // O menu "Importar" da barra do app: servidor ou Notion, no mesmo lugar.
+  const [importMenuOpen, setImportMenuOpen] = useState(false);
+  const importMenuRef = useRef<HTMLDivElement | null>(null);
   // A busca pedida pela faixa recolhida so vale uma vez: sem isto, reabrir a
   // gaveta no celular abriria o campo de busca de novo sem ninguem pedir.
   const [pendingSearch, setPendingSearch] = useState(false);
+
+  // Ctrl/Cmd+K leva a busca da sidebar: abre a gaveta no estreito e foca o
+  // campo no desktop, sem depender de o menu estar aberto.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setNavOpen(true);
+        setPendingSearch(true);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  // Fecha o menu de importacao ao clicar fora ou com Esc, como os outros menus.
+  useEffect(() => {
+    if (!importMenuOpen) return;
+    const onPointer = (event: MouseEvent) => {
+      if (importMenuRef.current && !importMenuRef.current.contains(event.target as Node)) {
+        setImportMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onPointer);
+    return () => document.removeEventListener("mousedown", onPointer);
+  }, [importMenuOpen]);
+  useEscape(importMenuOpen, () => setImportMenuOpen(false));
   // A nota aberta tem o seu proprio contador: um evento de outra entrada não
   // pode obrigar a nota visivel a recarregar tudo.
   const [noteRefreshKey, setNoteRefreshKey] = useState(0);
@@ -532,86 +555,16 @@ export function App() {
         // Durante uma abertura, o cofre ainda nao esta pronto: quem destrava e
         // o fim de `openDriveVault`, nao o token que acabou de chegar.
         if (unlockInFlight.current) return;
-        setAccountLocked(driveMarked() && driveSessionState() !== "connected");
+        setAccountLocked(
+          driveMarked() &&
+            driveSessionState() !== "connected" &&
+            cachedAccountProfile() === null,
+        );
       }),
     [],
   );
 
   useEffect(() => onAccountChange((p) => setAccount(p ?? driveProfile())), []);
-
-  // Na tela travada o gesto nao pode renovar por fora: o cofre precisa abrir
-  // antes de o app aparecer. O script do GIS chega antes do primeiro toque.
-  useEffect(() => {
-    if (!locked) return;
-    if (!driveConfigured()) return;
-    void preloadGoogle();
-  }, [locked]);
-
-  // Uma trava nova (expiracao depois de um periodo conectado) volta a aceitar
-  // a primeira tentativa silenciosa; a falha da mesma trava nao repete sozinha.
-  useEffect(() => {
-    if (locked) silentTried.current = false;
-  }, [locked]);
-
-  // Renovacao silenciosa da sessao do Google: perto de vencer (ou ja vencida),
-  // o proximo gesto pede um token novo sem tela. E o que mantem a aba aberta
-  // por horas sem passar pelo login; falha nao muda nada na tela.
-  useEffect(() => {
-    if (locked) return;
-    if (!onboarded && !accountRemembered) return;
-    if (!driveMarked()) return;
-    if (!driveConfigured()) return;
-    // O script precisa chegar antes do gesto: baixar durante o clique gasta a
-    // ativacao do usuario e o pedido silencioso morre bloqueado.
-    void preloadGoogle();
-    let encerrado = false;
-    let tentando = false;
-    let proxima = 0;
-    const precisa = () => {
-      const expira = driveSessionExpiresAt();
-      return expira === null || expira - Date.now() < 10 * 60_000;
-    };
-    const tentar = async () => {
-      if (encerrado || tentando || !precisa() || Date.now() < proxima) return;
-      tentando = true;
-      try {
-        await connectDrive({ silent: true, timeoutMs: 8000 });
-        await flushVaultSync();
-        refresh();
-      } catch {
-        // Sem gesto valido ou sem sessao no Google: tenta de novo mais tarde,
-        // sem insistir a cada clique.
-        proxima = Date.now() + 60_000;
-      } finally {
-        tentando = false;
-      }
-    };
-    const tratador = () => void tentar();
-    document.addEventListener("pointerdown", tratador, true);
-    document.addEventListener("keydown", tratador, true);
-    return () => {
-      encerrado = true;
-      document.removeEventListener("pointerdown", tratador, true);
-      document.removeEventListener("keydown", tratador, true);
-    };
-  }, [onboarded, accountRemembered, locked]);
-
-  // Carregamento com conta lembrada e sem sessao: tenta o silencioso sozinho
-  // antes de mostrar a trava. Sem gesto o navegador pode recusar; ai a trava
-  // oferece o Entrar, e o primeiro toque tenta o silencioso de novo.
-  useLayoutEffect(() => {
-    if (!locked) return;
-    // A referencia para a rotina da trava so existe depois do portao do
-    // servidor; nesse primeiro render o app ainda nem desenhou.
-    if (!serverChecked) return;
-    if (!driveConfigured()) return;
-    if (!cachedAccountProfile()?.picture) return;
-    if (autoSilentTried.current) return;
-    const tentar = renovarSilenciosoRef.current;
-    if (!tentar) return;
-    autoSilentTried.current = true;
-    tentar(true);
-  }, [locked, serverChecked]);
 
   // A volta do login por redirect (a aba inteira foi ao Google) chega com o
   // token ja na memoria e precisa abrir o cofre ANTES do app aparecer. So a
@@ -938,57 +891,6 @@ export function App() {
   // travada (tela do Drive ou app ja aberto).
   entrarPelaContaRef.current = entrarPelaContaTravada;
 
-  /**
-   * Primeiro toque na tela travada: tenta a sessao sem tela (`prompt: none`) e
-   * so destrava quando o cofre abre. Falha em silencio; o Entrar faz o caminho
-   * interativo e a tela continua sendo a mesma.
-   *
-   * So vale quando ha perfil guardado: o silencioso nao pede consentimento de
-   * identidade, entao sem perfil a foto nunca chegaria. Esse caso e do Entrar
-   * com Google, que pede o consentimento uma vez e guarda o perfil.
-   */
-  const renovarContaEmSilencio = (auto = false) => {
-    if (unlockInFlight.current) return;
-    if (!auto && silentTried.current) return;
-    if (!driveConfigured()) return;
-    // Sem foto em cache o consentimento de identidade nunca foi dado; destravar
-    // em silencio aqui pularia o unico momento em que a foto pode chegar.
-    if (!cachedAccountProfile()?.picture) return;
-    if (!auto) silentTried.current = true;
-    unlockInFlight.current = true;
-    setVaultBoot({ stage: "conectando", done: false });
-    void (async () => {
-      try {
-        // Sem gesto, a janela do Google pode ser bloqueada: o prazo curto faz a
-        // trava voltar em segundos em vez de deixar a tela em "conectando".
-        await connectDrive(
-          auto ? { silent: true, timeoutMs: 8000 } : { silent: true },
-        );
-        const raiz = await driveVaultRoot();
-        const aberto = await openDriveVault(raiz, {
-          // Mesmo caminho rapido do Entrar: a lista aparece com o apply.
-          attachments: "skip",
-          sync: "background",
-          onStage: (stage: VaultStage) => setVaultBoot({ stage, done: false }),
-          onProgress: (progress: StepProgress) =>
-            setVaultBoot((atual) => (atual ? { ...atual, progress } : atual)),
-        });
-        rememberDriveVault(aberto.summary);
-        desbloquear();
-      } catch {
-        // Sem token ou sem cofre: continua na tela, sem tela do Google e sem
-        // erro parado. O botao Entrar refaz o caminho com a janela; a falha do
-        // silencioso nao vira mensagem.
-        setVaultBoot(null);
-      } finally {
-        unlockInFlight.current = false;
-      }
-    })();
-  };
-  // Referencia mais nova para o efeito de carregamento, que roda antes desta
-  // definicao no codigo mas depois dela no render.
-  renovarSilenciosoRef.current = renovarContaEmSilencio;
-
   if (!token && (serverAvailable || forceTokenGate)) {
     return (
       <TokenGate
@@ -1241,45 +1143,6 @@ export function App() {
     }
   };
 
-  // O popover de nova nota abre colado no botao que o pediu. Guardamos o
-  // retangulo na hora do clique: no celular a gaveta fecha e o botao sai da
-  // tela, mas a posicao continua valida.
-  const openCompose = (event: ReactMouseEvent<HTMLElement>) => {
-    const rect = event.currentTarget.getBoundingClientRect();
-    setComposeAnchor({
-      top: rect.top,
-      bottom: rect.bottom,
-      left: rect.left,
-      right: rect.right,
-    });
-    setComposeOpen(true);
-  };
-
-  // Abre o compose sem um botao de origem (inicio do web): ancora no centro.
-  const openComposeHere = () => {
-    const width = 320;
-    const left = Math.max(12, (window.innerWidth - width) / 2);
-    const top = Math.max(12, window.innerHeight / 2 - 120);
-    setComposeAnchor({ top, bottom: top + 40, left, right: left + width });
-    setComposeOpen(true);
-  };
-
-  const createTextNote = () => {
-    setComposeOpen(false);
-    void createNote();
-  };
-
-  const openCreatedEntry = (id: string) => {
-    setComposeOpen(false);
-    openNote(id);
-    refresh();
-  };
-
-  const openNotionImport = () => {
-    setComposeOpen(false);
-    setImportOpen(true);
-  };
-
   const finishNotionImport = (result: NotionImportResult) => {
     // Caderno vazio e removido ao fim: nao seleciona um id que ja nao existe.
     if (!result.notebookRemoved) {
@@ -1293,11 +1156,6 @@ export function App() {
     setImportOpen(false);
     openNote(id);
     refresh();
-  };
-
-  const expandSearch = () => {
-    setNavOpen(true);
-    setPendingSearch(true);
   };
 
   const saveNotebook = async (input: { name: string; color: string }) => {
@@ -1316,7 +1174,7 @@ export function App() {
     }
   };
 
-  const deleteNotebook = async (notebook: Notebook) => {
+  const deleteNotebook = (notebook: Notebook) => {
     if (notebook.is_default) return;
     // Um livro nao some com um clique: o dialogo pede o titulo e mostra que os
     // capitulos vao para a Lixeira.
@@ -1324,20 +1182,30 @@ export function App() {
       setBookDialog({ notebook });
       return;
     }
-    const ok = window.confirm(
-      notebook.entry_count > 0
-        ? `Excluir “${notebook.name}”? As ${notebook.entry_count} nota(s) vão para “Notas ao acaso”.`
-        : `Excluir “${notebook.name}”?`,
-    );
-    if (!ok) return;
+    setDeleteTarget(notebook);
+  };
+
+  const confirmDeleteNotebook = async () => {
+    const notebook = deleteTarget;
+    if (!notebook) return;
+    setDeletingNotebook(true);
     try {
       await api.deleteNotebook(notebook.id);
       if (activeNotebookId === notebook.id) {
         selectNotebook(DEFAULT_NOTEBOOK_ID);
       }
+      setDeleteTarget(null);
       refresh();
+      notify(
+        isLocalMode()
+          ? `“${notebook.name}” foi para a lixeira. Restaure em até 7 dias.`
+          : `“${notebook.name}” foi excluído.`,
+        "success",
+      );
     } catch {
       notify("Não foi possível excluir o caderno.", "error");
+    } finally {
+      setDeletingNotebook(false);
     }
   };
 
@@ -1488,6 +1356,36 @@ export function App() {
       driveConfigured() &&
       (driveLive !== "connected" || vaultWork.error !== ""));
 
+  // Abas de texto da barra do app: a navegacao global do desktop, legivel sem
+  // depender de reconhecer um icone. No estreito elas cedem lugar a barra
+  // mobile e a gaveta, que levam as mesmas telas no pe.
+  const appBarTabs = [
+    {
+      key: "notes",
+      label: "Notas",
+      active: view === "notes",
+      onPress: () => openView("notes"),
+    },
+    {
+      key: "map",
+      label: "Mapa",
+      active: view === "map",
+      onPress: () => openView("map"),
+    },
+    {
+      key: "writing",
+      label: "Estatísticas",
+      active: view === "writing",
+      onPress: () => openView("writing"),
+    },
+    {
+      key: "calendar",
+      label: "Calendário",
+      active: view === "calendar",
+      onPress: () => openView("calendar"),
+    },
+  ];
+
   const footerItems = [
     {
       key: "map",
@@ -1519,6 +1417,30 @@ export function App() {
     },
   ];
 
+  // Estado do cofre no pe da sidebar: trabalho em curso, falha ou o modo atual.
+  // Sem token (aba nova, sessao vencida) o cofre continua aberto no cache e o
+  // envio pausa. "Reconectar" e o caminho explicito: so ali o login e pedido.
+  const precisaReconectar =
+    !readOfflineMode() && driveMarked() && driveLive !== "connected";
+  const syncLabel = vaultWork.running
+    ? "sincronizando"
+    : vaultWork.error
+      ? "falhou"
+      : driveLive === "connected"
+        ? "Drive"
+        : precisaReconectar
+          ? "reconectar"
+          : "local";
+  const syncState = vaultWork.error
+    ? "warn"
+    : vaultWork.running
+      ? "busy"
+      : driveLive === "connected"
+        ? "ok"
+        : precisaReconectar
+          ? "warn"
+          : "local";
+
   return (
     <div className={navOpen ? "app" : "app app--collapsed"}>
       {WorkerKeepAlive && (
@@ -1542,7 +1464,7 @@ export function App() {
           <button
             type="button"
             className="button button--primary button--small"
-            onClick={isBook ? () => void createNote() : openCompose}
+            onClick={() => void createNote()}
             aria-label={isBook ? "Novo capítulo" : "Nova nota"}
           >
             <PlusIcon size={15} />
@@ -1557,7 +1479,7 @@ export function App() {
             aria-label="Google Drive"
             title="Google Drive"
           >
-            <Icon name={vaultNeedsYou ? "cloud-off" : "cloud"} size={18} className={vaultNeedsYou ? "rail-cloud--off" : undefined} />
+            <Icon name={vaultNeedsYou ? "cloud-off" : "cloud"} size={18} className={vaultNeedsYou ? "appbar-cloud--off" : undefined} />
           </button>
         )}
       </header>
@@ -1570,162 +1492,95 @@ export function App() {
         />
       )}
       <OfflineBanner />
-      {/* O trilho nao recolhe: ele e a navegacao global e continua na tela com
-          a sidebar aberta ou fechada. Abaixo de 900 ele sai de cena e a gaveta
-          leva as mesmas acoes no pe. */}
-      {!compact && (
-        <nav className="side-rail" aria-label="Trilho">
-          <button
-            type="button"
-            className="rail-action rail-expand"
-            onClick={() => setNavOpen((open) => !open)}
-            aria-label={navOpen ? "Recolher menu" : "Expandir menu"}
-            title={navOpen ? "Recolher menu" : "Expandir menu"}
-            aria-expanded={navOpen}
-          >
-            <ChevronIcon size={16} />
-          </button>
-          <span className="rail-sep" aria-hidden="true" />
-          {!isMcp && (
-            <button
-              type="button"
-              className="rail-action rail-action--new"
-              onClick={isBook ? () => void createNote() : openCompose}
-              aria-label={isBook ? "Novo capítulo" : "Nova nota"}
-              title={isBook ? "Novo capítulo" : "Nova nota"}
-            >
-              <PlusIcon size={16} />
-            </button>
-          )}
-          {!isMcp && (
-            <button
-              type="button"
-              className="rail-action"
-              onClick={expandSearch}
-              aria-label="Buscar nas notas"
-              title="Buscar"
-            >
-              <SearchIcon size={16} />
-            </button>
-          )}
-          {!isMcp && (
-            <button
-              type="button"
-              className={view === "vault" ? "rail-action rail-action--active" : "rail-action"}
-              onClick={() => openView("vault")}
-              aria-label="Google Drive"
-              aria-pressed={view === "vault"}
-              title="Google Drive"
-            >
-              <Icon name={vaultNeedsYou ? "cloud-off" : "cloud"} size={16} className={vaultNeedsYou ? "rail-cloud--off" : undefined} />
-              {vaultNeedsYou && <span className="rail-dot" data-state="warn" aria-hidden="true" />}
-            </button>
-          )}
-          {!isMcp && (
-            <button
-              type="button"
-              className="rail-action"
-              onClick={() => setImportServerOpen(true)}
-              aria-label="Importar de um servidor"
-              title="Importar de um servidor"
-            >
-              <Icon name="server" size={16} />
-            </button>
-          )}
-          <div className="rail-foot">
-            {footerItems.map((item) => (
-              <button
-                key={item.key}
-                type="button"
-                className={item.active ? "foot-item foot-item--active" : "foot-item"}
-                onClick={item.onPress}
-                aria-label={item.label}
-                aria-pressed={item.key === "logout" ? undefined : item.active}
-                title={item.label}
-              >
-                {item.icon}
-              </button>
-            ))}
-          </div>
-        </nav>
-      )}
 
       {navOpen && (
         <aside className="sidebar" aria-label="Navegação principal">
-            <div className="sidebar-brand-row">
-              <div className={brandClass("brand")}>
-                {BRAND.name}
-                <small>tinta e papel</small>
-              </div>
+          <div className="sidebar-brand-row">
+            <div className={brandClass("brand")}>
+              {BRAND.name}
+              <small>tinta e papel</small>
             </div>
-            <div className="sidebar-top">
-              <NotebookSwitcher
-                notebooks={notebooks}
-                activeId={activeNotebookId}
-                onSelect={selectNotebook}
-                onCreate={() => {
-                  closeDrawer();
-                  setNotebookDialog({ mode: "create" });
-                }}
-                onCreateBook={() => {
-                  closeDrawer();
-                  setBookDialog({});
-                }}
-                onBookSettings={(notebook) => {
-                  closeDrawer();
-                  setBookDialog({ notebook });
-                }}
-                onRename={(notebook) => {
-                  closeDrawer();
-                  setNotebookDialog({ mode: "rename", notebook });
-                }}
-                onDelete={(notebook) => {
-                  closeDrawer();
-                  void deleteNotebook(notebook);
-                }}
-              />
-            </div>
+          </div>
+          <div className="sidebar-top">
+            <NotebookSwitcher
+              notebooks={notebooks}
+              activeId={activeNotebookId}
+              onSelect={selectNotebook}
+              onCreate={() => {
+                closeDrawer();
+                setNotebookDialog({ mode: "create" });
+              }}
+              onCreateBook={() => {
+                closeDrawer();
+                setBookDialog({});
+              }}
+              onBookSettings={(notebook) => {
+                closeDrawer();
+                setBookDialog({ notebook });
+              }}
+              onRename={(notebook) => {
+                closeDrawer();
+                setNotebookDialog({ mode: "rename", notebook });
+              }}
+              onDelete={(notebook) => {
+                closeDrawer();
+                deleteNotebook(notebook);
+              }}
+            />
+          </div>
 
-            {/* O menu e a lista do escopo. No caderno de projetos (MCP) a
-                lista da sidebar sao os proprios projetos: cada um no seu
-                lugar, abrir um escopa a area principal. Nas listas comuns a
-                busca, tags e arquivadas ficam no topo da propria lista. */}
-            {isBook && activeNotebook ? (
-              <BookSidebar
-                book={activeNotebook}
-                chapters={bookChapters}
-                loading={bookChaptersLoading}
-                activeChapterId={openEntryId}
-                onOpen={(id) => {
-                  setOpenEntryId(id);
-                  setView("notes");
-                  closeDrawer();
-                }}
-                onCreate={(kind) => void createBookChapter(kind)}
-                onReorder={(source, target) => void reorderBookChapters(source, target)}
-              />
-            ) : isMcp ? (
-              <ProjectList
-                index={projectsData.index}
-                node={pjNode}
-                onSelect={(node) => {
-                  setPjNode(node);
-                  setOpenEntryId(null);
-                  setView("notes");
-                  closeDrawer();
-                }}
-                icons={{}}
-                loading={projectsData.loading}
-                error={projectsData.error}
-              />
-            ) : (
+          {!isMcp && (
+            <button
+              type="button"
+              className="sidebar-new"
+              onClick={() => void createNote()}
+              aria-label={isBook ? "Novo capítulo" : "Nova nota"}
+              title={isBook ? "Novo capítulo" : "Nova nota"}
+            >
+              <PlusIcon size={15} />
+              <span>{isBook ? "Novo capítulo" : "Nova nota"}</span>
+            </button>
+          )}
+
+          {/* O menu e a lista do escopo. No caderno de projetos (MCP) a
+              lista da sidebar sao os proprios projetos: cada um no seu
+              lugar, abrir um escopa a area principal. Nas listas comuns a
+              busca, tags e arquivadas ficam no topo da propria lista. */}
+          {isBook && activeNotebook ? (
+            <BookSidebar
+              book={activeNotebook}
+              chapters={bookChapters}
+              loading={bookChaptersLoading}
+              activeChapterId={openEntryId}
+              onOpen={(id) => {
+                setOpenEntryId(id);
+                setView("notes");
+                closeDrawer();
+              }}
+              onCreate={(kind) => void createBookChapter(kind)}
+              onReorder={(source, target) => void reorderBookChapters(source, target)}
+            />
+          ) : isMcp ? (
+            <ProjectList
+              index={projectsData.index}
+              node={pjNode}
+              onSelect={(node) => {
+                setPjNode(node);
+                setOpenEntryId(null);
+                setView("notes");
+                closeDrawer();
+              }}
+              icons={{}}
+              loading={projectsData.loading}
+              error={projectsData.error}
+            />
+          ) : (
             <NoteList
               refreshKey={refreshKey}
               activeId={openEntryId}
               failures={failures}
               notebookId={activeNotebookId}
               notebooks={notebooks}
-              showSearch={compact}
               unsynced={vaultNeedsYou}
               autoSearch={pendingSearch}
               onSearchOpened={() => setPendingSearch(false)}
@@ -1733,7 +1588,6 @@ export function App() {
               onOpenInNewTab={
                 isMcp ? undefined : (id, title) => openNoteInNewTab(id, title)
               }
-              onCreate={openCompose}
               onManageTags={() => {
                 closeDrawer();
                 setTagsOpen(true);
@@ -1743,12 +1597,12 @@ export function App() {
                 refresh();
               }}
             />
-            )}
-          {/* No celular a gaveta e a unica navegacao: as acoes globais moram
-              no pe dela, como antes. No desktop o trilho ja as mostra e a
-              sidebar nao as repete. */}
+          )}
+
+          {/* No celular a gaveta leva as telas e a importacao; no desktop
+              essas acoes moram na barra do app. */}
           {compact && (
-            <nav className="sidebar-foot" aria-label="Telas do dyarium">
+            <nav className="sidebar-screens" aria-label="Telas do dyarium">
               <button
                 type="button"
                 className={view === "vault" ? "foot-item foot-item--active" : "foot-item"}
@@ -1757,8 +1611,49 @@ export function App() {
                 aria-pressed={view === "vault"}
                 title="Google Drive"
               >
-                <Icon name={vaultNeedsYou ? "cloud-off" : "cloud"} size={16} className={vaultNeedsYou ? "rail-cloud--off" : undefined} />
+                <Icon name={vaultNeedsYou ? "cloud-off" : "cloud"} size={16} className={vaultNeedsYou ? "appbar-cloud--off" : undefined} />
+                <span>Google Drive</span>
               </button>
+              <div className="sidebar-import" ref={importMenuRef}>
+                <button
+                  type="button"
+                  className={importMenuOpen ? "foot-item foot-item--active" : "foot-item"}
+                  onClick={() => setImportMenuOpen((open) => !open)}
+                  aria-label="Importar"
+                  aria-haspopup="menu"
+                  aria-expanded={importMenuOpen}
+                  title="Importar"
+                >
+                  <Icon name="server" size={16} />
+                  <span>Importar</span>
+                </button>
+                {importMenuOpen && (
+                  <div className="app-bar-popover app-bar-popover--up" role="menu" aria-label="Importar">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="menu-item"
+                      onClick={() => {
+                        setImportMenuOpen(false);
+                        setImportServerOpen(true);
+                      }}
+                    >
+                      De um servidor
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="menu-item"
+                      onClick={() => {
+                        setImportMenuOpen(false);
+                        setImportOpen(true);
+                      }}
+                    >
+                      Do Notion
+                    </button>
+                  </div>
+                )}
+              </div>
               {footerItems.map((item) => (
                 <button
                   key={item.key}
@@ -1770,14 +1665,151 @@ export function App() {
                   title={item.label}
                 >
                   {item.icon}
+                  <span>{item.label}</span>
                 </button>
               ))}
             </nav>
           )}
+
+          <div className="sidebar-foot">
+            <button
+              type="button"
+              className="sidebar-sync"
+              data-state={syncState}
+              onClick={() => openView("vault")}
+              aria-label={`Cofre: ${syncLabel}`}
+              title={syncLabel}
+            >
+              <Icon name={syncState === "warn" ? "cloud-off" : "cloud"} size={14} />
+              <span>{syncLabel}</span>
+            </button>
+            <NotificationsMenu refreshKey={refreshKey} onOpen={(id) => openNote(id)} />
+          </div>
         </aside>
       )}
 
       <main className="workspace" aria-label="Conteúdo">
+        {!compact && (
+          <header className="app-bar" aria-label="Ações globais">
+            <button
+              type="button"
+              className="app-bar-action app-bar-menu"
+              onClick={() => setNavOpen((open) => !open)}
+              aria-label={navOpen ? "Recolher menu" : "Expandir menu"}
+              aria-expanded={navOpen}
+              title={navOpen ? "Recolher menu" : "Expandir menu"}
+            >
+              <MenuIcon size={16} />
+            </button>
+            <nav className="app-bar-nav" aria-label="Telas do dyarium">
+              {appBarTabs.map((item) => (
+                <button
+                  key={item.key}
+                  type="button"
+                  className={
+                    item.active ? "app-bar-tab app-bar-tab--active" : "app-bar-tab"
+                  }
+                  onClick={item.onPress}
+                  aria-pressed={item.active}
+                  title={item.label}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </nav>
+            <div className="app-bar-actions">
+              {!isMcp && (
+                <>
+                  <button
+                    type="button"
+                    className={
+                      view === "vault"
+                        ? "app-bar-action app-bar-action--labeled app-bar-action--active"
+                        : "app-bar-action app-bar-action--labeled"
+                    }
+                    onClick={() => openView("vault")}
+                    aria-label="Google Drive"
+                    aria-pressed={view === "vault"}
+                    title={`Google Drive · ${syncLabel}`}
+                  >
+                    <Icon name={vaultNeedsYou ? "cloud-off" : "cloud"} size={16} className={vaultNeedsYou ? "appbar-cloud--off" : undefined} />
+                    <span className="app-bar-action-label">Drive</span>
+                    <span
+                      className="app-bar-dot"
+                      data-state={
+                        vaultNeedsYou
+                          ? "warn"
+                          : driveLive === "connected"
+                            ? "ok"
+                            : "local"
+                      }
+                      aria-hidden="true"
+                    />
+                  </button>
+                  <div className="app-bar-menu-wrap" ref={importMenuRef}>
+                    <button
+                      type="button"
+                      className={
+                        importMenuOpen
+                          ? "app-bar-action app-bar-action--labeled app-bar-action--active"
+                          : "app-bar-action app-bar-action--labeled"
+                      }
+                      onClick={() => setImportMenuOpen((open) => !open)}
+                      aria-label="Importar"
+                      aria-haspopup="menu"
+                      aria-expanded={importMenuOpen}
+                      title="Importar"
+                    >
+                      <Icon name="server" size={16} />
+                      <span className="app-bar-action-label">Importar</span>
+                    </button>
+                    {importMenuOpen && (
+                      <div className="app-bar-popover" role="menu" aria-label="Importar">
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className="menu-item"
+                          onClick={() => {
+                            setImportMenuOpen(false);
+                            setImportServerOpen(true);
+                          }}
+                        >
+                          De um servidor
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className="menu-item"
+                          onClick={() => {
+                            setImportMenuOpen(false);
+                            setImportOpen(true);
+                          }}
+                        >
+                          Do Notion
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </>
+              )}
+              <button
+                type="button"
+                className={
+                  view === "settings"
+                    ? "app-bar-action app-bar-action--labeled app-bar-action--active"
+                    : "app-bar-action app-bar-action--labeled"
+                }
+                onClick={() => openView("settings")}
+                aria-label="Configurações"
+                aria-pressed={view === "settings"}
+                title="Configurações"
+              >
+                <SettingsIcon size={16} />
+                <span className="app-bar-action-label">Configurações</span>
+              </button>
+            </div>
+          </header>
+        )}
         {/* A importacao continua depois do dialogo fechar e nao pertence a
             nenhuma tela: fica acima do conteudo para sobreviver a troca de
             Mapa, Calendario ou Configuracoes. */}
@@ -1867,6 +1899,7 @@ export function App() {
                       setView("map");
                     }}
                     onOpenEntry={(id) => openNote(id)}
+                    onOpenMap={() => openView("map")}
                     notebooks={notebooks}
                   />
                 ) : isMcp ? (
@@ -1889,7 +1922,7 @@ export function App() {
                   </div>
                 ) : (
                   <HomeStart
-                    onNewNote={openComposeHere}
+                    onNewNote={() => void createNote()}
                     onOpenAnalysis={() => openView("writing")}
                   />
                 )}
@@ -1940,6 +1973,7 @@ export function App() {
               <SettingsView
                 refreshKey={refreshKey}
                 onBack={goBack}
+                onDataChanged={refresh}
                 onOpenLab={LAB_ENABLED ? () => openView("lab") : undefined}
                 onOpenProject={(notebookId, entryId) => {
                   setActiveNotebookId(notebookId);
@@ -1963,6 +1997,16 @@ export function App() {
         onClose={() => setNotebookDialog(null)}
         onSave={(input) => void saveNotebook(input)}
       />
+
+      {deleteTarget ? (
+        <DeleteNotebookDialog
+          notebook={deleteTarget}
+          onClose={() => setDeleteTarget(null)}
+          onConfirm={() => void confirmDeleteNotebook()}
+          busy={deletingNotebook}
+          recoverable={isLocalMode()}
+        />
+      ) : null}
 
       <BookDialog
         open={bookDialog !== null}
@@ -1989,16 +2033,6 @@ export function App() {
         open={tagsOpen}
         onClose={() => setTagsOpen(false)}
         onChanged={refresh}
-      />
-
-      <ComposeDialog
-        open={composeOpen}
-        anchor={composeAnchor}
-        notebookId={activeNotebookId === ALL_NOTEBOOKS ? undefined : activeNotebookId}
-        onClose={() => setComposeOpen(false)}
-        onCreateText={createTextNote}
-        onImport={openNotionImport}
-        onCreated={openCreatedEntry}
       />
 
       {importServerOpen && (
