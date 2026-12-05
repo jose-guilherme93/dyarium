@@ -12,7 +12,8 @@ import {
   verifyToken,
 } from "./api";
 import { useEvents } from "./useEvents";
-import { BRAND, brandClass } from "./lib/brand";
+import { EpubError, epubTitleFromFilename, parseEpub } from "./lib/epub";
+import { importEpubAsBook } from "./lib/epubImport";
 
 /**
  * O laboratorio (inferencia no navegador) carrega o onnxruntime, cujo wasm
@@ -54,15 +55,11 @@ import { TokenGate } from "./components/TokenGate";
 import { SetupGate } from "./components/SetupGate";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { trackView } from "./lib/telemetry";
-import { NoteList } from "./components/NoteList";
 import { NoteEditor } from "./components/NoteEditor";
-import { HomeStart } from "./views/HomeStart";
 import { Icon } from "./ui";
 import { DeleteNotebookDialog } from "./components/DeleteNotebookDialog";
 import { NotebookDialog } from "./components/NotebookDialog";
-import { NotebookSwitcher } from "./components/NotebookSwitcher";
 import { BookDialog, type BookForm } from "./components/BookDialog";
-import { BookSidebar } from "./components/BookSidebar";
 import { NotionImportDialog } from "./components/NotionImportDialog";
 import { OfflineBanner } from "./components/OfflineBanner";
 import { TagManager } from "./components/TagManager";
@@ -70,20 +67,10 @@ import { ImportServerDialog } from "./components/ImportServerDialog";
 import { NotificationsMenu } from "./components/NotificationsMenu";
 import { useToast } from "./components/Toasts";
 import { useEscape } from "./lib/useEscape";
-import {
-  CalendarIcon,
-  MapIcon,
-  MenuIcon,
-  PlusIcon,
-  SettingsIcon,
-  WritingIcon,
-} from "./components/icons";
+import { MenuIcon, PlusIcon } from "./components/icons";
 import { ALL_NOTEBOOKS, DEFAULT_NOTEBOOK_ID } from "./lib/notebooks";
 import { orderedChapters } from "./lib/books";
-import { EpubError, epubTitleFromFilename, parseEpub } from "./lib/epub";
-import { importEpubAsBook } from "./lib/epubImport";
 import { useProjectsIndex, type ProjectsNode } from "./lib/useProjectsIndex";
-import { ProjectList } from "./components/ProjectList";
 import type { NotionImportResult } from "./lib/notionImport";
 import { MapView } from "./views/MapView";
 import { ProjectsView } from "./views/ProjectsView";
@@ -92,6 +79,9 @@ import { SettingsView } from "./views/SettingsView";
 import { WritingView } from "./views/WritingView";
 import { BookView } from "./views/BookView";
 import type { ChapterKind, EntityKind, Entry, Notebook, ServerEvent } from "./types";
+import { WorkspaceTree } from "./components/WorkspaceTree";
+import { WorkspacePage, type WorkspaceScope } from "./views/WorkspacePage";
+import { useWorkspaceIndex } from "./lib/useWorkspaceIndex";
 import "./App.css";
 
 type ViewId = "notes" | "map" | "calendar" | "writing" | "settings" | "vault" | "lab";
@@ -286,6 +276,7 @@ export function App() {
     edit?: "kind";
   } | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
+  const workspaceIndex = useWorkspaceIndex(refreshKey);
   const [notebooks, setNotebooks] = useState<Notebook[]>([]);
   const [bookChapters, setBookChapters] = useState<Entry[]>([]);
   const [bookChaptersLoading, setBookChaptersLoading] = useState(false);
@@ -303,24 +294,30 @@ export function App() {
   /** Importacao do acervo de uma instancia self-hosted para este cofre. */
   const [importServerOpen, setImportServerOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [epubBusy, setEpubBusy] = useState(false);
+  const epubInputRef = useRef<HTMLInputElement | null>(null);
   // O menu "Importar" da barra do app: servidor ou Notion, no mesmo lugar.
   const [importMenuOpen, setImportMenuOpen] = useState(false);
   const importMenuRef = useRef<HTMLDivElement | null>(null);
-  // EPUB entra pelo mesmo parser local; o input fica oculto e o menu o aciona.
-  const [epubBusy, setEpubBusy] = useState(false);
-  const epubInputRef = useRef<HTMLInputElement | null>(null);
-  // A busca pedida pela faixa recolhida so vale uma vez: sem isto, reabrir a
-  // gaveta no celular abriria o campo de busca de novo sem ninguem pedir.
-  const [pendingSearch, setPendingSearch] = useState(false);
+  // A busca do workspace: um contador foca o campo da arvore sem depender de o
+  // menu estar aberto, pelo mesmo atalho de antes (Ctrl/Cmd+K).
+  const [focusSearchKey, setFocusSearchKey] = useState(0);
+  /** Pagina de tag aberta; null deixa o caderno/recentes no lugar. */
+  const [tagPage, setTagPage] = useState<string | null>(null);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<
+    "transcricao" | "analise" | "projetos" | "autor" | "cofre" | "dados"
+  >("analise");
+  /** Contador que manda o editor abrir a ficha (Painel da barra). */
+  const [notePanelKey, setNotePanelKey] = useState(0);
+  const [chapterPanelKey, setChapterPanelKey] = useState(0);
 
-  // Ctrl/Cmd+K leva a busca da sidebar: abre a gaveta no estreito e foca o
-  // campo no desktop, sem depender de o menu estar aberto.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
         setNavOpen(true);
-        setPendingSearch(true);
+        setFocusSearchKey((key) => key + 1);
       }
     };
     window.addEventListener("keydown", onKey);
@@ -346,6 +343,12 @@ export function App() {
   useEffect(() => {
     openEntryRef.current = openEntryId;
   }, [openEntryId]);
+  /**
+   * Ultima nota aberta, mesmo depois de voltar para a pagina. A primeira aba
+   * criada na pagina guarda a nota que estava no editor; sem isto, voltar e
+   * abrir outra em nova aba perderia a anterior.
+   */
+  const lastOpenEntryRef = useRef<string | null>(openEntryId);
   const [failures, setFailures] = useState<Record<string, string>>({});
   // No caderno MCP o no escolhido na arvore dirige a superficie inteira. A
   // selecao e estado do App, nao URL: arvore e superficie leem o mesmo valor.
@@ -1004,7 +1007,9 @@ export function App() {
    */
   const openNote = (id: string) => {
     if (tabsRef.current.tabs.length > 0) atualizarAbas(() => EMPTY_TABS);
+    setTagPage(null);
     setOpenEntryId(id);
+    lastOpenEntryRef.current = id;
     setView("notes");
     closeDrawer();
   };
@@ -1015,15 +1020,21 @@ export function App() {
    * entra no fim (ou so e ativada, se ja for aba).
    */
   const openNoteInNewTab = (id: string, title = "") => {
-    atualizarAbas((atual) => openInNewTab(atual, id, title, openEntryRef.current));
+    atualizarAbas((atual) =>
+      openInNewTab(atual, id, title, openEntryRef.current ?? lastOpenEntryRef.current),
+    );
+    setTagPage(null);
     setOpenEntryId(id);
+    lastOpenEntryRef.current = id;
     setView("notes");
     closeDrawer();
   };
 
   const selectNoteTab = (id: string) => {
     atualizarAbas((atual) => activateTab(atual, id));
+    setTagPage(null);
     setOpenEntryId(id);
+    lastOpenEntryRef.current = id;
     setView("notes");
   };
 
@@ -1046,7 +1057,37 @@ export function App() {
   const selectNotebook = (id: string) => {
     setActiveNotebookId(id);
     writeActiveNotebook(id);
+    setTagPage(null);
     setOpenEntryId(null);
+    setView("notes");
+    closeDrawer();
+  };
+
+  /** Recentes: a biblioteca inteira, sem caderno escolhido. */
+  const openRecents = () => {
+    setActiveNotebookId(ALL_NOTEBOOKS);
+    writeActiveNotebook(ALL_NOTEBOOKS);
+    setTagPage(null);
+    setOpenEntryId(null);
+    setView("notes");
+    closeDrawer();
+  };
+
+  /** Pagina de tag: todas as notas com ela, no mesmo corpo do caderno. */
+  const openTag = (name: string) => {
+    setTagPage(name);
+    setOpenEntryId(null);
+    setView("notes");
+    closeDrawer();
+  };
+
+  /** Abre um capitulo dentro do livro: o livro vira o escopo do main. */
+  const openBookChapter = (bookId: string, chapterId: string) => {
+    setActiveNotebookId(bookId);
+    writeActiveNotebook(bookId);
+    setTagPage(null);
+    setOpenEntryId(chapterId);
+    setView("notes");
     closeDrawer();
   };
 
@@ -1178,7 +1219,6 @@ export function App() {
       const result = await importEpubAsBook(parsed);
       refresh();
       selectNotebook(result.notebookId);
-      openView("notes");
       notify(
         result.chapters === 1
           ? "EPUB importado: 1 capítulo"
@@ -1356,7 +1396,17 @@ export function App() {
     // so vale para a abertura imediata do mapa.
     setEntityFocus(null);
     setReturnView(view === id ? null : view);
+    if (id === "settings") setSettingsTab("analise");
     setView(id);
+    closeDrawer();
+  };
+
+  /** Configuracoes ja na secao da lixeira (a antiga entrada "Lixeira"). */
+  const openTrash = () => {
+    setEntityFocus(null);
+    setReturnView(view === "settings" ? returnView : view);
+    setSettingsTab("dados");
+    setView("settings");
     closeDrawer();
   };
   const goBack = () => {
@@ -1398,66 +1448,75 @@ export function App() {
       driveConfigured() &&
       (driveLive !== "connected" || vaultWork.error !== ""));
 
-  // Abas de texto da barra do app: a navegacao global do desktop, legivel sem
-  // depender de reconhecer um icone. No estreito elas cedem lugar a barra
-  // mobile e a gaveta, que levam as mesmas telas no pe.
-  const appBarTabs = [
-    {
-      key: "notes",
-      label: "Notas",
-      active: view === "notes",
-      onPress: () => openView("notes"),
-    },
-    {
-      key: "map",
-      label: "Mapa",
-      active: view === "map",
-      onPress: () => openView("map"),
-    },
-    {
-      key: "writing",
-      label: "Estatísticas",
-      active: view === "writing",
-      onPress: () => openView("writing"),
-    },
-    {
-      key: "calendar",
-      label: "Calendário",
-      active: view === "calendar",
-      onPress: () => openView("calendar"),
-    },
-  ];
+  // Escopo da pagina de workspace: tag, recentes ou o caderno aberto. Livro e
+  // projetos continuam nas superficies proprias (BookView/ProjectsView).
+  const workspaceScope: WorkspaceScope = tagPage
+    ? { kind: "tag", tag: tagPage }
+    : activeNotebook && activeNotebook.kind !== "book" && activeNotebook.kind !== "mcp"
+      ? { kind: "notebook", notebook: activeNotebook }
+      : { kind: "recents" };
 
-  const footerItems = [
-    {
-      key: "map",
-      label: "Mapa",
-      active: view === "map",
-      icon: <MapIcon size={16} />,
-      onPress: () => openView("map"),
-    },
-    {
-      key: "writing",
-      label: "Estatísticas",
-      active: view === "writing",
-      icon: <WritingIcon size={16} />,
-      onPress: () => openView("writing"),
-    },
-    {
-      key: "calendar",
-      label: "Calendário",
-      active: view === "calendar",
-      icon: <CalendarIcon size={16} />,
-      onPress: () => openView("calendar"),
-    },
-    {
-      key: "settings",
-      label: "Configurações",
-      active: view === "settings",
-      icon: <SettingsIcon size={16} />,
-      onPress: () => openView("settings"),
-    },
-  ];
+  // A arvore nao conhece "__all__": Recentes e a ausencia de caderno.
+  const treeNotebookId = tagPage
+    ? ""
+    : activeNotebookId === ALL_NOTEBOOKS
+      ? ""
+      : activeNotebookId;
+
+  // O titulo da nota aberta vem da aba; a nota ainda carregando nao inventa
+  // nome. O primeiro degrau do breadcrumb volta para o caderno de origem.
+  const openTab = tabsState.tabs.find((tab) => tab.id === openEntryId) ?? null;
+  const openTitle =
+    openTab?.title?.trim() ||
+    workspaceIndex.entries.find((entry) => entry.id === openEntryId)?.title?.trim() ||
+    "Nota";
+  const crumb: { label: string; run?: () => void; bold?: boolean }[] = [];
+  if (view === "notes") {
+    if (tagPage) {
+      crumb.push({ label: "Tags" });
+      crumb.push({ label: `#${tagPage}`, bold: true });
+    } else if (isBook && activeNotebook) {
+      crumb.push({ label: "Livros" });
+      crumb.push({
+        label: activeNotebook.name,
+        bold: !openEntryId,
+        run: openEntryId ? () => selectNotebook(activeNotebook.id) : undefined,
+      });
+      if (openEntryId) crumb.push({ label: openTitle, bold: true });
+    } else if (isMcp && activeNotebook) {
+      crumb.push({ label: "Projetos" });
+      crumb.push({
+        label: activeNotebook.name,
+        bold: !openEntryId,
+        run: openEntryId ? () => selectNotebook(activeNotebook.id) : undefined,
+      });
+      if (openEntryId) crumb.push({ label: openTitle, bold: true });
+    } else if (openEntryId) {
+      crumb.push({
+        label: activeNotebook && activeNotebookId !== ALL_NOTEBOOKS ? activeNotebook.name : "Recentes",
+        run:
+          activeNotebook && activeNotebookId !== ALL_NOTEBOOKS
+            ? () => selectNotebook(activeNotebook.id)
+            : openRecents,
+      });
+      crumb.push({ label: openTitle, bold: true });
+    } else if (activeNotebook) {
+      crumb.push({ label: "Cadernos" });
+      crumb.push({ label: activeNotebook.name, bold: true });
+    } else {
+      crumb.push({ label: "Recentes", bold: true });
+    }
+  } else {
+    const names: Record<string, string> = {
+      map: "Mapa",
+      writing: "Estatísticas",
+      calendar: "Calendário",
+      settings: "Configurações",
+      vault: "Google Drive",
+      lab: "Laboratório",
+    };
+    crumb.push({ label: names[view] ?? "", bold: true });
+  }
 
   // Estado do cofre no pe da sidebar: trabalho em curso, falha ou o modo atual.
   // Sem token (aba nova, sessao vencida) o cofre continua aberto no cache e o
@@ -1473,7 +1532,9 @@ export function App() {
         : precisaReconectar
           ? "reconectar"
           : "local";
-  const syncState = vaultWork.error
+  const syncState = driveScopeDenied
+    ? "warn"
+    : vaultWork.error
     ? "warn"
     : vaultWork.running
       ? "busy"
@@ -1484,7 +1545,7 @@ export function App() {
           : "local";
 
   return (
-    <div className={navOpen ? "app" : "app app--collapsed"}>
+    <div className={`app app--workspace${navOpen ? "" : " app--collapsed"}`}>
       {WorkerKeepAlive && (
         <Suspense fallback={null}>
           <WorkerKeepAlive />
@@ -1535,343 +1596,172 @@ export function App() {
       )}
       <OfflineBanner />
 
-      {navOpen && (
-        <aside className="sidebar" aria-label="Navegação principal">
-          <div className="sidebar-brand-row">
-            <div className={brandClass("brand")}>
-              {BRAND.name}
-              <small>tinta e papel</small>
-            </div>
-          </div>
-          <div className="sidebar-top">
-            <NotebookSwitcher
-              notebooks={notebooks}
-              activeId={activeNotebookId}
-              onSelect={selectNotebook}
-              onCreate={() => {
-                closeDrawer();
-                setNotebookDialog({ mode: "create" });
-              }}
-              onCreateBook={() => {
-                closeDrawer();
-                setBookDialog({});
-              }}
-              onBookSettings={(notebook) => {
-                closeDrawer();
-                setBookDialog({ notebook });
-              }}
-              onRename={(notebook) => {
-                closeDrawer();
-                setNotebookDialog({ mode: "rename", notebook });
-              }}
-              onDelete={(notebook) => {
-                closeDrawer();
-                deleteNotebook(notebook);
-              }}
-            />
-          </div>
-
-          {!isMcp && (
-            <button
-              type="button"
-              className="sidebar-new"
-              onClick={() => void createNote()}
-              aria-label={isBook ? "Novo capítulo" : "Nova nota"}
-              title={isBook ? "Novo capítulo" : "Nova nota"}
-            >
-              <PlusIcon size={15} />
-              <span>{isBook ? "Novo capítulo" : "Nova nota"}</span>
-            </button>
-          )}
-
-          {/* O menu e a lista do escopo. No caderno de projetos (MCP) a
-              lista da sidebar sao os proprios projetos: cada um no seu
-              lugar, abrir um escopa a area principal. Nas listas comuns a
-              busca, tags e arquivadas ficam no topo da propria lista. */}
-          {isBook && activeNotebook ? (
-            <BookSidebar
-              book={activeNotebook}
-              chapters={bookChapters}
-              loading={bookChaptersLoading}
-              activeChapterId={openEntryId}
-              onOpen={(id) => {
-                setOpenEntryId(id);
-                setView("notes");
-                closeDrawer();
-              }}
-              onCreate={(kind) => void createBookChapter(kind)}
-              onReorder={(source, target) => void reorderBookChapters(source, target)}
-            />
-          ) : isMcp ? (
-            <ProjectList
-              index={projectsData.index}
-              node={pjNode}
-              onSelect={(node) => {
-                setPjNode(node);
-                setOpenEntryId(null);
-                setView("notes");
-                closeDrawer();
-              }}
-              icons={{}}
-              loading={projectsData.loading}
-              error={projectsData.error}
-            />
-          ) : (
-            <NoteList
-              refreshKey={refreshKey}
-              activeId={openEntryId}
-              failures={failures}
-              notebookId={activeNotebookId}
-              notebooks={notebooks}
-              unsynced={vaultNeedsYou}
-              autoSearch={pendingSearch}
-              onSearchOpened={() => setPendingSearch(false)}
-              onOpen={(id) => openNote(id)}
-              onOpenInNewTab={
-                isMcp ? undefined : (id, title) => openNoteInNewTab(id, title)
-              }
-              onManageTags={() => {
-                closeDrawer();
-                setTagsOpen(true);
-              }}
-              onMutated={(removed) => {
-                closeTabsFor(removed);
-                refresh();
-              }}
-            />
-          )}
-
-          {/* No celular a gaveta leva as telas e a importacao; no desktop
-              essas acoes moram na barra do app. */}
-          {compact && (
-            <nav className="sidebar-screens" aria-label="Telas do dyarium">
-              <button
-                type="button"
-                className={view === "vault" ? "foot-item foot-item--active" : "foot-item"}
-                onClick={() => openView("vault")}
-                aria-label="Google Drive"
-                aria-pressed={view === "vault"}
-                title="Google Drive"
-              >
-                <Icon name={vaultNeedsYou ? "cloud-off" : "cloud"} size={16} className={vaultNeedsYou ? "appbar-cloud--off" : undefined} />
-                <span>Google Drive</span>
-              </button>
-              <div className="sidebar-import" ref={importMenuRef}>
-                <button
-                  type="button"
-                  className={importMenuOpen ? "foot-item foot-item--active" : "foot-item"}
-                  onClick={() => setImportMenuOpen((open) => !open)}
-                  aria-label="Importar"
-                  aria-haspopup="menu"
-                  aria-expanded={importMenuOpen}
-                  title="Importar"
-                >
-                  <Icon name="server" size={16} />
-                  <span>Importar</span>
-                </button>
-                {importMenuOpen && (
-                  <div className="app-bar-popover app-bar-popover--up" role="menu" aria-label="Importar">
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="menu-item"
-                      onClick={() => {
-                        setImportMenuOpen(false);
-                        setImportServerOpen(true);
-                      }}
-                    >
-                      De um servidor
-                    </button>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="menu-item"
-                      onClick={() => {
-                        setImportMenuOpen(false);
-                        setImportOpen(true);
-                      }}
-                    >
-                      Do Notion
-                    </button>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="menu-item"
-                      onClick={() => {
-                        setImportMenuOpen(false);
-                        epubInputRef.current?.click();
-                      }}
-                      disabled={epubBusy}
-                    >
-                      EPUB
-                    </button>
-                  </div>
-                )}
-              </div>
-              {footerItems.map((item) => (
-                <button
-                  key={item.key}
-                  type="button"
-                  className={item.active ? "foot-item foot-item--active" : "foot-item"}
-                  onClick={item.onPress}
-                  aria-label={item.label}
-                  aria-pressed={item.key === "logout" ? undefined : item.active}
-                  title={item.label}
-                >
-                  {item.icon}
-                  <span>{item.label}</span>
-                </button>
-              ))}
-            </nav>
-          )}
-
-          <div className="sidebar-foot">
-            <button
-              type="button"
-              className="sidebar-sync"
-              data-state={syncState}
-              onClick={() => openView("vault")}
-              aria-label={`Cofre: ${syncLabel}`}
-              title={syncLabel}
-            >
-              <Icon name={syncState === "warn" ? "cloud-off" : "cloud"} size={14} />
-              <span>{syncLabel}</span>
-            </button>
-            <NotificationsMenu refreshKey={refreshKey} onOpen={(id) => openNote(id)} />
-          </div>
+      {(navOpen || !compact) && (
+        <aside className="sidebar sidebar--workspace" aria-label="Navegação principal">
+          <WorkspaceTree
+            notebooks={notebooks}
+            entries={workspaceIndex.entries}
+            tags={workspaceIndex.tags}
+            activeNotebookId={treeNotebookId}
+            activeTag={tagPage}
+            activeNoteId={openEntryId}
+            view={
+              view === "lab" ? "notes" : view === "settings" && settingsTab === "dados" ? "trash" : view
+            }
+            refreshKey={refreshKey}
+            syncLabel={syncLabel}
+            syncState={syncState}
+            collapsed={!compact && !navOpen}
+            onToggleCollapsed={() => setNavOpen((open) => !open)}
+            focusSearchKey={focusSearchKey}
+            notifications={<NotificationsMenu refreshKey={refreshKey} onOpen={(id) => openNote(id)} />}
+            onOpenRecents={openRecents}
+            onOpenNotebook={selectNotebook}
+            onOpenTag={openTag}
+            onOpenNote={openNote}
+            onOpenChapter={openBookChapter}
+            onOpenView={(next) => {
+              if (next === "notes") openRecents();
+              else if (next !== "trash") openView(next);
+            }}
+            onOpenSettings={() => openView("settings")}
+            onOpenTrash={openTrash}
+            onOpenVault={() => openView("vault")}
+            onNewNote={() => void createNote()}
+            onNewNotebook={() => {
+              closeDrawer();
+              setNotebookDialog({ mode: "create" });
+            }}
+            onNewBook={() => {
+              closeDrawer();
+              setBookDialog({});
+            }}
+            onNewProject={() => notify("Criar projeto chega na próxima lane.", "info")}
+            onImportEpub={() => epubInputRef.current?.click()}
+            onRenameNotebook={(notebook) => {
+              closeDrawer();
+              setNotebookDialog({ mode: "rename", notebook });
+            }}
+            onDeleteNotebook={(notebook) => {
+              closeDrawer();
+              deleteNotebook(notebook);
+            }}
+          />
         </aside>
       )}
 
       <main className="workspace" aria-label="Conteúdo">
         {!compact && (
           <header className="app-bar" aria-label="Ações globais">
-            <button
-              type="button"
-              className="app-bar-action app-bar-menu"
-              onClick={() => setNavOpen((open) => !open)}
-              aria-label={navOpen ? "Recolher menu" : "Expandir menu"}
-              aria-expanded={navOpen}
-              title={navOpen ? "Recolher menu" : "Expandir menu"}
-            >
-              <MenuIcon size={16} />
-            </button>
-            <nav className="app-bar-nav" aria-label="Telas do dyarium">
-              {appBarTabs.map((item) => (
-                <button
-                  key={item.key}
-                  type="button"
-                  className={
-                    item.active ? "app-bar-tab app-bar-tab--active" : "app-bar-tab"
-                  }
-                  onClick={item.onPress}
-                  aria-pressed={item.active}
-                  title={item.label}
-                >
-                  {item.label}
-                </button>
+            <nav className="ws-crumb" aria-label="Trilha">
+              {crumb.map((item, index) => (
+                <span key={`${item.label}-${index}`} className="ws-crumb-item">
+                  {index > 0 ? <span className="ws-crumb-sep">/</span> : null}
+                  {item.run && !item.bold ? (
+                    <button type="button" className="ws-crumb-link" onClick={item.run}>
+                      {item.label}
+                    </button>
+                  ) : (
+                    <b className="ws-crumb-here">{item.label}</b>
+                  )}
+                </span>
               ))}
             </nav>
             <div className="app-bar-actions">
+              {view === "notes" && openEntryId && !isMcp ? (
+                <button
+                  type="button"
+                  className="app-bar-action app-bar-action--labeled"
+                  onClick={() =>
+                    isBook
+                      ? setChapterPanelKey((key) => key + 1)
+                      : setNotePanelKey((key) => key + 1)
+                  }
+                  aria-label="Painel"
+                  title="Ficha da nota"
+                >
+                  <Icon name="panel" size={16} />
+                  <span className="app-bar-action-label">Painel</span>
+                </button>
+              ) : null}
               {!isMcp && (
-                <>
+                <div className="app-bar-menu-wrap" ref={importMenuRef}>
                   <button
                     type="button"
                     className={
-                      view === "vault"
+                      importMenuOpen
                         ? "app-bar-action app-bar-action--labeled app-bar-action--active"
                         : "app-bar-action app-bar-action--labeled"
                     }
-                    onClick={() => openView("vault")}
-                    aria-label="Google Drive"
-                    aria-pressed={view === "vault"}
-                    title={`Google Drive · ${syncLabel}`}
+                    onClick={() => setImportMenuOpen((open) => !open)}
+                    aria-label="Importar"
+                    aria-haspopup="menu"
+                    aria-expanded={importMenuOpen}
+                    title="Importar"
                   >
-                    <Icon name={vaultNeedsYou ? "cloud-off" : "cloud"} size={16} className={vaultNeedsYou ? "appbar-cloud--off" : undefined} />
-                    <span className="app-bar-action-label">Drive</span>
-                    <span
-                      className="app-bar-dot"
-                      data-state={
-                        vaultNeedsYou
-                          ? "warn"
-                          : driveLive === "connected"
-                            ? "ok"
-                            : "local"
-                      }
-                      aria-hidden="true"
-                    />
+                    <Icon name="server" size={16} />
+                    <span className="app-bar-action-label">Importar</span>
                   </button>
-                  <div className="app-bar-menu-wrap" ref={importMenuRef}>
-                    <button
-                      type="button"
-                      className={
-                        importMenuOpen
-                          ? "app-bar-action app-bar-action--labeled app-bar-action--active"
-                          : "app-bar-action app-bar-action--labeled"
-                      }
-                      onClick={() => setImportMenuOpen((open) => !open)}
-                      aria-label="Importar"
-                      aria-haspopup="menu"
-                      aria-expanded={importMenuOpen}
-                      title="Importar"
-                    >
-                      <Icon name="server" size={16} />
-                      <span className="app-bar-action-label">Importar</span>
-                    </button>
-                    {importMenuOpen && (
-                      <div className="app-bar-popover" role="menu" aria-label="Importar">
-                        <button
-                          type="button"
-                          role="menuitem"
-                          className="menu-item"
-                          onClick={() => {
-                            setImportMenuOpen(false);
-                            setImportServerOpen(true);
-                          }}
-                        >
-                          De um servidor
-                        </button>
-                        <button
-                          type="button"
-                          role="menuitem"
-                          className="menu-item"
-                          onClick={() => {
-                            setImportMenuOpen(false);
-                            setImportOpen(true);
-                          }}
-                        >
-                          Do Notion
-                        </button>
-                        <button
-                          type="button"
-                          role="menuitem"
-                          className="menu-item"
-                          onClick={() => {
-                            setImportMenuOpen(false);
-                            epubInputRef.current?.click();
-                          }}
-                          disabled={epubBusy}
-                        >
-                          EPUB
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                </>
+                  {importMenuOpen && (
+                    <div className="app-bar-popover" role="menu" aria-label="Importar">
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="menu-item"
+                        onClick={() => {
+                          setImportMenuOpen(false);
+                          setImportServerOpen(true);
+                        }}
+                      >
+                        De um servidor
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="menu-item"
+                        onClick={() => {
+                          setImportMenuOpen(false);
+                          setImportOpen(true);
+                        }}
+                      >
+                        Do Notion
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="menu-item"
+                        onClick={() => {
+                          setImportMenuOpen(false);
+                          epubInputRef.current?.click();
+                        }}
+                        disabled={epubBusy}
+                      >
+                        EPUB
+                      </button>
+                    </div>
+                  )}
+                </div>
               )}
               <button
                 type="button"
-                className={
-                  view === "settings"
-                    ? "app-bar-action app-bar-action--labeled app-bar-action--active"
-                    : "app-bar-action app-bar-action--labeled"
-                }
-                onClick={() => openView("settings")}
-                aria-label="Configurações"
-                aria-pressed={view === "settings"}
-                title="Configurações"
+                className="app-bar-action"
+                onClick={() => {
+                  setNavOpen(true);
+                  setFocusSearchKey((key) => key + 1);
+                }}
+                aria-label="Buscar"
+                title="Buscar (⌘K)"
               >
-                <SettingsIcon size={16} />
-                <span className="app-bar-action-label">Configurações</span>
+                <Icon name="search" size={16} />
+              </button>
+              <button
+                type="button"
+                className="app-bar-action"
+                onClick={() => setHelpOpen(true)}
+                aria-label="Atalhos"
+                title="Atalhos"
+              >
+                ?
               </button>
             </div>
           </header>
@@ -1888,11 +1778,7 @@ export function App() {
               chapters={bookChapters}
               loading={bookChaptersLoading}
               activeChapterId={openEntryId}
-              onOpenChapter={(id) => {
-                setOpenEntryId(id);
-                setView("notes");
-                closeDrawer();
-              }}
+              onOpenChapter={(id) => openBookChapter(activeNotebook.id, id)}
               onCloseChapter={() => setOpenEntryId(null)}
               onCloseBook={() => selectNotebook(ALL_NOTEBOOKS)}
               onCreateChapter={(kind) => void createBookChapter(kind)}
@@ -1900,6 +1786,7 @@ export function App() {
               onReorderChapter={(source, target) => void reorderBookChapters(source, target)}
               onChanged={refresh}
               onOpenSettings={() => setBookDialog({ notebook: activeNotebook })}
+              panelSignal={chapterPanelKey}
             />
           ) : view === "notes" ? (
             <div className="notes-shell">
@@ -1968,6 +1855,7 @@ export function App() {
                     onOpenEntry={(id) => openNote(id)}
                     onOpenMap={() => openView("map")}
                     notebooks={notebooks}
+                    asideSignal={notePanelKey}
                   />
                 ) : isMcp ? (
                   // Caderno de projetos MCP: a lista da sidebar sao os projetos;
@@ -1988,9 +1876,30 @@ export function App() {
                     />
                   </div>
                 ) : (
-                  <HomeStart
+                  <WorkspacePage
+                    scope={workspaceScope}
+                    entries={workspaceIndex.entries}
+                    tags={workspaceIndex.tags}
+                    notebooks={notebooks}
+                    loading={workspaceIndex.loading}
+                    onOpenNote={openNote}
+                    onOpenNoteInNewTab={(id, title) => openNoteInNewTab(id, title)}
+                    onMutated={(removed) => closeTabsFor(removed)}
                     onNewNote={() => void createNote()}
-                    onOpenAnalysis={() => openView("writing")}
+                    onChanged={refresh}
+                    onOpenTag={openTag}
+                    onOpenTagManager={() => setTagsOpen(true)}
+                    onRenameNotebook={async (notebook, name) => {
+                      try {
+                        await api.updateNotebook(notebook.id, { name });
+                        refresh();
+                      } catch {
+                        notify("Não foi possível renomear o caderno.", "error");
+                        throw new Error("rename");
+                      }
+                    }}
+                    onConvertToBook={(notebook) => setBookDialog({ notebook })}
+                    onDeleteNotebook={deleteNotebook}
                   />
                 )}
               </div>
@@ -2039,6 +1948,7 @@ export function App() {
             <div className="page">
               <SettingsView
                 refreshKey={refreshKey}
+                initialTab={settingsTab}
                 onBack={goBack}
                 onDataChanged={refresh}
                 onOpenLab={LAB_ENABLED ? () => openView("lab") : undefined}
@@ -2126,6 +2036,43 @@ export function App() {
           onOpenEntry={openNotionEntry}
         />
       )}
+
+      {helpOpen ? (
+        <div
+          className="modal-backdrop"
+          role="presentation"
+          onMouseDown={() => setHelpOpen(false)}
+        >
+          <div
+            className="modal-card"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Atalhos"
+            onMouseDown={(event) => event.stopPropagation()}
+          >
+            <h2 className="modal-title">Atalhos</h2>
+            <ul className="ws-help-list">
+              <li>
+                <kbd>⌘K</kbd> buscar
+              </li>
+              <li>
+                <kbd>Esc</kbd> fechar
+              </li>
+              <li>
+                <kbd>⋯</kbd> ações da nota
+              </li>
+              <li>
+                <kbd>Painel</kbd> ficha da nota
+              </li>
+            </ul>
+            <div className="modal-actions">
+              <button type="button" className="button button--primary" onClick={() => setHelpOpen(false)}>
+                Fechar
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

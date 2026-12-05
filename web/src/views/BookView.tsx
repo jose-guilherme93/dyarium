@@ -55,6 +55,8 @@ interface BookViewProps {
   /** So a contagem de um capitulo mudou; a lista nao deve ser recarregada. */
   onWordsSaved?: (entryId: string, words: number) => void;
   onOpenSettings: () => void;
+  /** Contador da barra do app: abre o painel do capitulo ativo. */
+  panelSignal?: number;
 }
 
 /** Casa do livro e workspace de escrita. Os capitulos ficam na sidebar. */
@@ -72,6 +74,7 @@ export function BookView({
   onChanged,
   onWordsSaved,
   onOpenSettings,
+  panelSignal = 0,
 }: BookViewProps) {
   const [reading, setReading] = useState<BookExportInput | null>(null);
   const [exportInput, setExportInput] = useState<BookExportInput | null>(null);
@@ -349,6 +352,7 @@ export function BookView({
             onFocusChange={setFocus}
             onChanged={onChanged}
             onWordsSaved={onWordsSaved}
+            panelSignal={panelSignal}
             onDeleted={() => {
               onCloseChapter();
               onChanged();
