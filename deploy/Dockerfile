@@ -48,6 +48,7 @@ FROM debian:bookworm-slim AS whisper
 ARG WHISPER_REPO=https://github.com/ggml-org/whisper.cpp
 ARG WHISPER_REF=v1.9.5
 ARG BUILD_JOBS=2
+ARG TARGETARCH
 # Ordena as etapas pesadas: o frontend termina antes de o whisper compilar,
 # para web e C++ nao disputarem a RAM ao mesmo tempo no BuildKit.
 COPY --from=web /web/dist /tmp/web-dist
@@ -56,9 +57,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 RUN git clone --depth 1 --branch "${WHISPER_REF}" "${WHISPER_REPO}" /whisper
 WORKDIR /whisper
+# No arm64 o ggml detecta SME/SVE do runner e gera um -march que o assembler
+# do bookworm nao aceita. Desliga a deteccao nativa so nessa arch; amd64
+# continua usando AVX2/AVX512 para nao perder desempenho.
 RUN cmake -B build -DCMAKE_BUILD_TYPE=Release \
     -DBUILD_SHARED_LIBS=OFF \
     -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_EXAMPLES=ON \
+    -DGGML_NATIVE=$([ "${TARGETARCH}" = "arm64" ] && echo OFF || echo ON) \
     && cmake --build build --config Release -j"${BUILD_JOBS}" --target whisper-cli
 
 # ---- llama.cpp: build llama-server for the embedded local analysis --------
@@ -93,6 +98,7 @@ RUN mkdir -p build/bin && \
             -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_APP=OFF \
             -DLLAMA_BUILD_TOOLS=ON -DLLAMA_BUILD_SERVER=ON -DLLAMA_BUILD_UI=OFF \
             -DLLAMA_USE_PREBUILT_UI=OFF \
+            -DGGML_NATIVE=$([ "${TARGETARCH}" = "arm64" ] && echo OFF || echo ON) \
         && cmake --build build --config Release -j"${BUILD_JOBS}" --target llama-server; \
     else \
         printf '#!/bin/sh\necho "llama.cpp embutido nao foi compilado nesta imagem (WITH_LLAMA=0)" >&2\nexit 1\n' \
@@ -103,10 +109,12 @@ RUN mkdir -p build/bin && \
 # ---- Litestream: optional continuous replication -------------------------
 FROM debian:bookworm-slim AS litestream
 ARG LITESTREAM_VERSION=0.5.17
+ARG TARGETARCH
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl \
     && rm -rf /var/lib/apt/lists/*
-RUN curl -fsSL -o /tmp/litestream.tar.gz \
-    "https://github.com/benbjohnson/litestream/releases/download/v${LITESTREAM_VERSION}/litestream-${LITESTREAM_VERSION}-linux-x86_64.tar.gz" \
+RUN arch="$([ "${TARGETARCH}" = "arm64" ] && echo arm64 || echo x86_64)"; \
+    curl -fsSL -o /tmp/litestream.tar.gz \
+    "https://github.com/benbjohnson/litestream/releases/download/v${LITESTREAM_VERSION}/litestream-${LITESTREAM_VERSION}-linux-${arch}.tar.gz" \
     && tar -C /usr/local/bin -xzf /tmp/litestream.tar.gz litestream
 
 # ---- Dev: Go toolchain with air for hot reload ---------------------------
