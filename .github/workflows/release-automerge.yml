@@ -18,7 +18,9 @@ jobs:
     steps:
       - name: Ligar auto-merge
         env:
-          GH_TOKEN: ${{ github.token }}
+          # O merge precisa ser feito com o PAT: um push feito pelo
+          # GITHUB_TOKEN nao dispara o workflow de release.
+          GH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
           PR: ${{ github.event.pull_request.number }}
         run: |
           if gh pr merge "$PR" --repo "$GITHUB_REPOSITORY" --merge --auto; then

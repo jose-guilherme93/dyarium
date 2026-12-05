@@ -43,9 +43,10 @@ write** e **Pull requests: read and write**. O workflow usa o PAT quando ele
 existe e cai para o `GITHUB_TOKEN` quando nao existe.
 
 O `release-automerge.yml` e o fallback: quando o PR de release abre, ele liga o
-auto-merge com o `GITHUB_TOKEN` e o merge acontece sozinho depois dos checks
-obrigatorios. Assim o release nao fica parado se o release-please nao ligar o
-auto-merge.
+auto-merge com o PAT (`RELEASE_PLEASE_TOKEN`), nao com o `GITHUB_TOKEN`. O merge
+precisa ser atribuido ao PAT para disparar o workflow de release; um push feito
+pelo `GITHUB_TOKEN` nao dispara workflows. O merge acontece depois dos checks
+obrigatorios.
 
 ## Smoke de producao
 
