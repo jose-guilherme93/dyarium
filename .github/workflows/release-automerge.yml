@@ -1,0 +1,33 @@
+name: Release auto-merge
+
+# Fallback do release-please: liga o auto-merge no PR de release quando o
+# proprio release-please nao liga. O merge so acontece depois dos checks
+# obrigatorios da main (go, web, mobile e Workers Builds).
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  automerge:
+    if: startsWith(github.head_ref, 'release-please--')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ligar auto-merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          if gh pr merge "$PR" --repo "$GITHUB_REPOSITORY" --merge --auto; then
+            exit 0
+          fi
+          state="$(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" \
+            --json autoMergeRequest --jq '.autoMergeRequest')"
+          if [ -z "$state" ] || [ "$state" = "null" ]; then
+            echo "auto-merge nao foi habilitado"
+            exit 1
+          fi
+          echo "auto-merge ja estava habilitado"

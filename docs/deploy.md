@@ -42,6 +42,11 @@ fine-grained com acesso ao repositorio e permissoes de **Contents: read and
 write** e **Pull requests: read and write**. O workflow usa o PAT quando ele
 existe e cai para o `GITHUB_TOKEN` quando nao existe.
 
+O `release-automerge.yml` e o fallback: quando o PR de release abre, ele liga o
+auto-merge com o `GITHUB_TOKEN` e o merge acontece sozinho depois dos checks
+obrigatorios. Assim o release nao fica parado se o release-please nao ligar o
+auto-merge.
+
 ## Smoke de producao
 
 `production-smoke.yml` roda a cada 30 minutos e tambem por `workflow_dispatch`.
