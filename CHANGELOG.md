@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.13.1](https://github.com/jose-guilherme93/dyarium/compare/v0.13.0...v0.13.1) (2026-12-05)
+
+
+### Bug Fixes
+
+* **deploy:** compila whisper e llama no arm64 sem -march nativo ([d8d143d](https://github.com/jose-guilherme93/dyarium/commit/d8d143dc6aedb3c4f7eaac9e922205fd4ca520c8))
+* **deploy:** compila whisper e llama no arm64 sem -march nativo ([052e6cd](https://github.com/jose-guilherme93/dyarium/commit/052e6cdbe9c5c7b8d1de7f3c8dfbc60511e5ee7c))
+
 ## [0.13.0](https://github.com/jose-guilherme93/dyarium/compare/v0.12.0...v0.13.0) (2026-12-05)
 
 
