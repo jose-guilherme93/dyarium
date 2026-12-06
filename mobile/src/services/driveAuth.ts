@@ -472,6 +472,19 @@ export function driveProfile(): GoogleProfile | null {
   return profile;
 }
 
+/**
+ * O Google recusou o token atual (sessao vencida ou escopo antigo). Derruba o
+ * token local para a tela pedir login de novo; a biblioteca do aparelho nao e
+ * tocada.
+ */
+export async function expireDriveSession(): Promise<void> {
+  await hydrate();
+  await clearSession();
+  expired = true;
+  await writeSecret(EXPIRED_KEY, '1');
+  notify();
+}
+
 export async function disconnectDrive(): Promise<void> {
   await hydrate();
   // Sair neste aparelho nao revoga a concessao Google: revogar o token derruba

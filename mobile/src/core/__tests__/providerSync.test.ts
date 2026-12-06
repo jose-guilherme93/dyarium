@@ -41,6 +41,15 @@ describe('importar do servidor', () => {
     expect(JSON.stringify(imported)).not.toContain('api_key');
   });
 
+  it('reconhece os endpoints do OpenCode que a web tambem oferece', () => {
+    expect(presetFromServer('openai', 'https://opencode.ai/inference/openai/v1', '')).toBe(
+      'opencodeZen',
+    );
+    expect(presetFromServer('openai', 'https://opencode.ai/inference/go/openai/v1', '')).toBe(
+      'opencodeGo',
+    );
+  });
+
   it('URL fora dos presets vira personalizado', () => {
     expect(
       presetFromServer('openai', 'https://meu-provedor.local/v1', ''),

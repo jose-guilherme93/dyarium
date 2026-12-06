@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { File, Paths } from 'expo-file-system';
 import * as Legacy from 'expo-file-system/legacy';
+import Constants from 'expo-constants';
 import { useFocusEffect } from 'expo-router';
 import { back } from '@/services/appNavigation';
 import * as Sharing from 'expo-sharing';
@@ -30,6 +31,9 @@ import { formatBytes, formatDuration } from '@/core/format';
 import { buildMetricsReport, type AnalysisFact } from '@/core/metrics';
 import { buildMetricsSnapshot } from '@/core/metricsSnapshot';
 import { installedAnalysisModels } from '@/services/analysisModels';
+import { downloadUpdate, restartWithUpdate, runningUpdate, shortUpdateId, updatesEnabled } from '@/services/updates';
+import { lastVaultFailure } from '@/services/driveVault';
+import { vaultErrorDetail } from '@/core/vaultError';
 import {
   listAnalysisRuns,
   listCachedAnalyses,
@@ -198,6 +202,11 @@ export default function DiagnosticsScreen() {
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState('');
   const [diagnosticsOn, setDiagnosticsOn] = useState(() => diagnosticsEnabled());
+  const [update, setUpdate] = useState(() => runningUpdate());
+  const [vault, setVault] = useState(() => vaultErrorDetail(lastVaultFailure()));
+  const [updateCheck, setUpdateCheck] = useState<'idle' | 'checking' | 'ready' | 'none' | 'error'>(
+    'idle',
+  );
 
   useEffect(() => {
     void readDiagnosticsEnabled().then(setDiagnosticsOn);
@@ -241,6 +250,7 @@ export default function DiagnosticsScreen() {
   useFocusEffect(
     useCallback(() => {
       void load();
+      setVault(vaultErrorDetail(lastVaultFailure()));
     }, [load]),
   );
 
@@ -254,6 +264,13 @@ export default function DiagnosticsScreen() {
     [recordings, facts],
   );
   const analysisBytes = analysisModels.reduce((sum, model) => sum + model.bytes, 0);
+
+  const checkUpdates = useCallback(async () => {
+    setUpdateCheck('checking');
+    const outcome = await downloadUpdate();
+    setUpdate(() => runningUpdate());
+    setUpdateCheck(outcome);
+  }, []);
 
   const exportJson = useCallback(async () => {
     setExporting(true);
@@ -341,6 +358,38 @@ export default function DiagnosticsScreen() {
               accessibilityState={{ checked: diagnosticsOn }}
             />
           </View>
+        </Card>
+
+        <Card style={styles.card}>
+          <Text style={styles.cardTitle}>Atualização</Text>
+          <Row label="Versão" value={String(Constants.expoConfig?.version ?? '—')} />
+          <Row label="Canal" value={update.channel ?? 'local'} />
+          <Row
+            label="Bundle"
+            value={`${shortUpdateId(update.id)}${update.embedded ? ' · embutido' : ''}`}
+          />
+          <Row label="Runtime" value={shortUpdateId(update.runtime)} />
+          <Row label="Cofre" value={vault || 'ok'} />
+          <Button
+            label={
+              updateCheck === 'checking'
+                ? 'Procurando...'
+                : updateCheck === 'ready'
+                  ? 'Pronta · reiniciar'
+                  : updateCheck === 'none'
+                    ? 'Sem novidade'
+                    : updateCheck === 'error'
+                      ? 'Falhou · tentar'
+                      : 'Procurar atualização'
+            }
+            variant="secondary"
+            loading={updateCheck === 'checking'}
+            disabled={!updatesEnabled() || updateCheck === 'checking'}
+            onPress={() => {
+              if (updateCheck === 'ready') void restartWithUpdate();
+              else void checkUpdates();
+            }}
+          />
         </Card>
 
         <SummaryCard summary={local} />

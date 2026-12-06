@@ -2,9 +2,14 @@
  * Configuracao do Expo.
  *
  * O `app.json` continua sendo a fonte unica da versao e das opcoes do app. Este
- * arquivo so entra para o build de emulador: o APK normal e arm64 (o aparelho),
- * e o emulador x86_64 precisa da ABI x86_64. Sem `DYARIUM_EMULATOR=1`, a
- * configuracao devolvida e exatamente a do `app.json`.
+ * arquivo so muda tres coisas:
+ *
+ * - a identidade de desenvolvimento (nome, pacote, esquema e icones proprios),
+ *   para o app de dev conviver com o publicado no mesmo celular;
+ * - os esquemas de retorno do login Google, que saem do client id;
+ * - a ABI do build de emulador (x86_64), sem afetar o APK normal (arm64).
+ *
+ * Sem nenhuma dessas variaveis, a configuracao devolvida e a do `app.json`.
  */
 const appJson = require('./app.json');
 
@@ -31,6 +36,47 @@ function googleSchemes() {
   return schemes;
 }
 
+/**
+ * Perfis que instalam o app com a identidade de desenvolvimento.
+ *
+ * O DYARIUM_DEV=1 e a mesma chave usada pelo `npx expo start` e pelo `eas
+ * update`, para o bundle de dev continuar apontando para o pacote e o esquema
+ * de dev.
+ */
+const DEV_PROFILES = ['development', 'emulator', 'emulator-ota', 'device'];
+const DEV_NAME = 'dyarium dev';
+const DEV_PACKAGE = 'com.dyarium.app.dev';
+const DEV_COLOR = '#b3642e';
+
+function withDevIdentity(expo) {
+  expo.name = DEV_NAME;
+  expo.icon = './assets/images/dev/icon.png';
+  // O dev nao registra o esquema do app publicado: dois pacotes com o mesmo
+  // `dyarium://` fariam o Android escolher um dos dois para o link.
+  const schemes = (Array.isArray(expo.scheme) ? expo.scheme : [expo.scheme ?? 'dyarium']).filter(
+    (scheme) => scheme !== 'dyarium',
+  );
+  expo.scheme = [...new Set([...schemes, 'dyarium-dev'])];
+  expo.ios = { ...expo.ios, bundleIdentifier: DEV_PACKAGE };
+  expo.android = {
+    ...expo.android,
+    package: DEV_PACKAGE,
+    adaptiveIcon: {
+      backgroundColor: DEV_COLOR,
+      backgroundImage: './assets/images/dev/android-icon-background.png',
+      foregroundImage: './assets/images/dev/android-icon-foreground.png',
+      monochromeImage: './assets/images/dev/android-icon-monochrome.png',
+    },
+  };
+  expo.web = { ...expo.web, favicon: './assets/images/dev/favicon.png' };
+  const splash = expo.plugins.find(
+    (plugin) => Array.isArray(plugin) && plugin[0] === 'expo-splash-screen',
+  );
+  if (splash?.[1]) splash[1] = { ...splash[1], image: './assets/images/dev/splash-icon.png' };
+  expo.extra = { ...(expo.extra ?? {}), devBuild: true };
+  return expo;
+}
+
 module.exports = () => {
   const expo = JSON.parse(JSON.stringify(appJson.expo));
   const existing = Array.isArray(expo.scheme) ? expo.scheme : [expo.scheme ?? 'dyarium'];
@@ -44,12 +90,13 @@ module.exports = () => {
     googleWebClientId: (process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID ?? '').trim(),
     sentryDsn: (process.env.EXPO_PUBLIC_SENTRY_DSN ?? '').trim(),
   };
-  // O build de desenvolvimento se identifica na gaveta do aparelho: o nome leva
-  // o sufixo para nao ser confundido com o app publicado. So o development
-  // client (perfil `development`/`emulator`) recebe.
+  // O build de desenvolvimento se identifica na gaveta do aparelho: nome,
+  // pacote e icone proprios, para conviver com o app publicado no mesmo celular
+  // sem um sobrescrever o outro. So os perfis de dev recebem.
   const perfil = process.env.EAS_BUILD_PROFILE ?? '';
-  if (perfil === 'development' || perfil === 'emulator' || process.env.DYARIUM_DEV === '1') {
-    expo.name = 'dyarium - dev';
+  const isDev = DEV_PROFILES.includes(perfil) || process.env.DYARIUM_DEV === '1';
+  if (isDev) {
+    withDevIdentity(expo);
   }
 
   if (process.env.DYARIUM_EMULATOR !== '1') return expo;

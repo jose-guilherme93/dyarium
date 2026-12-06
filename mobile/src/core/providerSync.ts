@@ -20,6 +20,8 @@ export function presetFromServer(
   localRuntime: string,
 ): string {
   if (localRuntime !== '') return 'custom';
+  if (baseUrl.includes('opencode.ai/inference/go')) return 'opencodeGo';
+  if (baseUrl.includes('opencode.ai/inference/openai')) return 'opencodeZen';
   if (provider === 'opencode') return 'custom';
   if (baseUrl.includes('openrouter.ai')) return 'openrouter';
   if (baseUrl.includes('generativelanguage.googleapis.com')) return 'google';

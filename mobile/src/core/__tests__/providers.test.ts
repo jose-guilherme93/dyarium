@@ -11,13 +11,37 @@ describe('provedores online', () => {
   it('traz os provedores que a web oferece, com endpoint compativel', () => {
     const ids = ANALYSIS_PROVIDERS.map((provider) => provider.id);
     expect(ids).toEqual(
-      expect.arrayContaining(['openrouter', 'groq', 'google', 'deepseek', 'mistral', 'xai', 'custom']),
+      expect.arrayContaining([
+        'openrouter',
+        'opencodeZen',
+        'opencodeGo',
+        'groq',
+        'google',
+        'deepseek',
+        'mistral',
+        'xai',
+        'custom',
+      ]),
     );
     for (const provider of ANALYSIS_PROVIDERS) {
       if (provider.id === 'custom') continue;
       expect(provider.baseUrl.startsWith('https://')).toBe(true);
       expect(provider.model).not.toBe('');
     }
+  });
+
+  it('OpenCode Zen e Go apontam para os mesmos endpoints da web', () => {
+    expect(analysisProviderById('opencodeZen')?.baseUrl).toBe(
+      'https://opencode.ai/inference/openai/v1',
+    );
+    expect(analysisProviderById('opencodeGo')?.baseUrl).toBe(
+      'https://opencode.ai/inference/go/openai/v1',
+    );
+    expect(analysisProviderById('opencodeZen')?.models).toContain('glm-5.3-flash-free');
+    expect(analysisProviderById('opencodeGo')?.models).toContain('glm-5.3');
+    expect(resolveAnalysisBaseUrl('opencodeZen', '')).toBe(
+      'https://opencode.ai/inference/openai/v1',
+    );
   });
 
   it('id desconhecido cai no personalizado em vez de estourar', () => {

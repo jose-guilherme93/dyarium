@@ -7,6 +7,13 @@
  *
  * Append-only: nunca edite uma migracao ja publicada; adicione uma nova. A
  * ordem da lista e a ordem de aplicacao e a versao so cresce.
+ *
+ * Com atualizacao OTA (expo-updates) o bundle de JS muda sem passar por loja, e
+ * um bundle mais antigo pode abrir um banco ja migrado por um mais novo
+ * (reinstalar um APK antigo, ou a atualizacao embutida no binario). Por isso a
+ * regra de uma versao: so adicione tabela, coluna e indice; nao remova nem
+ * reescreva o significado do que ja existe na mesma versao do produto. O codigo
+ * velho ignora o que nao conhece, e o banco nunca fica ilegivel.
  */
 
 /** Resultado de uma escrita, como o driver devolve. */
@@ -834,8 +841,8 @@ export const MIGRATIONS: Migration[] = [
 export const LATEST_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1]?.version ?? 0;
 
 /** Migracoes que ainda faltam aplicar, em ordem. */
-export function migrationsToRun(from: number): Migration[] {
-  return MIGRATIONS.filter((migration) => migration.version > from);
+export function migrationsToRun(from: number, migrations: Migration[] = MIGRATIONS): Migration[] {
+  return migrations.filter((migration) => migration.version > from);
 }
 
 /**
@@ -848,10 +855,11 @@ export function migrationsToRun(from: number): Migration[] {
 export async function applyMigrations(
   db: SchemaDb,
   inTransaction: (task: () => Promise<void>) => Promise<void>,
+  migrations: Migration[] = MIGRATIONS,
 ): Promise<number> {
   const row = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
   let version = row?.user_version ?? 0;
-  for (const migration of migrationsToRun(version)) {
+  for (const migration of migrationsToRun(version, migrations)) {
     await inTransaction(async () => {
       await migration.run(db);
       await db.execAsync(`PRAGMA user_version = ${migration.version}`);

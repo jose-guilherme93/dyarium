@@ -359,6 +359,17 @@ describe('retrato do cofre (state.enc v2)', () => {
     expect(notes[0].notebookId).toBe('notas-ao-acaso');
   });
 
+  it('leva para o Drive a nota que ja foi para um servidor proprio', () => {
+    // Cenario do dono: usou um dyarium proprio, as notas ja tem entry_id, e
+    // depois conecta a conta Google. O retrato nao filtra por servidor: toda
+    // nota local viva entra na uniao que sobe para o Drive.
+    const notes = stateNotesFromRecordings([
+      recording({ id: 'n1', entryId: 'entry-server-1', status: 'completed' }),
+      recording({ id: 'n2', entryId: 'entry-server-2', status: 'completed' }),
+    ]);
+    expect(notes.map((note) => note.id)).toEqual(['n1', 'n2']);
+  });
+
   it('nao leva nota apagada para o retrato v2', () => {
     expect(
       stateNotesFromRecordings([recording({ deletedAt: '2026-11-22T00:00:00.000Z' })]),

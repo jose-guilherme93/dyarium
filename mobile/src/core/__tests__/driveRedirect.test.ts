@@ -10,13 +10,13 @@ describe('redirect do app instalado', () => {
   it('deriva o esquema do client id, como o Google espera', () => {
     expect(reverseClientScheme(ANDROID)).toBe('com.googleusercontent.apps.123456-abcdef');
     expect(driveRedirectUriFor('android', ANDROID)).toBe(
-      'com.googleusercontent.apps.123456-abcdef://oauthredirect',
+      'com.googleusercontent.apps.123456-abcdef:/oauthredirect',
     );
   });
 
   it('e o mesmo nas duas plataformas nativas', () => {
     expect(driveRedirectUriFor('ios', ANDROID)).toBe(
-      'com.googleusercontent.apps.123456-abcdef://oauthredirect',
+      'com.googleusercontent.apps.123456-abcdef:/oauthredirect',
     );
   });
 

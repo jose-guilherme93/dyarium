@@ -14,6 +14,7 @@ const mockStore = {
   puts: [] as { name: string; bytes: Uint8Array }[],
   downloads: [] as string[],
   lists: [] as string[],
+  deleted: [] as string[],
 };
 
 const mockLocal = {
@@ -41,6 +42,14 @@ jest.mock('../driveClient', () => {
       mockStore.lists.push(folder);
       if (folder !== 'attachments-folder') return [];
       return [...mockStore.driveFiles.entries()].map(([id, file]) => ({ id, name: file.name }));
+    }
+    async delete(): Promise<void> {
+      mockStore.deleted.push('folder');
+    }
+    async findFolders(_root: string, name: string) {
+      // O cofre de teste tem uma pasta so.
+      if (name === 'Dyarium') return [{ id: 'root', name }];
+      return [];
     }
     async findChild(_root: string, name: string) {
       if (name === 'Dyarium') return { id: 'root', name, size: '0' };

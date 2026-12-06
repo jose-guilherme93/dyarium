@@ -1,4 +1,4 @@
-import { LATEST_SCHEMA_VERSION, MIGRATIONS, migrationsToRun, type SchemaDb } from '../schema';
+import { applyMigrations, LATEST_SCHEMA_VERSION, MIGRATIONS, migrationsToRun, type SchemaDb } from '../schema';
 
 /** Banco de mentira: guarda o SQL e responde o que a migracao pergunta. */
 function recordingDb(): { db: SchemaDb; sql: string[] } {
@@ -72,5 +72,59 @@ describe('schema local', () => {
     for (const migration of migrationsToRun(0)) await migration.run(db);
     expect(sql.length).toBeGreaterThan(0);
     for (const statement of sql) expect(statement.trim().length).toBeGreaterThan(0);
+  });
+
+  /** Banco de mentira com `user_version` de verdade, para testar a aplicacao. */
+  function versionedDb(start: number) {
+    let version = start;
+    const stamps: number[] = [];
+    const db: SchemaDb = {
+      execAsync: async (source) => {
+        const match = /PRAGMA user_version\s*=\s*(\d+)/.exec(source);
+        if (match) {
+          version = Number(match[1]);
+          stamps.push(version);
+        }
+      },
+      runAsync: async () => ({ lastInsertRowId: 0, changes: 0 }),
+      getFirstAsync: async () => ({ user_version: version }) as never,
+      getAllAsync: async () => [],
+    };
+    return { db, stamps, current: () => version };
+  }
+
+  const inTransaction = async (task: () => Promise<void>) => task();
+
+  it('nao toca em banco mais novo que o codigo (update antigo abrindo banco migrado)', async () => {
+    const { db, stamps, current } = versionedDb(LATEST_SCHEMA_VERSION + 3);
+    const applied = await applyMigrations(db, inTransaction);
+    expect(applied).toBe(LATEST_SCHEMA_VERSION + 3);
+    expect(current()).toBe(LATEST_SCHEMA_VERSION + 3);
+    expect(stamps).toEqual([]);
+  });
+
+  it('migracao que falha nao carimba a versao', async () => {
+    const { db, stamps, current } = versionedDb(0);
+    const migrations = [
+      { version: 1, run: async () => undefined },
+      {
+        version: 2,
+        run: async () => {
+          throw new Error('falhou');
+        },
+      },
+    ];
+    await expect(applyMigrations(db, inTransaction, migrations)).rejects.toThrow('falhou');
+    expect(current()).toBe(1);
+    expect(stamps).toEqual([1]);
+  });
+
+  it('aplicar de novo nao repete o que ja rodou', async () => {
+    const { db, stamps } = versionedDb(0);
+    await applyMigrations(db, inTransaction);
+    const first = stamps.length;
+    await applyMigrations(db, inTransaction);
+    expect(stamps.length).toBe(first);
+    expect(first).toBe(MIGRATIONS.length);
   });
 });
