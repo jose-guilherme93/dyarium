@@ -886,6 +886,10 @@ async function runTranscription(
 export async function retryTranscription(id: string): Promise<void> {
   const place = await transcriptionPlace();
   if (place.place === 'server') {
+    // Servidor escolhido mas ausente: nao ha fila para pedir e repetir aqui
+    // so criaria a mesma promessa vazia. A escolha e do usuario; a tela de
+    // processamento e quem a oferece.
+    if (place.needsServer) return;
     // A nota pertence ao servidor: tentar de novo e pedir a fila dele, nunca
     // rodar o motor do aparelho por conta propria.
     const recording = await getRecording(id);

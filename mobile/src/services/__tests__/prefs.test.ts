@@ -69,6 +69,18 @@ describe('preferencias locais', () => {
     });
   });
 
+  it('blob antigo com servidor escolhido, mas sem servidor, fica no aparelho', async () => {
+    mockFlags.set(
+      'dyarium.prefs',
+      JSON.stringify({ swipeAction: 'delete', localTranscription: false }),
+    );
+
+    await expect(loadPrefs()).resolves.toMatchObject({
+      transcriptionPlace: 'device',
+      analysisPlace: 'device',
+    });
+  });
+
   it('migra a versao 2 com servidor escolhido para o mesmo lugar', async () => {
     writeServers({ baseUrl: 'http://s', token: 't' });
     mockFlags.set(

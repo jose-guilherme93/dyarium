@@ -358,14 +358,10 @@ async function migratePlaces(parsed: Partial<Prefs>): Promise<{
   const server = await loadServerConfig();
   if ((parsed.version ?? 0) === 0) {
     const explicitLocal = parsed.localTranscription === true;
-    const explicitServer = parsed.localTranscription === false;
-    const place: ProcessingPlace = explicitLocal
-      ? 'device'
-      : explicitServer
-        ? 'server'
-        : server
-          ? 'server'
-          : 'device';
+    // "Escolhi o servidor" so vale enquanto existe um servidor. Sem ele, o
+    // cliente assume o trabalho: uma preferencia antiga nao pode prender a
+    // nota numa etapa que nao tem para onde ir.
+    const place: ProcessingPlace = explicitLocal || !server ? 'device' : 'server';
     return { transcriptionPlace: place, analysisPlace: place };
   }
   const placeFor = (enabled: boolean | undefined, hadModel: boolean): ProcessingPlace => {

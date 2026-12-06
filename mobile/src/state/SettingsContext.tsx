@@ -14,7 +14,7 @@ import { DEFAULT_ANALYSIS_MODEL } from '@/core/analysisModels';
 import { DEFAULT_NOTE_ORDER, normalizeNoteOrder, type NoteOrder } from '@/core/noteOrder';
 import { type BackupFrequency, normalizeBackupFrequency } from '@/core/backupSchedule';
 import { type TranscriptionLanguage } from '@/core/transcription';
-import { normalizePlace, type ProcessingPlace } from '@/core/processing';
+import { normalizePlace, placeWithoutServer, type ProcessingPlace } from '@/core/processing';
 import {
   DEFAULT_DEEPGRAM_MODEL,
   normalizeAnalysisProvider,
@@ -31,6 +31,7 @@ import { bumpRender } from '@/dev/perf';
 import {
   clearServerConfig,
   loadPrefs,
+  loadProviderKey,
   loadServers,
   removeServer as removeStoredServer,
   savePrefs,
@@ -40,6 +41,8 @@ import {
   type SwipeAction,
 } from '@/services/secure';
 import { syncBackupTask } from '@/services/background';
+import { installedAnalysisModels } from '@/services/analysisModels';
+import { installedModels } from '@/services/transcriptionModels';
 import {
   DEFAULT_THEME,
   normalizeTheme,
@@ -552,13 +555,48 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     [test],
   );
 
-  const removeServer = useCallback(async (id: string) => {
-    const next = await removeStoredServer(id);
-    setServers(next);
-    setConfig(next[0] ? { baseUrl: next[0].baseUrl, token: next[0].token } : null);
-    // O lugar escolhido nao muda sozinho: uma etapa no servidor sem ambiente
-    // aparece bloqueada e pede a escolha de quem usa o app.
-  }, []);
+  /**
+   * Ultimo servidor saiu: uma etapa apontando para ele fica sem lugar. O
+   * cliente assume (aparelho, ou online com a chave local) em vez de prender
+   * a nota numa etapa impossivel. E uma acao explicita de desconectar, nao
+   * uma troca em silencio: o usuario acabou de dizer que aquele ambiente nao
+   * existe mais.
+   */
+  const reconcilePlacesAfterServerLoss = useCallback(async () => {
+    const prefs = prefsRef.current;
+    const [transcriptionKey, analysisKey] = await Promise.all([
+      loadProviderKey('transcription').catch(() => null),
+      loadProviderKey('analysis').catch(() => null),
+    ]);
+    const transcriptionNext = placeWithoutServer({
+      place: prefs.transcriptionPlace ?? 'off',
+      deviceReady: installedModels().length > 0,
+      onlineReady: Boolean(transcriptionKey),
+    });
+    if (transcriptionNext !== prefs.transcriptionPlace) {
+      await setTranscriptionPlace(transcriptionNext);
+    }
+    const analysisNext = placeWithoutServer({
+      place: prefs.analysisPlace ?? 'off',
+      deviceReady: installedAnalysisModels().length > 0,
+      onlineReady: Boolean(analysisKey),
+    });
+    if (analysisNext !== prefs.analysisPlace) {
+      await setAnalysisPlace(analysisNext);
+    }
+  }, [setAnalysisPlace, setTranscriptionPlace]);
+
+  const removeServer = useCallback(
+    async (id: string) => {
+      const next = await removeStoredServer(id);
+      setServers(next);
+      setConfig(next[0] ? { baseUrl: next[0].baseUrl, token: next[0].token } : null);
+      // O lugar escolhido so muda quando o ultimo servidor sai; com outro
+      // ambiente ainda conectado, a escolha continua sendo do usuario.
+      if (next.length === 0) await reconcilePlacesAfterServerLoss();
+    },
+    [reconcilePlacesAfterServerLoss],
+  );
 
   const disconnect = useCallback(async () => {
     const current = servers[0];
@@ -568,7 +606,8 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     }
     await clearServerConfig();
     setConfig(null);
-  }, [removeServer, servers]);
+    await reconcilePlacesAfterServerLoss();
+  }, [reconcilePlacesAfterServerLoss, removeServer, servers]);
 
   const value = useMemo<SettingsValue>(
     () => ({
