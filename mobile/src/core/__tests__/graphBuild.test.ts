@@ -1,4 +1,9 @@
-import { buildGraph, analyzedCount, buildEntityPreview } from '../graphBuild';
+import {
+  analyzedCount,
+  buildEntityPreview,
+  buildGraph,
+  sameGraphSource,
+} from '../graphBuild';
 import type { EntityLink, GraphEntry, GraphEntity } from '../graphModel';
 
 function entry(id: string, recordedAt: string, extra: Partial<GraphEntry> = {}): GraphEntry {
@@ -179,5 +184,46 @@ describe('buildGraph', () => {
       entry('b', '2026-01-02T00:00:00Z'),
     ]);
     expect(analyzed).toEqual({ analyzed: 1, total: 2 });
+  });
+});
+
+describe('sameGraphSource', () => {
+  const source = {
+    entries: [entry('n1', '2026-10-20T10:00:00Z')],
+    entities: [entity('e-maria', 'person', 'Maria')],
+    links: [link('n1', 'e-maria')],
+    centerLabel: 'Você',
+  };
+
+  it('reconhece o mesmo recorte', () => {
+    expect(sameGraphSource(source, { ...source })).toBe(true);
+  });
+
+  it('detecta conteudo novo com a mesma quantidade de itens', () => {
+    const renamed = {
+      ...source,
+      entries: source.entries.map((item, index) =>
+        index === 0 ? { ...item, title: 'Outro titulo' } : item,
+      ),
+    };
+    expect(sameGraphSource(source, renamed)).toBe(false);
+
+    const relabeled = {
+      ...source,
+      entities: source.entities.map((item, index) =>
+        index === 0 ? { ...item, name: 'Outro nome' } : item,
+      ),
+    };
+    expect(sameGraphSource(source, relabeled)).toBe(false);
+
+    const reweighted = {
+      ...source,
+      links: source.links.map((item, index) =>
+        index === 0 ? { ...item, sentiment: 1 } : item,
+      ),
+    };
+    expect(sameGraphSource(source, reweighted)).toBe(false);
+
+    expect(sameGraphSource(source, { ...source, centerLabel: 'Maria' })).toBe(false);
   });
 });

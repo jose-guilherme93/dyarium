@@ -7,7 +7,7 @@
  * id, tamanho e tipo passam por validacao antes de virar download.
  */
 
-export const MANIFEST_VERSION = 4;
+export const MANIFEST_VERSION = 5;
 export const MAX_MANIFEST_BYTES = 16 * 1024 * 1024;
 export const MAX_FILES = 200_000;
 export const MAX_FILE_BYTES = 300 * 1024 * 1024;
@@ -54,7 +54,8 @@ export interface VaultFileEntry {
 }
 
 export interface VaultManifest {
-  version: 3 | 4;
+  /** 3/4: `.enc` por arquivo; 5: conteudo em claro. */
+  version: 3 | 4 | 5;
   vault_id?: string;
   updated_at: string;
   files: VaultFileEntry[];
@@ -130,7 +131,7 @@ function parseEntry(raw: unknown): VaultFileEntry {
   };
 }
 
-/** Le e valida o manifest; v3 e aceito porque cofres antigos nao tem os campos do anexo. */
+/** Le e valida o manifest; v3/v4 sao cofres antigos e v5 e o conteudo em claro. */
 export function parseVaultManifest(text: string): VaultManifest {
   if (typeof text !== 'string' || utf8.encode(text).length > MAX_MANIFEST_BYTES) bad();
   let raw: unknown;
@@ -141,7 +142,9 @@ export function parseVaultManifest(text: string): VaultManifest {
   }
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) bad();
   const item = raw as Record<string, unknown>;
-  if (item.version !== 3 && item.version !== MANIFEST_VERSION) bad('versao de manifest desconhecida');
+  if (item.version !== 3 && item.version !== 4 && item.version !== MANIFEST_VERSION) {
+    bad('versao de manifest desconhecida');
+  }
   if (!Array.isArray(item.files) || item.files.length > MAX_FILES) bad();
   if (item.vault_id !== undefined) {
     if (typeof item.vault_id !== 'string' || item.vault_id.length > 64 || CONTROL.test(item.vault_id)) bad();

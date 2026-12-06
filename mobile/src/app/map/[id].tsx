@@ -30,7 +30,7 @@ import { EntityDetail } from '@/components/graph/EntityDetail';
 import { DetailSkeleton, GraphSkeleton, MoodSkeleton } from '@/components/graph/EntitySkeletons';
 import { GraphCanvas, type GraphCanvasHandle } from '@/components/graph/GraphCanvas';
 import { MoodPanel } from '@/components/graph/MoodPanel';
-import { buildEntityPreview } from '@/core/graphBuild';
+import { buildEntityPreview, sameGraphSource } from '@/core/graphBuild';
 import { layoutRelationPreview } from '@/core/graphLayout';
 import type { EntityKind } from '@/core/graphModel';
 import { kindLabel, splitNodeId } from '@/core/graphModel';
@@ -57,15 +57,13 @@ import type { ThemeName } from '@/theme/tokens';
 
 type MapEntityParams = { id: string };
 
-/** Recortes so com contagens iguais: evita reler o painel sem motivo. */
+/** Recortes iguais de verdade: evita reler o painel sem motivo. */
 function sameSnapshot(a: GraphSnapshot | null, b: GraphSnapshot | null): boolean {
   if (!a || !b) return false;
   return (
-    a.entries.length === b.entries.length &&
-    a.links.length === b.links.length &&
-    a.entities.length === b.entities.length &&
     a.total === b.total &&
-    a.analyzed === b.analyzed
+    a.analyzed === b.analyzed &&
+    sameGraphSource(a, b)
   );
 }
 

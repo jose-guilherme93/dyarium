@@ -38,6 +38,28 @@ export interface GraphSource {
   centerLabel: string;
 }
 
+/**
+ * Igualdade do recorte que o desenho usa. Comparar so as quantidades deixava
+ * nome, texto, icone e vinculos antigos na tela quando uma sincronizacao mudava
+ * o conteudo sem mudar o numero de itens.
+ */
+export function sameGraphSource(a: GraphSource, b: GraphSource): boolean {
+  return (
+    JSON.stringify({
+      entries: a.entries,
+      entities: a.entities,
+      links: a.links,
+      centerLabel: a.centerLabel,
+    }) ===
+    JSON.stringify({
+      entries: b.entries,
+      entities: b.entities,
+      links: b.links,
+      centerLabel: b.centerLabel,
+    })
+  );
+}
+
 interface Aggregate {
   node: GraphNode;
   sentimentSum: number;

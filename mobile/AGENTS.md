@@ -24,6 +24,10 @@ Antes de escrever codigo que toca em API do Expo, EAS ou React Native:
 
 ## Native e config plugins
 
+- `app.config.js` recebe o `app.json` no parametro `config`. Nao clone esse
+  objeto por JSON: o Expo marca a base com um `Symbol` e o clone apaga a marca,
+  fazendo o `expo-doctor` acusar que o `app.json` foi ignorado. Clone raso e
+  recrie so as listas/objetos que for alterar.
 - `ios/` e `android/` nao existem no repositorio e sao gerados (CNG). **Nunca**
   crie ou edite esses diretorios a mao. Configure comportamento nativo no
   `app.json` e nos config plugins.
@@ -60,7 +64,7 @@ O app nao vai para loja: o JS e entregue pelo EAS Update (`expo-updates`) e o
 aparelho baixa sozinho. O que muda codigo nativo exige APK novo — nesse caso o
 `runtimeVersion` sobe e o update de JS daquele runtime para de valer.
 
-- `runtimeVersion` e uma string fixa (`native-1`), e nao o fingerprint do Expo:
+- `runtimeVersion` e uma string fixa (`native-2`), e nao o fingerprint do Expo:
   o fingerprint muda com `NODE_ENV`, com o `eas.json` e com o ambiente do
   `eas update`, e build e update deixavam de casar. Regra: **suba o numero
   (`native-2`, `native-3`) sempre que mudar algo nativo** — dependencia nova com
@@ -76,6 +80,10 @@ aparelho baixa sozinho. O que muda codigo nativo exige APK novo — nesse caso o
   reinicio fica com o usuario (ou no proximo cold start).
 - O update so funciona em build de release: dev client e Expo Go tem
   `expo-updates` desligado.
+- Para validar mudanca nativa no emulador, use o perfil `emulator-ota`
+  (`eas build --profile emulator-ota --platform android`): e um release
+  x86_64 com identidade de dev, instala por `adb install -r` e nao depende de
+  Metro. O perfil `emulator` e development client: so serve com Metro no ar.
 - Migracao de schema viaja no update. Vale a regra de uma versao: so adicione
   tabela, coluna e indice; nao remova nem mude o significado do que ja existe,
   senao um bundle antigo (ou a atualizacao embutida no binario) abre um banco que
@@ -87,3 +95,9 @@ aparelho baixa sozinho. O que muda codigo nativo exige APK novo — nesse caso o
   `AsyncStorage`.
 - Nao logar audio, token ou conteudo. Mensagens de erro ao usuario sao genericas.
 - `android.allowBackup=false` (ja no `app.json`) para nao vazar o audio local.
+- HTTP em claro so vale para host local, LAN ou tailnet (`src/core/network.ts`).
+  Host publico exige `https://`; `usesCleartextTraffic` continua ligado porque o
+  Android nao permite liberar cleartext por host descoberto em runtime.
+- Modelo baixado so conta como instalado com tamanho exato; o download confere
+  SHA-256 e grava a marca ao lado do arquivo. Nunca remova essa conferencia:
+  um GGUF/ggml corrompido derruba o motor nativo.

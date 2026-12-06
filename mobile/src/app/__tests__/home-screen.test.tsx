@@ -41,6 +41,8 @@ jest.mock('@/state/LibraryContext', () => ({
     recordings: mockRecordings,
     notebooks: NOTEBOOKS,
     ready: true,
+    loadError: mockLoadError,
+    reload: mockReload,
     refresh: mockRefresh,
     pull: mockPull,
     kick: mockKick,
@@ -88,6 +90,8 @@ jest.mock('expo-haptics', () => ({
 }));
 
 let mockRecordings: Recording[] = [];
+let mockLoadError = false;
+const mockReload = jest.fn(async () => undefined);
 
 const NOTEBOOKS: Notebook[] = [
   {
@@ -185,7 +189,9 @@ async function renderScreen() {
 
 beforeEach(() => {
   mockPush.mockClear();
+  mockReload.mockClear();
   mockRecordings = [];
+  mockLoadError = false;
 });
 
 describe('home misturada (Recentes)', () => {
@@ -265,5 +271,17 @@ describe('home misturada (Recentes)', () => {
     expect(screen.getByLabelText('Imagem')).toBeTruthy();
     expect(screen.getByLabelText('Áudio')).toBeTruthy();
     expect(screen.getByLabelText('Texto')).toBeTruthy();
+  });
+
+  it('mostra erro de leitura e tenta de novo em vez de "biblioteca vazia"', async () => {
+    mockLoadError = true;
+    await renderScreen();
+
+    expect(screen.getByText('Não foi possível ler a biblioteca')).toBeTruthy();
+    expect(screen.queryByText('Nenhuma nota ainda')).toBeNull();
+
+    fireEvent.press(screen.getByText('tentar de novo'));
+    await drain();
+    expect(mockReload).toHaveBeenCalledTimes(1);
   });
 });

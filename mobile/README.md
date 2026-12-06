@@ -279,6 +279,12 @@ npx expo-doctor     # diagnostico de dependencias/config
 
 Pelo repositorio: `make mobile-dev`, `make mobile-test`, `make mobile-lint`.
 
+O smoke de aparelho usa Maestro (`.maestro/smoke.yaml`): `make mobile-e2e`.
+Instale o Maestro com `https://maestro.mobile.dev` (precisa de Java 17) na
+maquina que tem o adb. Ele abre o app instalado, confere a home e o menu de nova
+nota. Passe `APP_ID=com.dyarium.app.dev` para o development build. Sem Maestro
+ou sem aparelho o alvo falha de proposito; o Jest nao substitui essa verificacao.
+
 ## Estrutura
 
 ```

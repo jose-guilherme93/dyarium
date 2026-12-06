@@ -10,6 +10,7 @@
  * so entram escritas, nunca remocoes.
  */
 
+import { parseBackupKnowledge, type BackupKnowledge } from './backup';
 import { DEFAULT_NOTEBOOK_ID, normalizeBookStatus, type Notebook } from './notebooks';
 import type {
   AuthorRole,
@@ -110,6 +111,9 @@ export interface VaultStateNotebook {
 export interface VaultStateAnalysis {
   entry_id: string;
   analysis: Record<string, unknown>;
+  /** Origem e hash do app; o web ignora os dois. */
+  origin?: 'local' | 'server';
+  contentHash?: string;
   [key: string]: unknown;
 }
 
@@ -122,6 +126,12 @@ export interface VaultState {
   notebooks: VaultStateNotebook[];
   analyses?: VaultStateAnalysis[];
   settings?: Record<string, unknown>;
+  /**
+   * Estado do app que o web nao interpreta (entidades, aliases, rejeicoes e
+   * posicoes do mapa). O web preserva o restante por reconstruir o snapshot; o
+   * app regrava este bloco a cada envio, entao ele nao se perde no caminho.
+   */
+  mobileKnowledge?: BackupKnowledge;
 }
 
 export class SnapshotError extends Error {
@@ -552,6 +562,7 @@ export function parseVaultState(text: string): VaultState {
   const vaultId = item.vaultId;
   if (vaultId !== undefined && (typeof vaultId !== 'string' || vaultId.length > 64)) bad();
   const createdAt = isoDate(item.createdAt);
+  const mobileKnowledge = parseBackupKnowledge(item.mobileKnowledge);
   return {
     version: STATE_VERSION,
     ...(typeof vaultId === 'string' ? { vaultId } : {}),
@@ -560,6 +571,7 @@ export function parseVaultState(text: string): VaultState {
     notebooks,
     ...(Array.isArray(rawAnalyses) ? { analyses } : {}),
     ...(settings !== undefined ? { settings } : {}),
+    ...(mobileKnowledge ? { mobileKnowledge } : {}),
   };
 }
 

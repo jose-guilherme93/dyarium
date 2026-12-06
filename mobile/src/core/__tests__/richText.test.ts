@@ -30,6 +30,19 @@ describe('countWords / countChars / markdownToPlain', () => {
     expect(countChars('')).toBe(0);
   });
 
+  it('devolve o texto escapado sem a barra nem o marcador', () => {
+    // O editor salva `AUDITORIA\_1206\_corpo` para o sublinhado nao virar
+    // italico; a previa mostrava as barras.
+    expect(markdownToPlain('AUDITORIA\\_1206\\_corpo')).toBe('AUDITORIA_1206_corpo');
+    expect(markdownToPlain('2 \\* 3 \\[nao e link\\]')).toBe('2 * 3 [nao e link]');
+    expect(markdownToPlain('caminho C:\\\\pasta')).toBe('caminho C:\\pasta');
+    expect(markdownPreview('AUDITORIA\\_1206\\_corpo')).toBe('AUDITORIA_1206_corpo');
+  });
+
+  it('continua tirando a formatacao de verdade', () => {
+    expect(markdownToPlain('**negrito** e _italico_')).toBe('negrito e italico');
+  });
+
   it('nao conta a URL da imagem nem o codigo do markdown da foto', () => {
     expect(markdownToPlain('antes ![foto](attachment:abc) depois')).toBe('antes  depois');
     expect(markdownToPlain('antes ![foto](attachment:abc){w=50} depois')).toBe('antes  depois');

@@ -165,6 +165,8 @@ export default function NotebookScreen() {
     recordings,
     notebooks,
     ready,
+    loadError,
+    reload,
     remove,
     kick,
     refresh,
@@ -513,6 +515,27 @@ export default function NotebookScreen() {
       <Screen style={styles.screen}>
         {header}
         <NoteListSkeleton />
+      </Screen>
+    );
+  }
+
+  if (loadError) {
+    // Banco ilegivel nao e biblioteca vazia: sem este aviso o usuario acha que
+    // perdeu as notas e tenta criar outra por cima.
+    return (
+      <Screen style={styles.screen}>
+        {header}
+        <View style={styles.empty}>
+          <Icon name="alert" size={24} color={designColors.warning} />
+          <Text style={styles.emptyTitle}>Não foi possível ler a biblioteca</Text>
+          <View style={styles.emptyAction}>
+            <Button
+              title="tentar de novo"
+              variant="secondary"
+              onPress={() => void reload()}
+            />
+          </View>
+        </View>
       </Screen>
     );
   }

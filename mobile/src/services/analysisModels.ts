@@ -2,9 +2,9 @@
  * Modelos de analise local no aparelho (arquivos GGUF do llama.cpp).
  * Baixados em runtime para `Paths.document/analysis-models`.
  *
- * O download confere o tamanho exato do catalogo e usa uma revisao fixa do
- * Hugging Face. A conferencia SHA-256 entra na fase de endurecimento, quando o
- * modelo ja estiver validado pelo benchmark.
+ * O download usa uma revisao fixa do Hugging Face e confere tamanho exato e
+ * SHA-256 antes de instalar; a marca de integridade evita reler o arquivo
+ * inteiro a cada abertura.
  */
 
 import { Directory, File, Paths } from 'expo-file-system';
@@ -17,6 +17,12 @@ import {
   type AnalysisModelInfo,
 } from '@/core/analysisModels';
 import { cancelActivity, failActivity, finishActivity, startActivity, updateActivity } from './activity';
+import {
+  deleteUnverified,
+  readDigest,
+  verifyDigest,
+  writeDigest,
+} from './modelIntegrity';
 
 const DIR_NAME = 'analysis-models';
 
@@ -50,7 +56,8 @@ export interface InstalledAnalysisModel {
 /** Modelos de analise ja baixados no aparelho. */
 export function installedAnalysisModels(): InstalledAnalysisModel[] {
   if (!localModels()) return [];
-  const entries = analysisModelsDirectory().list();
+  const dir = analysisModelsDirectory();
+  const entries = dir.list();
   const out: InstalledAnalysisModel[] = [];
   for (const info of ANALYSIS_MODELS) {
     const entry = entries.find((item) => item.name === info.fileName);
@@ -58,8 +65,14 @@ export function installedAnalysisModels(): InstalledAnalysisModel[] {
     try {
       const size = new File(entry.uri).size;
       // Um download interrompido pode deixar arquivo parcial: so conta como
-      // instalado quando o tamanho bate com o catalogo.
+      // instalado quando o tamanho bate. A marca SHA-256, quando existe,
+      // tambem precisa bater; arquivo antigo sem marca vale pelo tamanho.
       if (size !== info.sizeBytes) continue;
+      const digest = readDigest(dir, info.fileName);
+      if (digest !== null && digest !== info.sha256.toLowerCase()) {
+        deleteUnverified(dir, info.fileName);
+        continue;
+      }
       out.push({ id: info.id, bytes: size });
     } catch {
       // arquivo ilegivel: ignora
@@ -115,9 +128,17 @@ export async function downloadAnalysisModel(
   if (!info) throw new Error('modelo desconhecido');
   if (!localModels()) throw new Error('modelo local nao existe no navegador');
 
-  const destination = new File(analysisModelsDirectory(), info.fileName);
-  if (destination.exists && destination.size === info.sizeBytes) return destination.uri;
-  if (destination.exists) destination.delete();
+  const dir = analysisModelsDirectory();
+  const destination = new File(dir, info.fileName);
+  if (destination.exists) {
+    const digest = readDigest(dir, info.fileName);
+    const valid =
+      destination.size === info.sizeBytes &&
+      (digest === null || digest === info.sha256.toLowerCase());
+    if (valid) return destination.uri;
+    // Marca condenando o arquivo (ou tamanho errado): baixa de novo.
+    deleteUnverified(dir, info.fileName);
+  }
 
   const free = availableDiskSpace();
   if (free !== null && free > 0 && free < info.sizeBytes * 1.2) {
@@ -151,10 +172,13 @@ export async function downloadAnalysisModel(
       },
     });
 
-    if (file.size !== info.sizeBytes) {
-      if (file.exists) file.delete();
-      throw new Error('modelo incompleto');
+    // O llama.cpp nao pode abrir um GGUF corrompido: tamanho e SHA-256 sao
+    // conferidos antes de instalar; a marca evita reler 1 GB a cada abertura.
+    if (file.size !== info.sizeBytes || !(await verifyDigest(file.uri, info.sha256))) {
+      deleteUnverified(dir, info.fileName);
+      throw new Error('modelo corrompido');
     }
+    writeDigest(dir, info.fileName, info.sha256);
     finishActivity(activity, 'Modelo de análise pronto');
     return file.uri;
   } catch (error) {
@@ -169,6 +193,5 @@ export async function downloadAnalysisModel(
 export function deleteAnalysisModel(id: string): void {
   const info: AnalysisModelInfo | undefined = analysisModelById(id);
   if (!info || !localModels()) return;
-  const file = new File(analysisModelsDirectory(), info.fileName);
-  if (file.exists) file.delete();
+  deleteUnverified(analysisModelsDirectory(), info.fileName);
 }

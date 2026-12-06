@@ -21,6 +21,7 @@ import Constants from 'expo-constants';
 
 import {
   BACKUP_MANIFEST,
+  BACKUP_MANIFEST_TMP,
   backupEntryKeys,
   backupMediaName,
   baseName,
@@ -28,6 +29,7 @@ import {
   bytesToBase64,
   filterKnowledge,
   isBackupMediaName,
+  loadBackupManifest,
   nameFromDocumentUri,
   orderForBackup,
   orderNotesForRestore,
@@ -185,10 +187,11 @@ async function writeLocalToSaf(localUri: string, safUri: string): Promise<void> 
 /** Le a pasta e resume o backup que esta nela (ou null se nao houver). */
 export async function readManifestSummary(folderUri: string): Promise<BackupInfo | null> {
   const existing = await listFolder(folderUri);
-  const uri = existing.get(BACKUP_MANIFEST);
-  if (!uri) return null;
-  const manifest = parseManifest(await Legacy.readAsStringAsync(uri));
-  if (!manifest) return null;
+  const loaded = await loadBackupManifest(existing, (uri) =>
+    Legacy.readAsStringAsync(uri),
+  );
+  if (!loaded) return null;
+  const manifest = loaded.manifest;
   let files = 0;
   let bytes = 0;
   for (const note of manifest.notes) {
@@ -260,19 +263,33 @@ export async function runBackup(
     await exportBackupKnowledge(),
     backupEntryKeys(notes),
   );
+  const manifestText = JSON.stringify(
+    buildManifest(notes, new Date(), appVersion(), notebooks, knowledge),
+  );
+  // Grava o novo manifesto completo no temporario e confere antes de tocar no
+  // anterior. Se a troca falhar no meio, `loadBackupManifest` le este arquivo.
+  const tempUri =
+    existing.get(BACKUP_MANIFEST_TMP) ??
+    (await Legacy.StorageAccessFramework.createFileAsync(
+      folderUri,
+      BACKUP_MANIFEST_TMP,
+      'application/json',
+    ));
+  await Legacy.writeAsStringAsync(tempUri, manifestText);
+  if (!parseManifest(await Legacy.readAsStringAsync(tempUri))) {
+    throw new BackupError('corrupt');
+  }
+  existing.set(BACKUP_MANIFEST_TMP, tempUri);
   await removeChild(existing, BACKUP_MANIFEST);
   const manifestUri = await Legacy.StorageAccessFramework.createFileAsync(
     folderUri,
     BACKUP_MANIFEST,
     'application/json',
   );
-  await Legacy.writeAsStringAsync(
-    manifestUri,
-    JSON.stringify(
-      buildManifest(notes, new Date(), appVersion(), notebooks, knowledge),
-    ),
-  );
+  await Legacy.writeAsStringAsync(manifestUri, manifestText);
   existing.set(BACKUP_MANIFEST, manifestUri);
+  await Legacy.deleteAsync(tempUri, { idempotent: true }).catch(() => undefined);
+  existing.delete(BACKUP_MANIFEST_TMP);
 
   // Limpa midias antigas que o manifesto novo nao referencia.
   for (const [name, uri] of [...existing]) {
@@ -297,10 +314,11 @@ export async function runRestore(
   options: BackupRunOptions = {},
 ): Promise<BackupSummary> {
   const existing = await listFolder(folderUri);
-  const manifestUri = existing.get(BACKUP_MANIFEST);
-  if (!manifestUri) throw new BackupError('manifest_missing');
-  const manifest = parseManifest(await Legacy.readAsStringAsync(manifestUri));
-  if (!manifest) throw new BackupError('manifest_invalid');
+  const loaded = await loadBackupManifest(existing, (uri) =>
+    Legacy.readAsStringAsync(uri),
+  );
+  if (!loaded) throw new BackupError('manifest_missing');
+  const manifest = loaded.manifest;
 
   // Cadernos primeiro: as notas restauradas precisam de um lugar. Backups
   // antigos nao trazem cadernos; nesse caso as notas caem no padrao.

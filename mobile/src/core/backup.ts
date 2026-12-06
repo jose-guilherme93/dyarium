@@ -23,6 +23,8 @@ export const BACKUP_VERSION = 3;
  */
 export const BACKUP_READABLE_VERSIONS: readonly number[] = [2, 3];
 export const BACKUP_MANIFEST = 'manifest.json';
+/** Manifest completo gravado antes da troca; recupera uma troca interrompida. */
+export const BACKUP_MANIFEST_TMP = 'manifest.tmp.json';
 /** Separador entre partes do nome (ids e nomes originais nao usam `__`). */
 export const BACKUP_SEP = '__';
 
@@ -355,7 +357,11 @@ function parseEnvSyncMark(row: Record<string, unknown>): BackupEnvSyncMark | nul
   return { serverId: row.serverId, entryId: row.entryId, sourceAt: row.sourceAt };
 }
 
-function parseKnowledge(raw: unknown): BackupKnowledge | undefined {
+/**
+ * Le o bloco de conhecimento que o app grava no `state.enc`. Exportado para o
+ * cofre do Drive validar o mesmo formato do backup local antes de importar.
+ */
+export function parseBackupKnowledge(raw: unknown): BackupKnowledge | undefined {
   if (typeof raw !== 'object' || raw === null) return undefined;
   const obj = raw as Record<string, unknown>;
   const authorRaw = obj.author;
@@ -556,9 +562,30 @@ export function parseManifest(json: string): BackupManifest | null {
     createdAt: typeof obj.createdAt === 'string' ? obj.createdAt : '',
     appVersion: typeof obj.appVersion === 'string' ? obj.appVersion : undefined,
     notebooks: notebooks.length > 0 ? notebooks : undefined,
-    knowledge: parseKnowledge(obj.knowledge),
+    knowledge: parseBackupKnowledge(obj.knowledge),
     notes,
   };
+}
+
+/**
+ * Le o manifesto final ou, se a troca foi interrompida, o temporario completo.
+ * O chamador fornece a leitura para manter o modulo independente de SAF.
+ */
+export async function loadBackupManifest(
+  files: ReadonlyMap<string, string>,
+  readText: (uri: string) => Promise<string>,
+): Promise<{ manifest: BackupManifest; uri: string; name: string } | null> {
+  for (const name of [BACKUP_MANIFEST, BACKUP_MANIFEST_TMP]) {
+    const uri = files.get(name);
+    if (!uri) continue;
+    try {
+      const manifest = parseManifest(await readText(uri));
+      if (manifest) return { manifest, uri, name };
+    } catch {
+      // Arquivo ilegivel: tenta o outro antes de desistir.
+    }
+  }
+  return null;
 }
 
 /**

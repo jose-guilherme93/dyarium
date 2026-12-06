@@ -84,16 +84,20 @@ function note(patch: Partial<Recording>): Recording {
 
 let latest: {
   recordings: Recording[];
+  ready: boolean;
+  loadError: boolean;
+  reload: () => Promise<void>;
   refresh: () => Promise<Recording[]>;
   remove: (id: string) => Promise<void>;
   restoreFromTrash: (id: string) => Promise<void>;
 } | null = null;
 
 function Probe() {
-  const { recordings, refresh, remove, restoreFromTrash } = useLibrary();
+  const { recordings, ready, loadError, reload, refresh, remove, restoreFromTrash } =
+    useLibrary();
   useEffect(() => {
-    latest = { recordings, refresh, remove, restoreFromTrash };
-  }, [recordings, refresh, remove, restoreFromTrash]);
+    latest = { recordings, ready, loadError, reload, refresh, remove, restoreFromTrash };
+  }, [recordings, ready, loadError, reload, refresh, remove, restoreFromTrash]);
   return <Text>{recordings.map((item) => item.text).join('|')}</Text>;
 }
 
@@ -106,6 +110,46 @@ async function mount(initial: Recording[]) {
   );
   await act(async () => {});
 }
+
+describe('LibraryProvider boot', () => {
+  beforeEach(() => {
+    latest = null;
+    mockListRecordings.mockReset();
+  });
+
+  it('marca erro de leitura em vez de biblioteca vazia quando o SQLite falha', async () => {
+    mockListRecordings.mockRejectedValue(new Error('database is locked'));
+    render(
+      <LibraryProvider>
+        <Probe />
+      </LibraryProvider>,
+    );
+    await act(async () => {});
+
+    expect(latest!.ready).toBe(true);
+    expect(latest!.loadError).toBe(true);
+  });
+
+  it('limpa o erro quando a nova tentativa consegue ler', async () => {
+    mockListRecordings
+      .mockRejectedValueOnce(new Error('database is locked'))
+      .mockResolvedValueOnce([note({ id: 'a', text: 'voltou' })]);
+    render(
+      <LibraryProvider>
+        <Probe />
+      </LibraryProvider>,
+    );
+    await act(async () => {});
+    expect(latest!.loadError).toBe(true);
+
+    await act(async () => {
+      await latest!.reload();
+    });
+
+    expect(latest!.loadError).toBe(false);
+    expect(screen.getByText('voltou')).toBeTruthy();
+  });
+});
 
 describe('LibraryProvider.refresh', () => {
   beforeEach(() => {

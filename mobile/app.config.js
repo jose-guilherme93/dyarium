@@ -11,8 +11,6 @@
  *
  * Sem nenhuma dessas variaveis, a configuracao devolvida e a do `app.json`.
  */
-const appJson = require('./app.json');
-
 /**
  * O login do Google devolve o codigo para um esquema do proprio client:
  * `com.googleusercontent.apps.<numero>://oauthredirect`. Sem esse esquema o
@@ -69,16 +67,30 @@ function withDevIdentity(expo) {
     },
   };
   expo.web = { ...expo.web, favicon: './assets/images/dev/favicon.png' };
-  const splash = expo.plugins.find(
+  const splashIndex = expo.plugins.findIndex(
     (plugin) => Array.isArray(plugin) && plugin[0] === 'expo-splash-screen',
   );
-  if (splash?.[1]) splash[1] = { ...splash[1], image: './assets/images/dev/splash-icon.png' };
+  const splash = expo.plugins[splashIndex];
+  if (Array.isArray(splash) && splash[1]) {
+    expo.plugins[splashIndex] = [
+      splash[0],
+      { ...splash[1], image: './assets/images/dev/splash-icon.png' },
+    ];
+  }
   expo.extra = { ...(expo.extra ?? {}), devBuild: true };
   return expo;
 }
 
-module.exports = () => {
-  const expo = JSON.parse(JSON.stringify(appJson.expo));
+module.exports = ({ config }) => {
+  // O Expo entrega aqui o conteudo do app.json e marca a base com um symbol;
+  // clonar por JSON apagava essa marca e o doctor achava que o app.json era
+  // ignorado. O spread preserva o symbol e as chaves do arquivo.
+  const expo = { ...config };
+  // As entradas de plugin sao clonadas antes de qualquer ajuste para nao
+  // alterar o objeto de configuracao compartilhado entre chamadas.
+  expo.plugins = (config.plugins ?? []).map((plugin) =>
+    Array.isArray(plugin) ? [...plugin] : plugin,
+  );
   const existing = Array.isArray(expo.scheme) ? expo.scheme : [expo.scheme ?? 'dyarium'];
   expo.scheme = [...new Set([...existing, ...googleSchemes()])];
   // O client id viaja no binario nativo (extra), entao um Metro sem .env.local
@@ -101,14 +113,18 @@ module.exports = () => {
 
   if (process.env.DYARIUM_EMULATOR !== '1') return expo;
 
-  const buildProperties = expo.plugins.find(
+  const buildIndex = expo.plugins.findIndex(
     (plugin) => Array.isArray(plugin) && plugin[0] === 'expo-build-properties',
   );
-  if (buildProperties) {
-    buildProperties[1].android = {
-      ...buildProperties[1].android,
-      buildArchs: ['x86_64'],
-    };
+  const buildProperties = expo.plugins[buildIndex];
+  if (Array.isArray(buildProperties) && buildProperties[1]) {
+    expo.plugins[buildIndex] = [
+      buildProperties[0],
+      {
+        ...buildProperties[1],
+        android: { ...buildProperties[1].android, buildArchs: ['x86_64'] },
+      },
+    ];
   }
   return expo;
 };

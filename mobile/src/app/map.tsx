@@ -48,6 +48,7 @@ import { GraphCanvas, type GraphCanvasHandle } from '@/components/graph/GraphCan
 import { GraphIcon } from '@/components/graph/GraphIcon';
 import { MapFilters, type MapPeriod } from '@/components/graph/MapFilters';
 import { MoodPanel } from '@/components/graph/MoodPanel';
+import { sameGraphSource } from '@/core/graphBuild';
 import type { EntityKind, GraphData, GraphNodeKind } from '@/core/graphModel';
 import { kindLabel, splitNodeId } from '@/core/graphModel';
 import {
@@ -154,12 +155,12 @@ const SNAPSHOT_FRESH_MS = 20_000;
 
 /** Mesmo recorte, mesmo desenho: evita remontar o SVG a toa. */
 function sameSnapshot(a: GraphSnapshot, b: GraphSnapshot): boolean {
+  // Contar itens nao bastava: uma sincronizacao podia trocar titulo, texto ou
+  // vinculo sem mudar a quantidade e o mapa ficava com o desenho antigo.
   return (
-    a.entries.length === b.entries.length &&
-    a.links.length === b.links.length &&
-    a.entities.length === b.entities.length &&
     a.total === b.total &&
-    a.analyzed === b.analyzed
+    a.analyzed === b.analyzed &&
+    sameGraphSource(a, b)
   );
 }
 

@@ -130,6 +130,17 @@ function readBytesAt(path: string, offset: number, length: number): Uint8Array {
   }
 }
 
+/** Le o arquivo inteiro pelos bytes nativos, sem Blob. */
+export async function readFileBytes(uri: string): Promise<Uint8Array> {
+  const file = new File(uri);
+  const handle = file.open(FileMode.ReadOnly);
+  try {
+    return handle.readBytes(file.size ?? 0);
+  } finally {
+    handle.close();
+  }
+}
+
 /** Diretorios onde o expo-audio grava (`<document|cache>/Audio`). */
 function audioDirectories(): Directory[] {
   return [new Directory(Paths.document, AUDIO_DIR_NAME), new Directory(Paths.cache, AUDIO_DIR_NAME)];

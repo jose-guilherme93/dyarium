@@ -49,7 +49,7 @@ describe('findChild', () => {
     expect(url.searchParams.get('q')).toBe(
       "name = 'a\\'b\\\\c' and trashed = false and 'folder-1' in parents",
     );
-    expect(url.searchParams.get('fields')).toBe('files(id,name,mimeType,modifiedTime,createdTime,size)');
+    expect(url.searchParams.get('fields')).toBe('files(id,name,mimeType,modifiedTime,createdTime,size,etag)');
     expect(url.searchParams.get('spaces')).toBe('drive');
     expect(url.searchParams.get('pageSize')).toBe('10');
     expect((init.headers as Record<string, string>).Authorization).toBe('Bearer token-1');
@@ -264,7 +264,16 @@ describe('put', () => {
     const fetcher = jest
       .fn()
       .mockResolvedValueOnce(
-        response({ files: [{ id: 'file-1', name: 'backup.enc', mimeType: 'application/octet-stream' }] }),
+        response({
+          files: [
+            {
+              id: 'file-1',
+              name: 'backup.enc',
+              mimeType: 'application/octet-stream',
+              etag: '"etag-1"',
+            },
+          ],
+        }),
       )
       .mockResolvedValueOnce(response({ id: 'file-1', name: 'backup.enc', size: '3' }));
     const client = makeClient(fetcher);
@@ -282,6 +291,9 @@ describe('put', () => {
     expect(init.method).toBe('PATCH');
     expect(init.body).toBe(bytes);
     expect((init.headers as Record<string, string>)['Content-Type']).toBe('application/octet-stream');
+    // O retrato so substitui a versao que foi lida; um outro cliente que
+    // gravou no meio faz o Drive recusar em vez de perder a uniao dele.
+    expect((init.headers as Record<string, string>)['If-Match']).toBe('"etag-1"');
   });
 
   it('cria a metadata e depois sobe os bytes', async () => {
