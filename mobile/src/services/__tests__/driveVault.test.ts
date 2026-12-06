@@ -6,6 +6,9 @@ import {
   sealBytes,
   vaultIdFromCode,
 } from '@/core/vaultCode';
+import type { BackupKnowledge } from '@/core/backup';
+import { stableAttachmentId } from '@/core/id';
+import { sha256Hex } from '@/core/sha256';
 import type { Recording } from '@/core/types';
 
 const mockStore = {
@@ -24,10 +27,14 @@ const mockLocal = {
 
 const mockAttachmentCache = new Map<string, string>();
 const mockSavedAttachments: { id: string; bytes: Uint8Array; type: string }[] = [];
+const mockSessionFiles = new Map<string, { name: string; uri: string; size: number }[]>();
+const mockFileBytes = new Map<string, Uint8Array>();
 
 const mockFlags = new Map<string, string>();
 const mockCreatedNotebooks: { id: string; name: string; kind?: string }[] = [];
 const mockAppliedNotebooks: { id: string; name: string; updatedAt: string }[] = [];
+const mockImportedKnowledge: BackupKnowledge[] = [];
+let mockKnowledge: BackupKnowledge | null = null;
 
 jest.mock('../driveClient', () => {
   class DriveError extends Error {
@@ -67,9 +74,12 @@ jest.mock('../driveClient', () => {
       if (!bytes) throw new DriveError('Drive 404');
       return bytes;
     }
-    async put(_root: string, name: string, bytes: Uint8Array) {
+    async put(root: string, name: string, bytes: Uint8Array) {
       mockStore.files.set(name, bytes);
       mockStore.puts.push({ name, bytes });
+      if (root === 'attachments-folder') {
+        mockStore.driveFiles.set(`drive-${name}`, { name, bytes });
+      }
       return { id: name, name, size: String(bytes.length) };
     }
   }
@@ -92,6 +102,10 @@ jest.mock('../db', () => ({
   getRecording: jest.fn(async (id: string) => mockLocal.notes.get(id) ?? null),
   upsertRecording: jest.fn(async (note: Recording) => {
     mockLocal.notes.set(note.id, note);
+  }),
+  exportBackupKnowledge: jest.fn(async () => mockKnowledge ?? mockEmptyKnowledge()),
+  importBackupKnowledge: jest.fn(async (knowledge: BackupKnowledge) => {
+    mockImportedKnowledge.push(knowledge);
   }),
 }));
 
@@ -130,6 +144,12 @@ jest.mock('../notebooks', () => ({
 jest.mock('../files', () => ({
   sessionDirectory: jest.fn(() => ({})),
   sessionDirUri: jest.fn((id: string) => `file:///recordings/${id}`),
+  sessionFiles: jest.fn((id: string) => mockSessionFiles.get(id) ?? []),
+  readFileBytes: jest.fn(async (uri: string) => {
+    const bytes = mockFileBytes.get(uri);
+    if (!bytes) throw new Error('arquivo ausente');
+    return bytes;
+  }),
 }));
 
 jest.mock('../attachments', () => ({
@@ -160,6 +180,7 @@ jest.mock('expo-crypto', () => ({
 
 import {
   ensureAttachmentFromDrive,
+  ensureVaultBackedUp,
   openDriveVault,
   readVaultSummary,
   resetVaultMediaCache,
@@ -280,8 +301,26 @@ function readState(raw: Uint8Array): {
   notebooks: { id: string; name: string; updated_at: string }[];
   analyses?: unknown;
   settings?: unknown;
+  mobileKnowledge?: BackupKnowledge;
 } {
   return JSON.parse(decoder.decode(openBytes(raw, key)));
+}
+
+function mockEmptyKnowledge(): BackupKnowledge {
+  return {
+    analyses: [],
+    analysisChunks: [],
+    entities: [],
+    entityAliases: [],
+    entryEntities: [],
+    ownerAliases: [],
+    entityRejections: [],
+    graphLayout: [],
+    transcriptSync: [],
+    analysisSync: [],
+    transcriptSyncEnv: [],
+    analysisSyncEnv: [],
+  };
 }
 
 beforeEach(() => {
@@ -294,9 +333,13 @@ beforeEach(() => {
   mockLocal.notebooks.clear();
   mockAttachmentCache.clear();
   mockSavedAttachments.length = 0;
+  mockSessionFiles.clear();
+  mockFileBytes.clear();
   mockFlags.clear();
   mockCreatedNotebooks.length = 0;
   mockAppliedNotebooks.length = 0;
+  mockImportedKnowledge.length = 0;
+  mockKnowledge = null;
   resetVaultMediaCache();
 });
 
@@ -458,13 +501,62 @@ function putAttachment(
     kind: 'attachment',
     entry_id: entryId,
     content_type: contentType,
-    sha256: 'a'.repeat(64),
-    size: sealed.length,
+    sha256: sha256Hex(plain),
+    size: plain.length,
+    updated_at: '2026-11-22T00:00:00.000Z',
+  };
+}
+
+/** Anexo v5, em claro, como o web grava agora. */
+function putPlainAttachment(
+  id: string,
+  entryId: string,
+  contentType: string,
+  plain: Uint8Array,
+): Record<string, unknown> {
+  const extension =
+    contentType === 'audio/aac' ? 'aac' : contentType === 'audio/mp4' ? 'm4a' : 'jpg';
+  mockStore.driveFiles.set(`drive-${id}`, {
+    name: `${id}.${extension}`,
+    bytes: plain,
+  });
+  return {
+    path: `attachments/${id}.${extension}`,
+    id,
+    kind: 'attachment',
+    entry_id: entryId,
+    content_type: contentType,
+    sha256: sha256Hex(plain),
+    size: plain.length,
     updated_at: '2026-11-22T00:00:00.000Z',
   };
 }
 
 describe('anexos sob demanda', () => {
+  it('le anexo v5 em claro sem tentar decifrar', async () => {
+    putVault(
+      [
+        {
+          id: 'n1',
+          title: 'v5',
+          recordedAt: '2026-11-21T00:00:00.000Z',
+          updatedAt: '2026-11-22T00:00:00.000Z',
+        },
+      ],
+      {
+        version: 5,
+        vault_id: vaultIdFromCode(code),
+        updated_at: '2026-11-22T00:00:00.000Z',
+        files: [putPlainAttachment('att_v5', 'n1', 'audio/aac', new Uint8Array([7, 8, 9]))],
+      },
+    );
+
+    const result = await ensureAttachmentFromDrive('n1', 'att_v5');
+
+    expect(result).toMatchObject({ downloaded: 1, failed: 0 });
+    expect([...mockSavedAttachments[0].bytes]).toEqual([7, 8, 9]);
+  });
+
   it('abre 400 notas e 400 anexos sem baixar anexo e sem esperar o envio', async () => {
     const notes = Array.from({ length: 400 }, (_, index) => ({
       id: `n${index + 1}`,
@@ -549,8 +641,8 @@ describe('anexos sob demanda', () => {
       kind: 'attachment',
       entry_id: 'n1',
       content_type: 'image/jpeg',
-      sha256: 'b'.repeat(64),
-      size: 40,
+      sha256: sha256Hex(new Uint8Array([5, 6, 7])),
+      size: 3,
       updated_at: '2026-11-22T00:00:00.000Z',
     });
     mockStore.files.set('manifest.json', encoder.encode(JSON.stringify(manifest)));
@@ -828,5 +920,109 @@ describe('retrato v2 no Drive', () => {
     expect((error as VaultSyncError).kind).toBe('corrupt');
     expect(mockLocal.notes.get('n1')?.title).toBe('local');
     expect(mockStore.puts).toHaveLength(0);
+  });
+
+  it('sobe anexos locais em v5, reescreve as referencias e grava o manifesto', async () => {
+    mockLocal.notes.set(
+      'n1',
+      recording({
+        title: 'com midia local',
+        text: 'foto ![f](local:foto.jpg)\n!audio[local:voz.aac]{d=2}',
+        filePath: 'file:///recordings/n1/voz.aac',
+        attachments: { 'foto.jpg': 'att_foto' },
+      }),
+    );
+    mockSessionFiles.set('n1', [
+      { name: 'foto.jpg', uri: 'file:///recordings/n1/foto.jpg', size: 3 },
+      { name: 'voz.aac', uri: 'file:///recordings/n1/voz.aac', size: 4 },
+    ]);
+    mockFileBytes.set('file:///recordings/n1/foto.jpg', new Uint8Array([1, 2, 3]));
+    mockFileBytes.set('file:///recordings/n1/voz.aac', new Uint8Array([4, 5, 6, 7]));
+    putVault([]);
+
+    await openDriveVault();
+
+    const audioId = stableAttachmentId('n1', 'voz.aac');
+    expect(mockStore.puts.map((put) => put.name)).toContain('att_foto.jpg');
+    expect(mockStore.puts.map((put) => put.name)).toContain(`${audioId}.aac`);
+    expect(mockStore.puts.map((put) => put.name)).toContain('manifest.json');
+
+    const manifest = JSON.parse(
+      decoder.decode(mockStore.files.get('manifest.json')!),
+    ) as { version: number; files: { id: string; path: string; entry_id?: string }[] };
+    expect(manifest.version).toBe(5);
+    expect(manifest.files).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: 'att_foto', path: 'attachments/att_foto.jpg', entry_id: 'n1' }),
+        expect.objectContaining({
+          id: audioId,
+          path: `attachments/${audioId}.aac`,
+          entry_id: 'n1',
+        }),
+      ]),
+    );
+
+    const written = readState(mockStore.files.get('state.enc')!);
+    const text = written.notes.find((note) => note.id === 'n1')?.text ?? '';
+    expect(text).toContain('attachment:att_foto');
+    expect(text).toContain(`attachment:${audioId}`);
+    expect(text).not.toContain('local:');
+  });
+
+  it('recusa confirmar a saida quando o anexo sumiu do Drive', async () => {
+    mockLocal.notes.set(
+      'n1',
+      recording({
+        title: 'com audio',
+        text: '!audio[local:voz.aac]{d=2}',
+        filePath: 'file:///recordings/n1/voz.aac',
+      }),
+    );
+    mockSessionFiles.set('n1', [
+      { name: 'voz.aac', uri: 'file:///recordings/n1/voz.aac', size: 4 },
+    ]);
+    mockFileBytes.set('file:///recordings/n1/voz.aac', new Uint8Array([1, 2, 3, 4]));
+    putVault([]);
+
+    await ensureVaultBackedUp();
+    const uploaded = [...mockStore.driveFiles.entries()].find(([, file]) =>
+      file.name.endsWith('.aac'),
+    );
+    expect(uploaded).toBeTruthy();
+    mockStore.driveFiles.delete(uploaded![0]);
+
+    await expect(ensureVaultBackedUp()).rejects.toMatchObject({ name: 'VaultSyncError' });
+  });
+
+  it('grava o conhecimento local no state.enc e o devolve ao restaurar', async () => {
+    mockKnowledge = {
+      ...mockEmptyKnowledge(),
+      entities: [
+        {
+          id: 'ent_1',
+          kind: 'person',
+          name: 'Ana',
+          label: '',
+          icon: '',
+          createdAt: '2026-11-20T00:00:00.000Z',
+          updatedAt: '2026-11-20T00:00:00.000Z',
+        },
+      ],
+    };
+    mockLocal.notes.set('n1', recording({ title: 'com mapa' }));
+    putVault([]);
+
+    await openDriveVault();
+
+    const written = readState(mockStore.files.get('state.enc')!);
+    expect(written.mobileKnowledge?.entities).toEqual(mockKnowledge.entities);
+
+    mockLocal.notes.clear();
+    mockImportedKnowledge.length = 0;
+    const restored = await openDriveVault({ push: false });
+
+    expect(restored.restored.notes).toBe(1);
+    expect(mockImportedKnowledge).toHaveLength(1);
+    expect(mockImportedKnowledge[0].entities).toEqual(mockKnowledge.entities);
   });
 });

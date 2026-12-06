@@ -39,9 +39,19 @@ function attachment(overrides: Partial<VaultFileEntry> = {}): VaultFileEntry {
 }
 
 describe('manifest do cofre', () => {
-  it('le v4 e v3', () => {
+  it('le v5, v4 e v3', () => {
+    expect(parseVaultManifest(manifest([entry()], 5)).version).toBe(5);
     expect(parseVaultManifest(manifest([entry()])).version).toBe(4);
     expect(parseVaultManifest(manifest([entry()], 3)).version).toBe(3);
+  });
+
+  it('v5 restaura anexo em claro', () => {
+    const parsed = parseVaultManifest(
+      manifest([
+        attachment({ path: 'attachments/att_1.aac', size: 3 }),
+      ], 5),
+    );
+    expect(restoreAttachments(parsed).map((item) => item.id)).toEqual(['att_1']);
   });
 
   it('recusa versao desconhecida, JSON invalido e arquivos que nao sao lista', () => {

@@ -25,6 +25,11 @@
 import { getRandomBytes } from 'expo-crypto';
 
 import type { VaultErrorKind, VaultFailure } from '@/core/vaultError';
+import { baseName, filterKnowledge, type BackupKnowledge } from '@/core/backup';
+import { stableAttachmentId } from '@/core/id';
+import { sha256Hex } from '@/core/sha256';
+import { storageFileKind } from '@/core/storage';
+import type { Recording } from '@/core/types';
 
 import {
   deriveVaultKey,
@@ -59,15 +64,17 @@ import {
   type VaultSnapshot,
   type VaultSnapshotNote,
   type VaultState,
+  type VaultStateAnalysis,
   type VaultStateNotebook,
   type VaultStateNote,
 } from '@/core/vaultSnapshot';
-import type { Recording } from '@/core/types';
 import { DEFAULT_NOTEBOOK_ID, type Notebook } from '@/core/notebooks';
 
 import {
   clockNow,
+  exportBackupKnowledge,
   getAppFlag,
+  importBackupKnowledge,
   listRecordings,
   setAppFlag,
   upsertRecording,
@@ -75,6 +82,7 @@ import {
 import { DriveClient, DriveError } from './driveClient';
 import { getDriveAccessToken } from './driveAuth';
 import { cachedAttachmentUri, saveCachedAttachment } from './attachments';
+import { readFileBytes, sessionFiles } from './files';
 import { listNotebooks, mergeNotebookFromDrive, restoreLocalNotebook } from './notebooks';
 
 export const VAULT_FOLDER = 'Dyarium';
@@ -206,7 +214,10 @@ interface VaultFiles {
   notebooks: VaultStateNotebook[];
   analyses: VaultState['analyses'];
   settings: VaultState['settings'];
+  mobileKnowledge?: BackupKnowledge;
   manifest: VaultManifest | null;
+  /** O manifest existia mas nao pode ser lido: nunca sobrescrever as cegas. */
+  manifestCorrupt: boolean;
   created: boolean;
   keyWritten: boolean;
   backupWritten: boolean;
@@ -324,14 +335,16 @@ async function readFiles(client: DriveClient, rootId: string, options: VaultOpti
   const notebooks = state?.notebooks ?? [];
 
   let manifest: VaultManifest | null = null;
+  let manifestCorrupt = false;
   const manifestFile = await client.findChild(rootId, MANIFEST_FILE);
   if (manifestFile) {
     try {
       manifest = parseVaultManifest(decoder.decode(await client.download(manifestFile.id, MAX_MANIFEST_BYTES)));
     } catch {
-      // Sem manifest ainda da para restaurar as notas do retrato; os anexos
-      // ficam para a proxima sincronizacao.
+      // Sem manifest ainda da para restaurar as notas do retrato; o envio,
+      // porem, nao pode sobrescrever um manifesto que nao entendeu.
       manifest = null;
+      manifestCorrupt = true;
     }
   }
 
@@ -346,7 +359,9 @@ async function readFiles(client: DriveClient, rootId: string, options: VaultOpti
     notebooks,
     analyses: state?.analyses,
     settings: state?.settings,
+    mobileKnowledge: state?.mobileKnowledge,
     manifest,
+    manifestCorrupt,
     created,
     keyWritten: !created,
     backupWritten: backup !== undefined,
@@ -498,8 +513,14 @@ async function storeVaultAttachment(
   const driveId = media.driveIds.get(name);
   if (!driveId) throw new Error('anexo ausente no Drive');
 
-  const sealed = await client.download(driveId, MAX_ATTACHMENT_BYTES);
-  const plain = openBytes(sealed, media.key);
+  const downloaded = await client.download(driveId, MAX_ATTACHMENT_BYTES);
+  // v5 grava em claro; v3/v4 guardam um envelope `.enc` por arquivo.
+  const plain = entry.path.endsWith('.enc')
+    ? openBytes(downloaded, media.key)
+    : downloaded;
+  if (plain.length !== entry.size || sha256Hex(plain) !== entry.sha256) {
+    throw new VaultSyncError('corrupt', 'anexo do Drive nao confere com o manifest');
+  }
   // O aparelho pode ter trocado de cofre entre o toque e o fim do download.
   // Sem esta conferencia, um anexo do cofre antigo cairia no cache do novo.
   const known = await getAppFlag(VAULT_ID_FLAG);
@@ -574,9 +595,14 @@ async function loadVaultAttachments(
         downloaded += 1;
         if (entry.id === attachmentId) uri = saved;
       } catch (error) {
-        // Sessao vencida e do app inteiro; arquivo ausente ou corrompido e so
-        // daquele anexo.
-        if (error instanceof VaultSyncError || (error instanceof DriveError && error.kind === 'auth')) {
+        // Sessao ou cofre trocado sao do app inteiro; arquivo ausente,
+        // corrompido ou que nao confere com o manifest e so daquele anexo.
+        const vaultKind = error instanceof VaultSyncError ? error.kind : null;
+        if (
+          vaultKind === 'auth' ||
+          vaultKind === 'mismatch' ||
+          (error instanceof DriveError && error.kind === 'auth')
+        ) {
           throw error;
         }
         failed += 1;
@@ -637,10 +663,292 @@ interface PushResult {
   stateBytes: number;
 }
 
+interface PlannedVaultMedia {
+  id: string;
+  entryId: string;
+  uri: string;
+  contentType: string;
+}
+
+const MEDIA_TYPE_BY_EXTENSION: Record<string, string> = {
+  aac: 'audio/aac',
+  adts: 'audio/aac',
+  m4a: 'audio/mp4',
+  mp4: 'audio/mp4',
+  mp3: 'audio/mpeg',
+  wav: 'audio/wav',
+  ogg: 'audio/ogg',
+  flac: 'audio/flac',
+  webm: 'audio/webm',
+  weba: 'audio/webm',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+  webp: 'image/webp',
+  gif: 'image/gif',
+  heic: 'image/heic',
+  avif: 'image/avif',
+};
+
+function extensionOf(path: string): string {
+  return path.split('?')[0].split('.').pop()?.toLowerCase() ?? '';
+}
+
+function mediaContentType(name: string): string | null {
+  return MEDIA_TYPE_BY_EXTENSION[extensionOf(name)] ?? null;
+}
+
+function extensionForContentType(contentType: string): string {
+  const base = contentType.split(';')[0]?.trim().toLowerCase() ?? '';
+  const known = Object.entries(MEDIA_TYPE_BY_EXTENSION).find(([, type]) => type === base)?.[0];
+  if (known) return known;
+  return extensionOf(contentType) || 'bin';
+}
+
+/**
+ * Planeja os bytes locais que precisam ir para o Drive e reescreve o markdown
+ * para usar o id portatil do anexo. Nada e lido do disco aqui: o URI apenas
+ * indica o que sera carregado, um arquivo por vez, no envio.
+ */
+export function planVaultMedia(
+  recordings: readonly Recording[],
+): { media: PlannedVaultMedia[]; markdownById: Record<string, string> } {
+  const media = new Map<string, PlannedVaultMedia>();
+  const markdownById: Record<string, string> = {};
+
+  const add = (
+    entryId: string,
+    id: string,
+    uri: string | null | undefined,
+    contentType: string | null,
+    required: boolean,
+  ): void => {
+    if (media.has(id)) return;
+    if (!uri || !contentType) {
+      if (required) throw new VaultSyncError('corrupt', 'midia local ausente no aparelho');
+      return;
+    }
+    media.set(id, { id, entryId, uri, contentType });
+  };
+
+  for (const recording of recordings) {
+    let markdown = recording.text ?? '';
+    const files = new Map(sessionFiles(recording.id).map((file) => [file.name, file.uri]));
+    const attachments = recording.attachments ?? {};
+    const idFor = (name: string) =>
+      attachments[name] ?? stableAttachmentId(recording.id, name);
+
+    const localNames = new Set<string>();
+    for (const match of markdown.matchAll(/!\[[^\]]*\]\(local:([^)\s]+)\)/g)) {
+      if (match[1]) localNames.add(match[1]);
+    }
+    for (const match of markdown.matchAll(/!audio\[local:([^\]\s]+)\]/g)) {
+      if (match[1]) localNames.add(match[1]);
+    }
+    for (const name of localNames) {
+      const id = idFor(name);
+      add(
+        recording.id,
+        id,
+        files.get(name) ?? cachedAttachmentUri(id),
+        mediaContentType(name),
+        true,
+      );
+      markdown = markdown.split(`local:${name}`).join(`attachment:${id}`);
+    }
+
+    // Anexos que ja tem id no corpo mas continuam no cache local tambem precisam
+    // de uma copia no Drive: perder o cache sem essa copia perderia a midia.
+    for (const match of markdown.matchAll(/attachment:([A-Za-z0-9_-]+)/g)) {
+      const id = match[1];
+      if (!id || media.has(id)) continue;
+      const name = Object.entries(attachments).find(([, value]) => value === id)?.[0];
+      const uri = (name ? files.get(name) : undefined) ?? cachedAttachmentUri(id);
+      const contentType = name ? mediaContentType(name) : uri ? mediaContentType(uri) : null;
+      add(recording.id, id, uri, contentType, false);
+    }
+
+    // O audio principal pode viver fora do corpo (nota antiga). O byte ainda e
+    // do aparelho e precisa entrar no cofre junto com os demais.
+    const primaryName = baseName(recording.filePath);
+    if (primaryName && storageFileKind(primaryName) === 'audio') {
+      const id =
+        recording.serverAttachmentId ??
+        attachments[primaryName] ??
+        stableAttachmentId(recording.id, primaryName);
+      add(
+        recording.id,
+        id,
+        recording.filePath,
+        mediaContentType(primaryName),
+        true,
+      );
+    }
+
+    markdownById[recording.id] = markdown;
+  }
+
+  return { media: [...media.values()], markdownById };
+}
+
+/** Sobe um anexo local por vez, em claro, no formato v5 do cofre. */
+async function uploadVaultMedia(
+  client: DriveClient,
+  rootId: string,
+  media: readonly PlannedVaultMedia[],
+  manifest: VaultManifest | null,
+): Promise<VaultFileEntry[]> {
+  if (media.length === 0) return [];
+  const existing = new Set(
+    (manifest?.files ?? [])
+      .filter((file) => file.kind === 'attachment')
+      .map((file) => file.id),
+  );
+  const folderId = await client.ensureFolder('attachments', rootId);
+  const added: VaultFileEntry[] = [];
+  for (const item of media) {
+    // O anexo e imutavel: um id que ja esta no manifest nao precisa ser reenviado.
+    if (existing.has(item.id)) continue;
+    const bytes = await readFileBytes(item.uri);
+    if (bytes.length === 0) {
+      throw new VaultSyncError('corrupt', 'anexo local vazio no aparelho');
+    }
+    const extension = extensionForContentType(item.contentType);
+    const path = `attachments/${item.id}.${extension}`;
+    await client.put(folderId, `${item.id}.${extension}`, bytes, item.contentType);
+    added.push({
+      path,
+      id: item.id,
+      kind: 'attachment',
+      sha256: sha256Hex(bytes),
+      size: bytes.length,
+      updated_at: new Date().toISOString(),
+      entry_id: item.entryId,
+      content_type: item.contentType,
+    });
+    existing.add(item.id);
+  }
+  return added;
+}
+
+function mergeKnowledge(
+  local: BackupKnowledge,
+  remote: BackupKnowledge | undefined,
+): BackupKnowledge {
+  if (!remote) return local;
+  const byKey = <T>(left: readonly T[], right: readonly T[], key: (item: T) => string): T[] => {
+    const merged = new Map<string, T>();
+    for (const item of right) merged.set(key(item), item);
+    for (const item of left) merged.set(key(item), item);
+    return [...merged.values()];
+  };
+  return {
+    analyses: byKey(local.analyses, remote.analyses, (item) => item.entryId),
+    analysisChunks: byKey(
+      local.analysisChunks,
+      remote.analysisChunks,
+      (item) => `${item.entryId}\n${item.blockIndex}`,
+    ),
+    entities: byKey(local.entities, remote.entities, (item) => item.id),
+    entityAliases: byKey(local.entityAliases, remote.entityAliases, (item) => item.id),
+    entryEntities: byKey(
+      local.entryEntities,
+      remote.entryEntities,
+      (item) => `${item.entryId}\n${item.entityId}`,
+    ),
+    ownerAliases: byKey(local.ownerAliases, remote.ownerAliases, (item) => item.name),
+    entityRejections: byKey(
+      local.entityRejections,
+      remote.entityRejections,
+      (item) => `${item.kind}\n${item.nameKey}`,
+    ),
+    graphLayout: byKey(local.graphLayout, remote.graphLayout, (item) => item.key),
+    transcriptSync: byKey(local.transcriptSync, remote.transcriptSync, (item) => item.entryId),
+    analysisSync: byKey(local.analysisSync, remote.analysisSync, (item) => item.entryId),
+    transcriptSyncEnv: byKey(
+      local.transcriptSyncEnv,
+      remote.transcriptSyncEnv,
+      (item) => `${item.serverId}\n${item.entryId}`,
+    ),
+    analysisSyncEnv: byKey(
+      local.analysisSyncEnv,
+      remote.analysisSyncEnv,
+      (item) => `${item.serverId}\n${item.entryId}`,
+    ),
+    ...((local.author ?? remote.author)
+      ? { author: local.author ?? remote.author }
+      : {}),
+  };
+}
+
+function analysesFromKnowledge(knowledge: BackupKnowledge): VaultStateAnalysis[] {
+  const rows: VaultStateAnalysis[] = [];
+  for (const item of knowledge.analyses) {
+    try {
+      rows.push({
+        entry_id: item.entryId,
+        analysis: JSON.parse(item.payload) as Record<string, unknown>,
+        origin: item.origin,
+        ...(item.contentHash ? { contentHash: item.contentHash } : {}),
+      });
+    } catch {
+      // Payload local invalido nao impede o resto do cofre de subir.
+    }
+  }
+  return rows;
+}
+
+const EMPTY_KNOWLEDGE: BackupKnowledge = {
+  analyses: [],
+  analysisChunks: [],
+  entities: [],
+  entityAliases: [],
+  entryEntities: [],
+  ownerAliases: [],
+  entityRejections: [],
+  graphLayout: [],
+  transcriptSync: [],
+  analysisSync: [],
+  transcriptSyncEnv: [],
+  analysisSyncEnv: [],
+};
+
+function hasKnowledgeContent(knowledge: BackupKnowledge): boolean {
+  return (
+    knowledge.analyses.length > 0 ||
+    knowledge.analysisChunks.length > 0 ||
+    knowledge.entities.length > 0 ||
+    knowledge.entityAliases.length > 0 ||
+    knowledge.entryEntities.length > 0 ||
+    knowledge.ownerAliases.length > 0 ||
+    knowledge.entityRejections.length > 0 ||
+    knowledge.graphLayout.length > 0 ||
+    knowledge.author !== undefined
+  );
+}
+
+function knowledgeFromFiles(files: VaultFiles): BackupKnowledge {
+  const base = files.mobileKnowledge ?? EMPTY_KNOWLEDGE;
+  const analyses = new Map(base.analyses.map((item) => [item.entryId, item]));
+  for (const row of files.analyses ?? []) {
+    if (analyses.has(row.entry_id)) continue;
+    analyses.set(row.entry_id, {
+      entryId: row.entry_id,
+      title: '',
+      recordedAt: '',
+      payload: JSON.stringify(row.analysis),
+      fetchedAt: '',
+      origin: row.origin ?? 'server',
+      ...(row.contentHash ? { contentHash: row.contentHash } : {}),
+    });
+  }
+  return { ...base, analyses: [...analyses.values()] };
+}
+
 /**
  * Sobe o retrato unido: o v1 (so notas, para o app antigo) e o v2 completo no
- * `state.enc`. Analises e ajustes que ja estavam no Drive voltam intactos: o
- * app nao os interpreta, mas tambem nao os apaga.
+ * `state.enc`. Analises e ajustes que ja estavam no Drive voltam intactos e o
+ * conhecimento do aparelho vai junto no bloco `mobileKnowledge`.
  */
 async function pushVault(
   client: DriveClient,
@@ -649,14 +957,39 @@ async function pushVault(
 ): Promise<PushResult> {
   notifyStage(options, 'sending');
   notifyProgress(options, { stage: 'sending', done: 0, total: 1 });
+  if (files.manifestCorrupt) {
+    throw new VaultSyncError('corrupt', 'manifest do Drive invalido; nada foi sobrescrito');
+  }
 
-  const localNotes = stateNotesFromRecordings(await listRecordings(false));
+  const localRecordings = await listRecordings(false);
+  const mediaPlan = planVaultMedia(localRecordings);
+  const localNotes = stateNotesFromRecordings(localRecordings).map((note) => ({
+    ...note,
+    text: mediaPlan.markdownById[note.id] ?? note.text,
+  }));
   const mergedNotes = mergeStateNotes(localNotes, files.notes);
   const localNotebooks = notebooksToState(
     await listNotebooks(),
     notebookCounts(localNotes),
   );
   const mergedNotebooks = mergeStateNotebooks(localNotebooks, files.notebooks);
+
+  const entryKeys = new Set(mergedNotes.map((note) => note.id));
+  for (const recording of localRecordings) {
+    entryKeys.add(recording.id);
+    if (recording.entryId) entryKeys.add(recording.entryId);
+  }
+  const localKnowledge = mergeKnowledge(
+    filterKnowledge(await exportBackupKnowledge(), entryKeys),
+    files.mobileKnowledge,
+  );
+  const knowledgeHasContent = hasKnowledgeContent(localKnowledge);
+  const analyses = new Map<string, VaultStateAnalysis>();
+  for (const row of files.analyses ?? []) analyses.set(row.entry_id, row);
+  for (const row of analysesFromKnowledge(localKnowledge)) analyses.set(row.entry_id, row);
+  const mergedAnalyses = [...analyses.values()].sort((a, b) =>
+    a.entry_id.localeCompare(b.entry_id),
+  );
 
   const legacy = sortNotes(mergedNotes.map(notesSnapshotNoteFromState));
   const remoteLegacy = sortNotes(files.legacyNotes);
@@ -666,10 +999,14 @@ async function pushVault(
   const remoteCanonical = JSON.stringify({
     notes: sortNotes(files.notes),
     notebooks: sortNotebooks(files.notebooks),
+    analyses: files.analyses ?? [],
+    mobileKnowledge: files.mobileKnowledge ?? null,
   });
   const localCanonical = JSON.stringify({
     notes: mergedNotes,
     notebooks: mergedNotebooks,
+    analyses: mergedAnalyses,
+    mobileKnowledge: knowledgeHasContent ? localKnowledge : null,
   });
   const stateChanged = !files.stateWritten || remoteCanonical !== localCanonical;
 
@@ -681,6 +1018,31 @@ async function pushVault(
       'text/plain',
     );
     files.keyWritten = true;
+  }
+
+  const addedMedia = await uploadVaultMedia(
+    client,
+    files.rootId,
+    mediaPlan.media,
+    files.manifest,
+  );
+  if (addedMedia.length > 0) {
+    const filesById = new Map<string, VaultFileEntry>();
+    for (const entry of files.manifest?.files ?? []) filesById.set(`${entry.path}\n${entry.id}`, entry);
+    for (const entry of addedMedia) filesById.set(`${entry.path}\n${entry.id}`, entry);
+    const manifest: VaultManifest = {
+      version: 5,
+      vault_id: files.vaultId,
+      updated_at: new Date().toISOString(),
+      files: [...filesById.values()].sort((a, b) => a.path.localeCompare(b.path)),
+    };
+    await client.put(
+      files.rootId,
+      MANIFEST_FILE,
+      encoder.encode(JSON.stringify(manifest)),
+      'application/json',
+    );
+    files.manifest = manifest;
   }
 
   let legacyBytes = files.legacyBytes;
@@ -711,7 +1073,8 @@ async function pushVault(
       createdAt: new Date().toISOString(),
       notes: mergedNotes,
       notebooks: mergedNotebooks,
-      ...(files.analyses !== undefined ? { analyses: files.analyses } : {}),
+      ...(mergedAnalyses.length > 0 ? { analyses: mergedAnalyses } : {}),
+      ...(knowledgeHasContent ? { mobileKnowledge: localKnowledge } : {}),
       ...(files.settings !== undefined ? { settings: files.settings } : {}),
     };
     const plain = encoder.encode(JSON.stringify(state));
@@ -823,6 +1186,15 @@ async function applyVaultNotes(
 
   const counts = await applyPlan(plan, localNotes, options);
   counts.notebooks += notebooks;
+
+  // Analises e curadoria do mapa voltam junto com as notas. Sem isso, sair e
+  // entrar de novo devolvia as notas mudas e com o mapa zerado.
+  const entryKeys = new Set<string>([
+    ...files.notes.map((note) => note.id),
+    ...localNotes.keys(),
+  ]);
+  const knowledge = filterKnowledge(knowledgeFromFiles(files), entryKeys);
+  if (hasKnowledgeContent(knowledge)) await importBackupKnowledge(knowledge);
   return counts;
 }
 
@@ -936,8 +1308,10 @@ async function ensureVaultBackedUpLocked(): Promise<{ notes: number; notebooks: 
     const pushed = await pushVault(client, files, {});
 
     const check = await readFiles(client, rootId, {});
+    const localRecordings = await listRecordings(false);
+    const localStateNotes = stateNotesFromRecordings(localRecordings);
     const remoteNotes = new Map(check.notes.map((note) => [note.id, note]));
-    for (const note of stateNotesFromRecordings(await listRecordings(false))) {
+    for (const note of localStateNotes) {
       const remote = remoteNotes.get(note.id);
       if (!remote || Date.parse(remote.updatedAt) < Date.parse(note.updatedAt)) {
         throw new VaultSyncError('http', 'o Drive nao confirmou o retrato');
@@ -948,6 +1322,64 @@ async function ensureVaultBackedUpLocked(): Promise<{ notes: number; notebooks: 
       const remote = remoteNotebooks.get(notebook.id);
       if (!remote || Date.parse(remote.updated_at) < Date.parse(notebook.updated_at)) {
         throw new VaultSyncError('http', 'o Drive nao confirmou os cadernos');
+      }
+    }
+
+    // Um retrato sem os bytes nao autoriza apagar o aparelho. Confere o
+    // manifesto e a pasta de anexos, nao so a lista de notas.
+    const localMedia = planVaultMedia(localRecordings).media;
+    if (localMedia.length > 0) {
+      const manifest = check.manifest;
+      if (!manifest) {
+        throw new VaultSyncError('http', 'o Drive nao confirmou o manifesto das midias');
+      }
+      const folder = await client.findChild(rootId, 'attachments');
+      const names = new Set(
+        folder ? (await client.list(folder.id)).map((file) => file.name) : [],
+      );
+      for (const item of localMedia) {
+        const entry = manifest.files.find(
+          (file) => file.kind === 'attachment' && file.id === item.id,
+        );
+        const name = entry?.path.split('/').pop();
+        if (!entry || !name || !names.has(name)) {
+          throw new VaultSyncError('http', 'o Drive nao confirmou uma midia local');
+        }
+      }
+    }
+
+    // O que o aparelho sabe alem das notas tambem precisa estar no retrato.
+    const keys = new Set(localStateNotes.map((note) => note.id));
+    for (const recording of localRecordings) {
+      keys.add(recording.id);
+      if (recording.entryId) keys.add(recording.entryId);
+    }
+    const localKnowledge = filterKnowledge(await exportBackupKnowledge(), keys);
+    if (hasKnowledgeContent(localKnowledge)) {
+      const remote = check.mobileKnowledge;
+      if (
+        !remote ||
+        localKnowledge.analyses.some(
+          (item) => !remote.analyses.some((other) => other.entryId === item.entryId),
+        ) ||
+        localKnowledge.entities.some(
+          (item) => !remote.entities.some((other) => other.id === item.id),
+        ) ||
+        localKnowledge.entityAliases.some(
+          (item) => !remote.entityAliases.some((other) => other.id === item.id),
+        ) ||
+        localKnowledge.entityRejections.some(
+          (item) =>
+            !remote.entityRejections.some(
+              (other) => other.kind === item.kind && other.nameKey === item.nameKey,
+            ),
+        ) ||
+        localKnowledge.graphLayout.some(
+          (item) => !remote.graphLayout.some((other) => other.key === item.key),
+        ) ||
+        (localKnowledge.author !== undefined && remote.author === undefined)
+      ) {
+        throw new VaultSyncError('http', 'o Drive nao confirmou o conhecimento local');
       }
     }
     return { notes: pushed.mergedNotes.length, notebooks: pushed.mergedNotebooks.length };
