@@ -14,6 +14,7 @@ import { DEFAULT_ANALYSIS_MODEL } from '@/core/analysisModels';
 import { DEFAULT_NOTE_ORDER, normalizeNoteOrder, type NoteOrder } from '@/core/noteOrder';
 import { type BackupFrequency, normalizeBackupFrequency } from '@/core/backupSchedule';
 import { type TranscriptionLanguage } from '@/core/transcription';
+import { normalizeServerUrl } from '@/core/network';
 import { normalizePlace, placeWithoutServer, type ProcessingPlace } from '@/core/processing';
 import {
   DEFAULT_DEEPGRAM_MODEL,
@@ -158,12 +159,6 @@ interface SettingsValue {
 }
 
 const SettingsContext = createContext<SettingsValue | null>(null);
-
-function normalizeUrl(baseUrl: string): string {
-  const trimmed = baseUrl.trim();
-  const withScheme = /^https?:\/\//i.test(trimmed) ? trimmed : `http://${trimmed}`;
-  return withScheme.replace(/\/+$/, '');
-}
 
 export function SettingsProvider({ children }: { children: ReactNode }) {
   bumpRender('SettingsProvider');
@@ -501,8 +496,17 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   );
 
   const test = useCallback(async (baseUrl: string, token: string): Promise<ConnectionResult> => {
-    const url = normalizeUrl(baseUrl);
-    if (!url || !token.trim()) {
+    let url: string;
+    try {
+      url = normalizeServerUrl(baseUrl);
+    } catch {
+      // Host publico em HTTP e recusado antes de qualquer requisicao.
+      return {
+        ok: false,
+        error: 'Endereço inválido. Para servidor na internet, use https://.',
+      };
+    }
+    if (!token.trim()) {
       return { ok: false, error: 'Informe a URL e o token do servidor.' };
     }
     const api = new DyariumApi({ baseUrl: url, token: token.trim() }, doFetch);
@@ -542,7 +546,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       if (result.ok) {
         const next = await upsertServer({
           id: result.instanceId ?? '',
-          baseUrl: normalizeUrl(baseUrl),
+          baseUrl: normalizeServerUrl(baseUrl),
           token: token.trim(),
           label: '',
           contract: result.contract ?? '1',

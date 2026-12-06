@@ -48,6 +48,10 @@ interface LibraryValue {
   recordings: Recording[];
   notebooks: Notebook[];
   ready: boolean;
+  /** O SQLite nao pode ser lido: a home mostra erro, nao "biblioteca vazia". */
+  loadError: boolean;
+  /** Tenta ler o banco de novo depois de uma falha de boot. */
+  reload(): Promise<void>;
   /** Relê a lista do banco e devolve a lista mesclada que a tela desenha. */
   refresh(): Promise<Recording[]>;
   refreshNotebooks(): Promise<void>;
@@ -174,6 +178,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   const [recordings, setRecordings] = useState<Recording[]>([]);
   const [notebooks, setNotebooks] = useState<Notebook[]>([]);
   const [ready, setReady] = useState(false);
+  const [loadError, setLoadError] = useState(false);
 
   useEffect(() => {
     bumpRender('recordings.changed');
@@ -220,19 +225,46 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       .catch(() => undefined);
   }, [refresh, refreshNotebooks]);
 
+  const readLibrary = useCallback(async () => {
+    const [list, notebooksRead] = await Promise.all([listRecordings(), listNotebooks()]);
+    return { list, notebooks: notebooksRead };
+  }, []);
+
+  /** Nova tentativa depois de uma falha de leitura do SQLite. */
+  const reload = useCallback(async () => {
+    setReady(false);
+    try {
+      const { list, notebooks: notebooksRead } = await readLibrary();
+      setRecordings(list);
+      setNotebooks(notebooksRead);
+      setLoadError(false);
+    } catch {
+      // Continua com o aviso na home: lista vazia e erro de leitura nao podem
+      // parecer a mesma coisa.
+      setLoadError(true);
+    } finally {
+      setReady(true);
+    }
+  }, [readLibrary]);
+
   useEffect(() => {
     let alive = true;
     // A lixeira local so libera audio/linha depois dos 7 dias. A limpeza vem
     // antes da leitura para a lista ja nascer sem uma nota expirada.
     purgeExpiredTrash()
       .catch(() => 0)
-      .then(() => Promise.all([listRecordings(), listNotebooks()]))
-      .then(([list, notebookList]) => {
+      .then(() => readLibrary())
+      .then(({ list, notebooks: notebooksRead }) => {
         if (!alive) return;
         setRecordings(list);
-        setNotebooks(notebookList);
+        setNotebooks(notebooksRead);
+        setLoadError(false);
       })
-      .catch(() => undefined)
+      .catch(() => {
+        // Nunca engolir a falha: "Nenhuma nota ainda" com o banco quebrado faz
+        // o usuario achar que perdeu a biblioteca.
+        if (alive) setLoadError(true);
+      })
       .finally(() => {
         if (alive) setReady(true);
       });
@@ -252,7 +284,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       alive = false;
       unsubscribe();
     };
-  }, []);
+  }, [readLibrary]);
 
   // Worker: tenta enviar assim que a fila carrega, quando o servidor e
   // configurado, periodicamente enquanto houver itens, e ao voltar ao app.
@@ -873,6 +905,8 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       recordings,
       notebooks,
       ready,
+      loadError,
+      reload,
       refresh,
       refreshNotebooks,
       createNotebook,
@@ -902,6 +936,8 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       recordings,
       notebooks,
       ready,
+      loadError,
+      reload,
       refresh,
       refreshNotebooks,
       createNotebook,

@@ -32,12 +32,15 @@ API_PORT ?= 8080
 # Traefik. O dashboard e a API ficam no mesmo endereco; o proxy do dashboard
 # encaminha /api/v1 para o servidor.
 TAILSCALE_WEB_PORT ?= 8445
+# Pacote do app instalado no aparelho para o smoke do Maestro. O dev usa
+# com.dyarium.app.dev; o publicado, com.dyarium.app.
+APP_ID ?= com.dyarium.app
 
 COMMIT := $(shell git rev-parse --short HEAD 2>/dev/null || echo none)
 DATE := $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 LDFLAGS := -s -w -X main.version=$(VERSION) -X main.commit=$(COMMIT) -X main.date=$(DATE)
 
-.PHONY: help dev dev-llama dev-opencode down build test test-go test-web lint lint-go lint-web test-tokens tokens fmt dedupe bench-transcricao models tailscale tailscale-off clean mobile-dev mobile-test mobile-lint ai
+.PHONY: help dev dev-llama dev-opencode down build test test-go test-web lint lint-go lint-web test-tokens tokens fmt dedupe bench-transcricao models tailscale tailscale-off clean mobile-dev mobile-test mobile-e2e mobile-lint ai
 
 help: ## Lista os alvos disponiveis
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-18s %s\n", $$1, $$2}'
@@ -101,8 +104,14 @@ dedupe: ## Mescla as notas duplicadas do mesmo audio (DRY=1 simula)
 mobile-dev: ## Sobe o app Expo apontando para a tailnet (abre no celular)
 	bash scripts/mobile-dev.sh
 
-mobile-test: ## Roda os testes do app (Jest no nucleo; Maestro quando disponivel)
+mobile-test: ## Roda os testes de unidade do app (Jest)
 	NODE_OPTIONS="--max-old-space-size=$(NODE_MAX_OLD_SPACE)" $(PNPM) -C mobile test
+
+mobile-e2e: ## Roda o smoke de aparelho (Maestro; app instalado e desbloqueado)
+	@command -v maestro >/dev/null || { echo "maestro nao instalado: https://maestro.mobile.dev"; exit 1; }
+	cd mobile && maestro test -e APP_ID=$(APP_ID) .maestro
+
+mobile-lint: ## Roda o lint do app
 
 mobile-lint: ## Roda o lint do app
 	NODE_OPTIONS="--max-old-space-size=$(NODE_MAX_OLD_SPACE)" $(PNPM) -C mobile lint

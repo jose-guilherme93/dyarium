@@ -354,11 +354,15 @@ const PANEL_CACHE_LIMIT = 8;
 const panelCache = new Map<string, EntityPanelPage>();
 
 function snapshotSignature(snapshot: GraphSnapshot): string {
-  let latest = '';
-  for (const entry of snapshot.entries) {
-    if (entry.recordedAt > latest) latest = entry.recordedAt;
-  }
-  return `${snapshot.entries.length}|${snapshot.links.length}|${snapshot.entities.length}|${latest}`;
+  // A assinatura cobre o conteudo, nao so as quantidades: uma sync que troca
+  // titulo, texto, nome de entidade ou sentimento sem mudar o numero de itens
+  // deixava o painel com os trechos antigos.
+  return JSON.stringify([
+    snapshot.entries,
+    snapshot.links,
+    snapshot.entities,
+    snapshot.centerLabel,
+  ]);
 }
 
 function rememberPanel(key: string, page: EntityPanelPage): void {

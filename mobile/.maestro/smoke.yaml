@@ -1,0 +1,16 @@
+# Smoke de aparelho: o que o Jest nao ve (boot nativo, home e menu de nova nota).
+# Rodar com o app de release instalado:
+#   make mobile-e2e
+appId: ${APP_ID}
+---
+- launchApp:
+    clearState: false
+- assertVisible: "Recentes"
+- assertVisible: "Nova nota"
+- tapOn: "Nova nota"
+- assertVisible: "Link"
+- assertVisible: "Imagem"
+- assertVisible: "Áudio"
+- assertVisible: "Texto"
+- tapOn: "Texto"
+- assertVisible: "título da nota"

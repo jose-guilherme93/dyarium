@@ -38,8 +38,19 @@ export function extractImageUrls(markdown: string): string[] {
 
 /** Texto puro (sem marcadores) para contagem e previa. */
 export function markdownToPlain(markdown: string): string {
+  // O editor escapa com barra o que seria formatacao sem o usuario pedir
+  // (`AUDITORIA\_1206`). Guardar esses caracteres antes de tirar os marcadores
+  // evita que a previa mostre a barra ou perca o sublinhado.
+  const escaped: string[] = [];
+  const protectedText = markdown.replace(
+    /\\([\x21-\x2F\x3A-\x40\x5B-\x60\x7B-\x7E])/g,
+    (_all, char: string) => {
+      escaped.push(char);
+      return `\uE000${escaped.length - 1}\uE001`;
+    },
+  );
   return (
-    markdown
+    protectedText
       // Codigo, tabela e mencao a outra nota nao sao texto do usuario: nao contam
       // como palavras da nota. Antes de tirar os marcadores, senao o fence some
       // e o codigo volta a contar.
@@ -60,6 +71,7 @@ export function markdownToPlain(markdown: string): string {
       .replace(/^#{1,6}\s+/gm, '')
       .replace(/^>\s?/gm, '')
       .replace(/^-\s+/gm, '')
+      .replace(/\uE000(\d+)\uE001/g, (_all, index: string) => escaped[Number(index)] ?? '')
   );
 }
 
