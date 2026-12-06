@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.14.1](https://github.com/jose-guilherme93/dyarium/compare/v0.14.0...v0.14.1) (2026-12-06)
+
+
+### Bug Fixes
+
+* **deploy:** copia worker para o build do dashboard ([aca43e6](https://github.com/jose-guilherme93/dyarium/commit/aca43e6a507c640fe45ac906051a5ff98fee68a4))
+* **deploy:** copia worker para o build do dashboard ([0536c7d](https://github.com/jose-guilherme93/dyarium/commit/0536c7d1e68b81a6f7820456af78c3bf24ad58a3))
+
 ## [0.14.0](https://github.com/jose-guilherme93/dyarium/compare/v0.13.1...v0.14.0) (2026-12-06)
 
 
