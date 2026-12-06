@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.14.0](https://github.com/jose-guilherme93/dyarium/compare/v0.13.1...v0.14.0) (2026-12-06)
+
+
+### Features
+
+* **app:** entrega update OTA, identidade de dev e cofre no Drive ([d65b551](https://github.com/jose-guilherme93/dyarium/commit/d65b551c6a39bf988899c3b5ca171dea69664041))
+* **app:** update OTA, cofre no Drive e correções de áudio e transcrição ([157f489](https://github.com/jose-guilherme93/dyarium/commit/157f489c2d6186d59d968139fa494ab52f35f3a6))
+
+
+### Bug Fixes
+
+* **app:** audio aparece na nota e gravacao sem cortes de 60 s ([f242fd0](https://github.com/jose-guilherme93/dyarium/commit/f242fd01689a3f49dba58684c1ce54cd06c44058))
+* **app:** transcricao respeita aparelho e online sem servidor ([b253d3c](https://github.com/jose-guilherme93/dyarium/commit/b253d3c2c3c7fb9fd2efbea42a13730bfe0ba81f))
+
 ## [0.13.1](https://github.com/jose-guilherme93/dyarium/compare/v0.13.0...v0.13.1) (2026-12-05)
 
 
