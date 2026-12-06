@@ -1,5 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import type { ChangeEvent } from "react";
+import { Suspense, lazy, useCallback, useEffect, useRef, useState, useSyncExternalStore, type ChangeEvent } from "react";
 import {
   api,
   ApiError,
@@ -1884,7 +1883,7 @@ export function App() {
               activeChapterId={openEntryId}
               onOpenChapter={(id) => openBookChapter(activeNotebook.id, id)}
               onCloseChapter={() => setOpenEntryId(null)}
-              onCloseBook={openRecents}
+              onCloseBook={() => selectNotebook(ALL_NOTEBOOKS)}
               onCreateChapter={(kind) => void createBookChapter(kind)}
               onCreateChapterAfter={(id) => void createBookChapterAfter(id)}
               onReorderChapter={(source, target) => void reorderBookChapters(source, target)}

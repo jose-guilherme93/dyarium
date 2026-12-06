@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, blobToDataURL } from "../api";
 import { ChapterEditor } from "../components/ChapterEditor";
+import { EpubReader } from "../components/EpubReader";
 import { ExportDialog } from "../components/ExportDialog";
 import { BookReader } from "../components/BookReader";
-import { EpubReader } from "../components/EpubReader";
 import {
   PAGE_SIZES,
   beatsOf,
@@ -45,7 +45,7 @@ interface BookViewProps {
   activeChapterId: string | null;
   onOpenChapter: (id: string) => void;
   onCloseChapter: () => void;
-  /** Volta para a estante; o leitor importado usa este caminho. */
+  /** Livro importado: sair do leitor volta para a estante. */
   onCloseBook?: () => void;
   onCreateChapter: (kind: ChapterKind) => void;
   /** Cria um capitulo logo depois do atual (Ctrl+Enter no editor). */
@@ -189,7 +189,7 @@ export function BookView({
     } catch {
       // sem localStorage: "continuar" usa o primeiro nao final
     }
-    // Livro importado abre para ler; o editor fica no botao Editar do leitor.
+    // Livro importado abre para ler; a escrita fica na estante.
     if (isImported) {
       openReadingAt(id);
       return;

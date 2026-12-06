@@ -1,0 +1,28 @@
+name: Production smoke
+
+# Canario de producao: o Worker do site e publicado pelo Cloudflare Workers
+# Builds a partir da main. Este job so confirma que o site e o bundle continuam
+# respondendo; se falhar, a producao quebrou depois do deploy.
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  site:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Pagina principal responde
+        run: |
+          html="$(curl -fsS --retry 3 --retry-delay 5 https://dyarium.josetilabs.com/)"
+          printf '%s' "$html" | grep -q '<title>dyarium</title>'
+
+      - name: Bundle principal carrega
+        run: |
+          html="$(curl -fsS --retry 3 --retry-delay 5 https://dyarium.josetilabs.com/)"
+          asset="$(printf '%s' "$html" | grep -oE '/assets/index-[^"]+\.js' | head -n 1)"
+          test -n "$asset"
+          curl -fsSI --retry 3 --retry-delay 5 "https://dyarium.josetilabs.com$asset" >/dev/null

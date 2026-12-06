@@ -261,6 +261,29 @@ folha única do tamanho do livro, com numeração. Importar EPUB entra no menu
 Importar e cria um livro de leitura com um capítulo por item do spine; exportar
 fica na página do livro.
 
+### Leitor de EPUB
+
+Um livro importado abre direto no leitor: não tem ficha, abas nem tela inicial.
+O texto é a superfície. A página é A4 em espelho, com uma ou duas páginas lado a
+lado conforme a largura; a folha única centraliza e a dupla mostra a dobra.
+
+O sumário fica à esquerda, recolhível, com capítulos, marcadores e citações. O
+painel direito mostra a ficha do livro e os ajustes de leitura: tamanho da letra
+(zoom no corpo, não na folha), entrelinha e modo de uma ou duas páginas. A
+virada acontece pelas laterais de fora das folhas, pelo pager do pé e pelas
+setas do teclado. A seleção de texto marca citação e guarda o trecho neste
+navegador, como os marcadores.
+
+```
+tela:        leitor de EPUB (web)
+mostra:      voltar para a estante, progresso, livro e autor, capítulo atual,
+             folha A4 em espelho, sumário à esquerda, painel direito, pager,
+             zoom no tamanho da letra, marcar citação na seleção
+estados:     carregando, sem texto, uma página, duas páginas, sumário recolhido,
+             painel aberto, citação salva
+não muda:    a folha continua A4; o zoom repagina o texto
+```
+
 ### Saudação (início do web)
 
 Só o web tem início; o app abre nas notas. Bloco ancorado à esquerda, coluna de
@@ -373,40 +396,7 @@ Decisões do workspace:
 - Minimizar a árvore é pelo ícone de painel ao lado de "dyarium": no desktop ela
   vira um trilho de 34 e o mesmo ícone expande. A barra do topo não leva
   hambúrguer; no telefone a gaveta continua abrindo pela barra do app.
-- Importar EPUB preserva parágrafos, títulos, ênfase, listas e citações como
-  markdown; o primeiro cabeçalho vira o título do capítulo e sai do corpo.
-  Os capítulos vêm do sumário do EPUB (nav/NCX), não do spine: arquivos sem
-  alvo continuam o capítulo anterior, e capa, sumário e ficha ficam fora.
-  Imagens ainda não entram.
-- Livro importado não usa a estimativa de páginas do editor. A leitura pagina
-  o texto de verdade: `lib/epubColumns` mede as colunas do navegador com a
-  largura e a altura úteis de uma folha A4, e `lib/epubPagination` guarda o
-  início de cada capítulo. Cada capítulo mostra a página em que começa.
-- O livro importado abre direto na leitura, não no workspace e sem tela
-  inicial. A folha é A4 e o padrão são duas páginas lado a lado (espelho) quando
-  cabem; no estreito, uma. O sumário fica à esquerda, aberto por padrão e
-  recolhível, com as abas Sumário, Marcadores e Citações. O cabeçalho é só
-  voltar, livro e capítulo, sumário, fonte, painel e tamanho. Nada de Editar,
-  status, exportar ou contagem de palavras.
-- O painel da direita (ícone de painel no cabeçalho) reúne capa, título, autor,
-  sinopse, progresso e os ajustes: 1 ou 2 páginas, família, tamanho e entrelinha.
-  A escolha de páginas fica no navegador; fonte e entrelinha ficam no livro.
-  A página não fica atrás do painel: o palco encolhe e o texto repagina.
-- Ctrl+roda e os botões −/+ mudam o tamanho da letra; a folha continua A4 e o
-  texto repagina. O botão Aa escolhe família e tamanho, persistidos no livro,
-  porque customizar a leitura é o motivo de ler EPUB aqui.
-- Ao selecionar um trecho no leitor, o submenu marca citação amarela (guardada
-  com o texto e a posição em caracteres), copia ou marca a página. Citações e
-  marcadores ficam neste navegador e aparecem nas abas do sumário.
-- As laterais de fora viram a página: a margem esquerda e o vazio à esquerda
-  voltam, a margem direita e o vazio à direita avançam. O cabeçalho mostra só
-  livro, autor, capítulo, sumário, fonte e tamanho, em peso 600.
-- A posição é guardada por capítulo e fração de página; reabrir cai na última
-  página lida. Livro escrito no app continua abrindo no workspace de escrita,
-  com a leitura como ação explícita.
-- Movimento é estado: clique encolhe para 0.97, bloco aberto sobe 4px, lista
-  entra escalonada e painel desliza. `web/src/ui/motion.css` traz as classes e
-  `lib/motion.ts` os helpers; tudo desliga em `prefers-reduced-motion`.
+
 
 Cada lote de migração abre com a ficha da tela e fecha com a tela vista no
 emulador `hp240-debian`.

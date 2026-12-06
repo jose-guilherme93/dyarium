@@ -1,5 +1,416 @@
 # Changelog
 
+## [0.13.1](https://github.com/jose-guilherme93/dyarium/compare/v0.13.0...v0.13.1) (2026-12-05)
+
+
+### Bug Fixes
+
+* **deploy:** compila whisper e llama no arm64 sem -march nativo ([d8d143d](https://github.com/jose-guilherme93/dyarium/commit/d8d143dc6aedb3c4f7eaac9e922205fd4ca520c8))
+* **deploy:** compila whisper e llama no arm64 sem -march nativo ([052e6cd](https://github.com/jose-guilherme93/dyarium/commit/052e6cdbe9c5c7b8d1de7f3c8dfbc60511e5ee7c))
+
+## [0.13.0](https://github.com/jose-guilherme93/dyarium/compare/v0.12.0...v0.13.0) (2026-12-05)
+
+
+### Features
+
+* **web:** workspace de paginas com arvore e visoes ([6f2e2da](https://github.com/jose-guilherme93/dyarium/commit/6f2e2dae6b06621fc95d2f183c39cbf58531506c))
+* **web:** workspace de páginas com árvore e visões ([c8f86e4](https://github.com/jose-guilherme93/dyarium/commit/c8f86e4e569d5577369053671127123bf11969cb))
+
+## [0.12.0](https://github.com/jose-guilherme93/dyarium/compare/v0.11.0...v0.12.0) (2026-12-03)
+
+
+### Features
+
+* **web:** importa epub pela barra ([433e679](https://github.com/jose-guilherme93/dyarium/commit/433e679dec50d52b5338bc6a3918b076156f889f))
+* **web:** leitor de epub em paginas a4 ([a913a14](https://github.com/jose-guilherme93/dyarium/commit/a913a141f71668a556a1477a7d65377e4b2f5c32))
+* **web:** leitor de epub em paginas a4 ([c375e1b](https://github.com/jose-guilherme93/dyarium/commit/c375e1bbff98f7acd7a35fc55d1bbc55046c7817))
+
+## [0.11.0](https://github.com/jose-guilherme93/dyarium/compare/v0.10.1...v0.11.0) (2026-12-03)
+
+
+### Features
+
+* **web:** lixeira de caderno com restauração em 7 dias ([cbc82f4](https://github.com/jose-guilherme93/dyarium/commit/cbc82f444ce577089f6eb855f59dc9fd57e2fa15))
+* **web:** novo dashboard, sessão sem janela e autosave durável ([d65f4f1](https://github.com/jose-guilherme93/dyarium/commit/d65f4f16527c6d780dcc316f0a0a3305d4eb81c4))
+* **web:** v5 do cofre grava texto, imagem e audio em claro ([2a056c4](https://github.com/jose-guilherme93/dyarium/commit/2a056c40f9f4373d300a4eaede36ac96fd22bece))
+
+
+### Bug Fixes
+
+* **api:** asset ausente responde 404 sem cache ([306ec80](https://github.com/jose-guilherme93/dyarium/commit/306ec808b5f71c93e807aeb0ac2632567cc566b7))
+* **mobile:** mapeia o ícone cloud-off no Ionicons ([6442589](https://github.com/jose-guilherme93/dyarium/commit/64425897f7af29e82c17220b86682dc0cb701db1))
+* **web:** chave de provedor viaja no retrato do cofre ([9925058](https://github.com/jose-guilherme93/dyarium/commit/992505849bd7a2bf712dcd3a04a67d8471219933))
+* **web:** cofre local exige contexto seguro ([3862002](https://github.com/jose-guilherme93/dyarium/commit/3862002c6b99a9aefd56af8f1123f10333b9c3d8))
+* **web:** recarrega a aba quando o chunk do deploy sumiu ([971672e](https://github.com/jose-guilherme93/dyarium/commit/971672eb264dfc6e292c63e96df7141c8439a838))
+
+## [0.10.1](https://github.com/jose-guilherme93/dyarium/compare/v0.10.0...v0.10.1) (2026-11-30)
+
+
+### Bug Fixes
+
+* análise no OpenCode com x-opencode-session (0.10.1) ([006293d](https://github.com/jose-guilherme93/dyarium/commit/006293d8de9bb1cd504acea899e947c09e4e703d))
+* **web:** analise no OpenCode manda x-opencode-session ([ec5b0b1](https://github.com/jose-guilherme93/dyarium/commit/ec5b0b14cb2d3bfe82ae018df37ed91c63b7dd11))
+
+## [0.10.0](https://github.com/jose-guilherme93/dyarium/compare/v0.9.0...v0.10.0) (2026-11-30)
+
+
+### Features
+
+* proxy de IA no Worker e Worker renomeado (0.9.1) ([fd0a403](https://github.com/jose-guilherme93/dyarium/commit/fd0a4039bd8a81fabe87e5aab93a0ff34f23f434))
+* **worker:** proxy de IA para quebrar o CORS e Worker renomeado ([07cc34a](https://github.com/jose-guilherme93/dyarium/commit/07cc34acff039849fa1966e50d5befe27e1bafe1))
+
+## [0.9.0](https://github.com/jose-guilherme93/dyarium/compare/v0.8.6...v0.9.0) (2026-11-30)
+
+
+### Features
+
+* entrada só com Google ou offline (0.9.0) ([d2006fa](https://github.com/jose-guilherme93/dyarium/commit/d2006fac4d86777223a0c1c29e9317dec4601d03))
+* **web:** entrada so com Google ou offline, sem pasta e sem token ([9872a43](https://github.com/jose-guilherme93/dyarium/commit/9872a43a68dc539b9c431f3b11ab97227b9960d7))
+
+## [0.8.6](https://github.com/jose-guilherme93/dyarium/compare/v0.8.5...v0.8.6) (2026-11-30)
+
+
+### Bug Fixes
+
+* diagnostico identifica a pasta do Drive (0.8.6) ([c0008ce](https://github.com/jose-guilherme93/dyarium/commit/c0008cef0b27e55cc8c7ab22eb8b4bfa8816d1e6))
+* **web:** diagnostico do cofre identifica a pasta no Drive ([ce522bb](https://github.com/jose-guilherme93/dyarium/commit/ce522bb8a1d2d8194b8a5c6ab59e9e8a5f666378))
+
+## [0.8.5](https://github.com/jose-guilherme93/dyarium/compare/v0.8.4...v0.8.5) (2026-11-30)
+
+
+### Bug Fixes
+
+* le os dois retratos e mostra arquivo ilegivel (0.8.5) ([f7d84e2](https://github.com/jose-guilherme93/dyarium/commit/f7d84e22eb89b9d0890b392ea62dc53d88806045))
+* **web:** le os dois retratos e conta arquivo ilegivel ([153ac1e](https://github.com/jose-guilherme93/dyarium/commit/153ac1e474ab79d6685c06e0da54d6322fed85df))
+
+## [0.8.4](https://github.com/jose-guilherme93/dyarium/compare/v0.8.3...v0.8.4) (2026-11-30)
+
+
+### Bug Fixes
+
+* sincronizar puxa do Drive antes de subir (0.8.4) ([ff6e1a8](https://github.com/jose-guilherme93/dyarium/commit/ff6e1a8f856163fc6f47f7a1ac1b8739f5bf27d4))
+* **web:** sincronizar le o cofre antes de subir ([f93e062](https://github.com/jose-guilherme93/dyarium/commit/f93e06250a79a5ed6e2beb84f835421f8057a719))
+
+## [0.8.3](https://github.com/jose-guilherme93/dyarium/compare/v0.8.2...v0.8.3) (2026-11-30)
+
+
+### Bug Fixes
+
+* sem manifest, a pasta e a lista (0.8.3) ([b2498cc](https://github.com/jose-guilherme93/dyarium/commit/b2498cc8c4e384c7d740c1b63218e462f7f73f7e))
+* **web:** sem manifest, a pasta e a lista de notas ([3f3586d](https://github.com/jose-guilherme93/dyarium/commit/3f3586d0624ba1bfb149caf8a2abee01dc05dd43))
+
+## [0.8.2](https://github.com/jose-guilherme93/dyarium/compare/v0.8.1...v0.8.2) (2026-11-30)
+
+
+### Bug Fixes
+
+* cofre abre com o que esta na pasta (0.8.2) ([8d4f05f](https://github.com/jose-guilherme93/dyarium/commit/8d4f05fed66b43ba75f88e6313adb76f022dfbe1))
+* **web:** cofre recupera nota do arquivo quando o retrato nao a tem ([d4e3caa](https://github.com/jose-guilherme93/dyarium/commit/d4e3caa9afe87c417a00a5f2f06421398f0c913c))
+* **web:** painel do Drive mostra o cofre da nuvem e nao esconde falha ([2abbffa](https://github.com/jose-guilherme93/dyarium/commit/2abbffab7988f2aa2e7ef2d2b2bbe21a654df7af))
+
+## [0.8.1](https://github.com/jose-guilherme93/dyarium/compare/v0.8.0...v0.8.1) (2026-11-27)
+
+
+### Bug Fixes
+
+* **core:** leitura em voo nao grava cache velho depois de uma escrita ([d042a2e](https://github.com/jose-guilherme93/dyarium/commit/d042a2ebe82563e5ef9c328c126a357841656ce7))
+* login mostra as notas do cofre (0.8.1) ([4d0cc16](https://github.com/jose-guilherme93/dyarium/commit/4d0cc16de29aaa0cba8ec0c21bb3f2257f884215))
+* **web:** lista ignora a leitura antiga que resolve por ultimo ([58005f3](https://github.com/jose-guilherme93/dyarium/commit/58005f34f5747aebf6659621fbd93679be0ace35))
+* **web:** login por redirect abre o cofre e recarrega a lista ([d99a020](https://github.com/jose-guilherme93/dyarium/commit/d99a020ef63e7ad296b9a788622bb9a26261b8df))
+
+## [0.8.0](https://github.com/jose-guilherme93/dyarium/compare/v0.7.1...v0.8.0) (2026-11-26)
+
+
+### Features
+
+* **web:** conta e Drive no cofre, logout sem falha ([aacc907](https://github.com/jose-guilherme93/dyarium/commit/aacc907bf749d1da59a85058aef2c2710651c5ac))
+* **web:** conta e Drive no cofre, logout sem falha ([768a4f4](https://github.com/jose-guilherme93/dyarium/commit/768a4f4c6d40090455c0bd289cf0d8b35b7a9d60))
+* **web:** login do Google por redirect, sem janela ([8031cdc](https://github.com/jose-guilherme93/dyarium/commit/8031cdc3a5173e460307a1c68ee081e5eaeabef9))
+* **web:** login por redirect + banco em IndexedDB quando o OPFS falha ([c60dbac](https://github.com/jose-guilherme93/dyarium/commit/c60dbac36cef4efe5575e49bf7c2f6a89c34e9a9))
+
+
+### Bug Fixes
+
+* **web:** abre o banco em IndexedDB quando o OPFS falha ([a9563bc](https://github.com/jose-guilherme93/dyarium/commit/a9563bc6d2751adb71ea4d2e7240c5ba99bd77a4))
+* **web:** detecta Drive nao autorizado no consentimento ([7f3db8d](https://github.com/jose-guilherme93/dyarium/commit/7f3db8d4afde007b412b8b46f218383f7877ba7c))
+* **web:** detecta Drive nao autorizado no consentimento ([6b628cf](https://github.com/jose-guilherme93/dyarium/commit/6b628cfded2c7fe963f776851c9f297bfd69fa15))
+* **web:** Drive negado abre o shell local, sem texto ([9f80cae](https://github.com/jose-guilherme93/dyarium/commit/9f80caea9ad141c1a63ffb71f3fabaa74d47044c))
+* **web:** Drive negado abre o shell local, sem texto ([f266fb1](https://github.com/jose-guilherme93/dyarium/commit/f266fb1fe306e5cda9cac6df330e87c98a5ad72f))
+* **web:** login do Google nao abre uma segunda janela ([1fe854d](https://github.com/jose-guilherme93/dyarium/commit/1fe854dfef4687c549c1463eb1b4981913b0ddf4))
+* **web:** login do Google nao abre uma segunda janela ([b42cea2](https://github.com/jose-guilherme93/dyarium/commit/b42cea23ed17e1bf1bc8c25203d1ccb60fdee717))
+* **web:** separa o IndexedDB do SQLite do cache do app ([e1d8337](https://github.com/jose-guilherme93/dyarium/commit/e1d8337931bb008a42af868a1b60aa45fddac336))
+* **web:** separa o IndexedDB do SQLite do cache do app ([569889c](https://github.com/jose-guilherme93/dyarium/commit/569889c0213f30274f673d7e967f7a043dac4b6b))
+
+## [0.7.1](https://github.com/jose-guilherme93/dyarium/compare/v0.7.0...v0.7.1) (2026-11-25)
+
+
+### Bug Fixes
+
+* **deploy:** compila llama-server sem baixar a Web UI ([470637d](https://github.com/jose-guilherme93/dyarium/commit/470637d7cd7ec75e541df82ae5ae6fa1a7e782c3))
+* **deploy:** compila llama-server sem baixar a Web UI ([05bdec3](https://github.com/jose-guilherme93/dyarium/commit/05bdec3cf9f3dbae418ddb51bdc4fbb8b2d58169))
+
+## [0.7.0](https://github.com/jose-guilherme93/dyarium/compare/v0.6.0...v0.7.0) (2026-11-25)
+
+
+### Features
+
+* **analise:** memoria de curadoria no prompt do servidor ([b1d90bd](https://github.com/jose-guilherme93/dyarium/commit/b1d90bd9dbbcc992a0fa13a2c30bed7d4de91ba8))
+* **api:** libera CORS opcional para importar de outra origem ([68bd538](https://github.com/jose-guilherme93/dyarium/commit/68bd5383ea18edbccf2bd431efb0e133f2d1f6a9))
+* **app:** calendario das notas ([cba34b0](https://github.com/jose-guilherme93/dyarium/commit/cba34b084d14b9554f217bdd177e4ade791c51fd))
+* **app:** curadoria de entidades no nucleo e no banco local ([646c387](https://github.com/jose-guilherme93/dyarium/commit/646c3877d1460cd1a4eb65ab35f8013185f03a7a))
+* **app:** importacao mostra progresso e recusa acima do teto ([420bf10](https://github.com/jose-guilherme93/dyarium/commit/420bf10f13387b97852064755726a3a7fe9b4100))
+* **app:** le e escreve tabela markdown no corpo da nota ([5f2c24f](https://github.com/jose-guilherme93/dyarium/commit/5f2c24f1bdd214fd729aa0170c4f6d43de26cabe))
+* **app:** mapa assenta so as bolas novas ao trocar o recorte ([1d65c45](https://github.com/jose-guilherme93/dyarium/commit/1d65c459ddf175374d35257a9345e9d4500d47e9))
+* **app:** menu de curadoria, edicao e memoria de entidades ([78eaa0d](https://github.com/jose-guilherme93/dyarium/commit/78eaa0dedc7f98900866a21f53d0578f86be28b2))
+* **app:** opcoes viram indice denso com estado a vista ([58dc8f8](https://github.com/jose-guilherme93/dyarium/commit/58dc8f8ede2a5f1cdaae52d280eb25cbd984f196))
+* **app:** processamento por etapa, provedores e transcricao confiavel ([43ca97f](https://github.com/jose-guilherme93/dyarium/commit/43ca97f64a0c85d4ff91e7fec1bbc6183535799f))
+* **app:** resumo por projeto e detalhes recolhiveis no caderno mcp ([65223d5](https://github.com/jose-guilherme93/dyarium/commit/65223d56f6ec80dbd7dc0a96f5058cb68852fc2b))
+* **app:** tela Projetos e tabela nativa na nota ([f7774d5](https://github.com/jose-guilherme93/dyarium/commit/f7774d5f9e235c97ae5e1c084813a91431e434e7))
+* **app:** traz o icon da entry no sync local ([a3297ee](https://github.com/jose-guilherme93/dyarium/commit/a3297ee446d66ec345f409b31b7db88e322e55a0))
+* **app:** unifica as datas e move a explicacao do backup para uma folha ([e6f129f](https://github.com/jose-guilherme93/dyarium/commit/e6f129f83d1bde6a81c82265dc7796f74b7bf15a))
+* **backup:** manifesto v3 leva analises, mapa e marcadores de sync ([6cbf183](https://github.com/jose-guilherme93/dyarium/commit/6cbf183c4f661ce0d0623b27c80974ab254c4852))
+* **core:** nucleo guarda capitulo, ritmo de escrita e referencias ([a9c9730](https://github.com/jose-guilherme93/dyarium/commit/a9c97300965ec1d5384568aa903d64b8fb38e759))
+* **curadoria:** rejeicoes, rotulo e tipo de entidade no servidor ([ba2c873](https://github.com/jose-guilherme93/dyarium/commit/ba2c873560bdc70291be6803ca4dbf877663d29a))
+* **design:** icone, marca de estado, onda e saudacao ([8cc573e](https://github.com/jose-guilherme93/dyarium/commit/8cc573ec3d04b01992187defe1ce9a1d479a82b7))
+* **design:** marca do dyarium e papel de cor "dev" na paleta ([1fe01d1](https://github.com/jose-guilherme93/dyarium/commit/1fe01d1fbd9bc5cd4f815a01e06610df980e2bc7))
+* **design:** primitivas de interface no dashboard ([62183c4](https://github.com/jose-guilherme93/dyarium/commit/62183c49b77c160be661585b141f9a81173758c8))
+* **design:** primitivas e Schibsted Grotesk no app ([b115507](https://github.com/jose-guilherme93/dyarium/commit/b1155070d9911391d0ee4da7cbbc41913bfd9ed2))
+* **design:** tela de especime das primitivas, so em desenvolvimento ([fcb23cc](https://github.com/jose-guilherme93/dyarium/commit/fcb23ccc06f4bcd1f9b454d5f8cd605a30482d1e))
+* **design:** tokens de icone, arvore e grafico ([f3e6b73](https://github.com/jose-guilherme93/dyarium/commit/f3e6b730ddd7eb820811de3d1068276416a99faa))
+* **design:** tokens e galeria gerados de docs/design/tokens.json ([da0ae8d](https://github.com/jose-guilherme93/dyarium/commit/da0ae8ddc3f7372e84e9e4e6f9008e249f91d9f3))
+* **design:** tokens v2, icones e galeria do sistema ([22e6bdb](https://github.com/jose-guilherme93/dyarium/commit/22e6bdb26efa89ad0f812041f77b9232a3b8c3d8))
+* **entries:** adiciona o campo icon na entry ([208e501](https://github.com/jose-guilherme93/dyarium/commit/208e5015a32ae9f531af6a960c87c4f98c5fc1c1))
+* **map:** fisica de forcas propria, com arrasto e colisao ([2258af5](https://github.com/jose-guilherme93/dyarium/commit/2258af5f7a0222eb3f55f2171ff59a21660a4c66))
+* **map:** painel da entidade em paginas de trechos ([6cdc8cf](https://github.com/jose-guilherme93/dyarium/commit/6cdc8cf6141e543b54ebcc4cd4bb56ecc6f92e78))
+* **map:** previa da entidade so com as relacoes, com nomes ([7dd56aa](https://github.com/jose-guilherme93/dyarium/commit/7dd56aa44bd03c6bccf39946e600e7f36bdc725a))
+* **map:** tres camadas e esqueletos ao abrir um no ([da59a1d](https://github.com/jose-guilherme93/dyarium/commit/da59a1dd08829ab7e8430bdd1427168cb488fd9c))
+* **mcp:** configuracoes do servidor e listagem de projetos ([5e54370](https://github.com/jose-guilherme93/dyarium/commit/5e54370e6b5a9982273c287c7af128e0e67e10bd))
+* **mcp:** grava fence dyarium-json em cada bloco de resumo ([26305e9](https://github.com/jose-guilherme93/dyarium/commit/26305e91a6611dbe6f01476722f6a9462420c2ca))
+* **mcp:** nivel de resumo por projeto na API e no sync ([ffdfea2](https://github.com/jose-guilherme93/dyarium/commit/ffdfea211bf894cac3d246dce9a3d5a2873a0e52))
+* **mcp:** registra sessao por pasta com nota por sessao ([8cc493f](https://github.com/jose-guilherme93/dyarium/commit/8cc493ffadc7558f09312f3b9c6a2e9318dd5a2d))
+* **mcp:** servidor de resumo de projetos no caderno Projetos ([3575cc5](https://github.com/jose-guilherme93/dyarium/commit/3575cc5b1f196203cdd440146497da50b71fb0d8))
+* **mobile:** abertura rapida e anexos sob demanda ([b60182f](https://github.com/jose-guilherme93/dyarium/commit/b60182f50c23440b0cf97176e8794074f9a7de23))
+* **mobile:** arvore de projetos com graficos por dia ([69aeb1c](https://github.com/jose-guilherme93/dyarium/commit/69aeb1ccf2b6095742a42f8f7236683151bdd563))
+* **mobile:** cofre e login do Google Drive ([3068e69](https://github.com/jose-guilherme93/dyarium/commit/3068e69d8aee265d6d67318f3118e72ce6ecbb1c))
+* **mobile:** conta Google, perfil e tipografia do sistema ([00d185b](https://github.com/jose-guilherme93/dyarium/commit/00d185bc1f3c7579e08542de6eb9269c6e0a7bb8))
+* **mobile:** detalhe da entidade com grafo focado e margem no topo ([19dfb0f](https://github.com/jose-guilherme93/dyarium/commit/19dfb0f1103b5e6e09cbe0b68b86cf0b6cc531a3))
+* **mobile:** detalhe da entidade em tela propria ao clicar no grafo ([d8f08a4](https://github.com/jose-guilherme93/dyarium/commit/d8f08a45f34899fabf4e48391225647ddc6ea8f4))
+* **mobile:** development client instala como "dyarium - dev" ([6e1a7e9](https://github.com/jose-guilherme93/dyarium/commit/6e1a7e9002beefaa3454b298e04630b669568be6))
+* **mobile:** diagnostico anonimo com opt-out ([6be9250](https://github.com/jose-guilherme93/dyarium/commit/6be92504dcf01e124fee02c00c154670c8dbdd4c))
+* **mobile:** folha do mapa recolhe ao voltar da bola ([4f5214a](https://github.com/jose-guilherme93/dyarium/commit/4f5214a97b2f5dd8a212df8f99916b29b5e360f7))
+* **mobile:** grafo estático na tela de detalhe e interactive prop ([ebe8504](https://github.com/jose-guilherme93/dyarium/commit/ebe8504bc6c08f2abf126e89a744d678e4c81749))
+* **mobile:** gravacao, relogio e pecas da home sobre os tokens ([6371b48](https://github.com/jose-guilherme93/dyarium/commit/6371b4830057d246a82cd1ba39fdc1bc6705b621))
+* **mobile:** liga o Sentry no build do app ([be6a93c](https://github.com/jose-guilherme93/dyarium/commit/be6a93c8c0a027566688532bafe85789c2486110))
+* **mobile:** livros e capitulos no app, com sync dos metadados ([f0a420b](https://github.com/jose-guilherme93/dyarium/commit/f0a420b7a49536ff6249421bdfe933e1a0fbc285))
+* **mobile:** mapa em Skia, substitui SVG por renderizacao GPU ([a7996e6](https://github.com/jose-guilherme93/dyarium/commit/a7996e6c853a7fe80c34e095bf43181420f409aa))
+* **mobile:** paleta pigmentada do mapa, paridade com o web ([9ea7331](https://github.com/jose-guilherme93/dyarium/commit/9ea733143771ccddd21aa1c05ce6ce54d12b386f))
+* **mobile:** recentes e home sobre os tokens ([9eb647e](https://github.com/jose-guilherme93/dyarium/commit/9eb647e2daa34103ef9654836377b0317a132265))
+* **mobile:** retrato v2 no Drive, uniao e sair apaga o cache ([86c3e6b](https://github.com/jose-guilherme93/dyarium/commit/86c3e6be088426faf13b4b5438f41b17453fa941))
+* **mobile:** rótulos do mapa mostram nome inteiro ou nada ([0c1e60d](https://github.com/jose-guilherme93/dyarium/commit/0c1e60d853a94f988f803bdfd5600fb9dad09825))
+* **mobile:** rotulos do mapa sempre abaixo da bola ([d03eb63](https://github.com/jose-guilherme93/dyarium/commit/d03eb63d859fc09795b9c572672fc25ca09008bc))
+* **mobile:** tela do livro e capitulo em paginas ([90f6ae4](https://github.com/jose-guilherme93/dyarium/commit/90f6ae43eb151e033208e89995f64461f8a6a5f6))
+* **mobile:** telas do Drive e reconexao ([1eb4dac](https://github.com/jose-guilherme93/dyarium/commit/1eb4dac748267a40913c2f8ef214c5a8d6ebcf07))
+* **mobile:** tema usa ícone de quebra-cabeca nas bolas do grafo ([907dbe9](https://github.com/jose-guilherme93/dyarium/commit/907dbe9edea3e39d09dfca84d41e6355ed1dfec9))
+* **projetos:** parser de sessao v2 e arvore compartilhada ([27d5904](https://github.com/jose-guilherme93/dyarium/commit/27d590491072fc22eb0849e4f5e696309b8d5c40))
+* **web:** abrir o cofre do Drive com etapas ([2cd34fc](https://github.com/jose-guilherme93/dyarium/commit/2cd34fc8feee91d8019f9fdb968d4449d49fa884))
+* **web:** adiciona interruptor de diagnostico nas configuracoes ([3c6a6f8](https://github.com/jose-guilherme93/dyarium/commit/3c6a6f850eaabebf5521a98d4febc26d76b4d3da))
+* **web:** analise da nota pelo provedor configurado no cofre local ([8c32340](https://github.com/jose-guilherme93/dyarium/commit/8c323400e32645aac5d83786cec42215bdda1f66))
+* **web:** animacao big bang e zoom suave no mapa de relacoes ([d6912d8](https://github.com/jose-guilherme93/dyarium/commit/d6912d84ceb5f67b4e55299ab124119051693979))
+* **web:** arvore de projetos e nota de sessao ([abc6c28](https://github.com/jose-guilherme93/dyarium/commit/abc6c28ba8f8441894c84e027839dcad1f346bdf))
+* **web:** audio local grava, toca e transcreve no navegador ([d555eb3](https://github.com/jose-guilherme93/dyarium/commit/d555eb36ed4326294858e5b2b486808bcb2fc5a9))
+* **web:** backup automatico do cofre na pasta escolhida ([051f01e](https://github.com/jose-guilherme93/dyarium/commit/051f01e21cbebd461c0f9e2a9dd7699c9307714e))
+* **web:** backup em arquivo para navegador sem pasta ([e8567ab](https://github.com/jose-guilherme93/dyarium/commit/e8567ab244f64467894cb213fced9746d1f1740f))
+* **web:** banco local no navegador com wa-sqlite em worker ([6bd5737](https://github.com/jose-guilherme93/dyarium/commit/6bd5737b521865b52ea1b12977cba7aa3a326f2a))
+* **web:** build de desenvolvimento assina "dyarium - dev" em laranja ([9b2b858](https://github.com/jose-guilherme93/dyarium/commit/9b2b85865536fb9c8cce50e07f58261c9798922a))
+* **web:** caderno e livro gravam no cofre local ([8b40129](https://github.com/jose-guilherme93/dyarium/commit/8b401293975fd9266403077009987bba54c3a210))
+* **web:** calendario das notas ([8e28629](https://github.com/jose-guilherme93/dyarium/commit/8e28629e5402e387a101730aae0e2f8a030fa0dc))
+* **web:** catalogo de modelos da configuracao ([72cfd30](https://github.com/jose-guilherme93/dyarium/commit/72cfd30e852600b981fe7155a3f027899e75d484))
+* **web:** cofre com codigo de recuperacao e backup cifrado ([9407fbd](https://github.com/jose-guilherme93/dyarium/commit/9407fbd437c618d85d9d8a18e6a4caaa274fa8ba))
+* **web:** cofre em pasta por tipo de caderno, cifrado e incremental ([c762995](https://github.com/jose-guilherme93/dyarium/commit/c7629951f1609a19bf6706017c6d4c1413df6f39))
+* **web:** cofre no Google Drive como pasta ([714882f](https://github.com/jose-guilherme93/dyarium/commit/714882f9ee81c9d62a73a3e82ec8886a724e03b1))
+* **web:** configuracao de projetos mcp e layout das configuracoes ([b225fba](https://github.com/jose-guilherme93/dyarium/commit/b225fba44ef4952eaf7c07aac36755b48677c4bb))
+* **web:** configuracoes sobre os tokens com menu horizontal ([a7e90b4](https://github.com/jose-guilherme93/dyarium/commit/a7e90b470b1766d4c5ce6ef039c3dc44f7a6d492))
+* **web:** conta Google, casca com trilho e abas de notas ([f56bf2e](https://github.com/jose-guilherme93/dyarium/commit/f56bf2e9f9f4bb9673cf486224a8aa946f168905))
+* **web:** conta unida ao Drive e sair apaga o cache local ([39fd922](https://github.com/jose-guilherme93/dyarium/commit/39fd922deb20f407bb82eaddff189613cf4a5585))
+* **web:** curadoria de entidades no mapa e na memoria ([a2c13be](https://github.com/jose-guilherme93/dyarium/commit/a2c13beb74fa528a1dd42e75d0c72b670c631704))
+* **web:** detalhes recolhiveis e caderno mcp ([7bce57c](https://github.com/jose-guilherme93/dyarium/commit/7bce57cb7fd09a2923266c3ba76fcc0d9165b6a6))
+* **web:** envia source maps do build ao Sentry ([f2534c7](https://github.com/jose-guilherme93/dyarium/commit/f2534c73c464e0ec0ab17e2f8a988e387d124797))
+* **web:** gravacao mostra o percentual do envio ([1921ce0](https://github.com/jose-guilherme93/dyarium/commit/1921ce05474fe444edd974e0193bf35690ed9cb5))
+* **web:** icones de atualizacao, usuario e onda ([26475fd](https://github.com/jose-guilherme93/dyarium/commit/26475fdba84a28b67f971166f289a2f185895603))
+* **web:** imagem da nota no cofre local ([c3a1493](https://github.com/jose-guilherme93/dyarium/commit/c3a1493abaa0cb3ac41c264b1f83b5fed1cd2908))
+* **web:** importa o acervo de uma instancia self-hosted ([5fbbdd6](https://github.com/jose-guilherme93/dyarium/commit/5fbbdd61c2ccd7dfd140e6e60177c77ff817a214))
+* **web:** importar do servidor em segundo plano ([8c1fc45](https://github.com/jose-guilherme93/dyarium/commit/8c1fc4511c4ef20833a6c12600874f94743c6702))
+* **web:** inicio com saudacao e analise estatica ([a1fe948](https://github.com/jose-guilherme93/dyarium/commit/a1fe948b2a7f99614b458a087fe30c28c75323d5))
+* **web:** interface roda sem servidor, no cofre do navegador ([fc86461](https://github.com/jose-guilherme93/dyarium/commit/fc864618fb8b26457c2b65795b1387c662100ecc))
+* **web:** itens com busca, filtro e personalizar em icones ([e6b4087](https://github.com/jose-guilherme93/dyarium/commit/e6b4087374515dae6f31789bd2b67cae4f49bd9a))
+* **web:** liga o dashboard no Sentry ([cdd6390](https://github.com/jose-guilherme93/dyarium/commit/cdd6390615c10cbba218b7ca04e6dfd8521ee320))
+* **web:** livro com campos avancados e capitulo que salva offline ([6417df1](https://github.com/jose-guilherme93/dyarium/commit/6417df1ca61e5007de8a8e776b69d165c1ce7013))
+* **web:** mapa pelas analises locais ([e8c58b0](https://github.com/jose-guilherme93/dyarium/commit/e8c58b090ae86da6272078b022c07d5c97382796))
+* **web:** menu novo com submenu no seletor de caderno ([5ee2c68](https://github.com/jose-guilherme93/dyarium/commit/5ee2c682f470693bf3cec39a966ea6d67d7cdc8f))
+* **web:** metricas calculadas sobre as notas locais ([b0dde0f](https://github.com/jose-guilherme93/dyarium/commit/b0dde0fd6f6d301bfa0b0a4c7fe0bc7eb70c6394))
+* **web:** modo escritor completo no cofre local ([4deaed8](https://github.com/jose-guilherme93/dyarium/commit/4deaed83b31d968f9a1f5def512762a56d1f8998))
+* **web:** painel /admin, cofre na nuvem e lista limpa ([d895409](https://github.com/jose-guilherme93/dyarium/commit/d895409242a8a32e3b8e9a2a147e40ff07ba97db))
+* **web:** primeira tela apresenta o produto e pergunta onde o cofre mora ([98cb126](https://github.com/jose-guilherme93/dyarium/commit/98cb126887f24e3492495febf5ba87723d93c2fe))
+* **web:** projetos na lista da esquerda, sem chip na barra ([861f3b5](https://github.com/jose-guilherme93/dyarium/commit/861f3b5edefcecc20bcb7be347308e68dd05ea92))
+* **web:** provedor e ajustes ficam guardados no cofre ([18c943c](https://github.com/jose-guilherme93/dyarium/commit/18c943cca2661439630eda58b1dbacee6e0b180c))
+* **web:** redimensiona as colunas da tabela de itens ([71c898b](https://github.com/jose-guilherme93/dyarium/commit/71c898bc5d1dd2f898291f4fc5ee260a4a3a2342))
+* **web:** renomear caderno padrao para Notas recentes e adicionar ordenacao ([1074694](https://github.com/jose-guilherme93/dyarium/commit/107469460a4904af535a40166c86f968d711eb24))
+* **web:** retratos do cofre em backup.enc e state.enc ([6ee0e71](https://github.com/jose-guilherme93/dyarium/commit/6ee0e711b7ee0ea438286c75f9d27df033c4cc47))
+* **web:** secao do cofre nas configuracoes ([c639922](https://github.com/jose-guilherme93/dyarium/commit/c6399228355708763cc333ec29a44762310977e3))
+* **web:** superficie Projetos com itens e projetos ([60d0e32](https://github.com/jose-guilherme93/dyarium/commit/60d0e32e77eee7561fe13935c1e451ef0955b0d0))
+* **web:** tabela de itens larga e customizavel ([7a6995f](https://github.com/jose-guilherme93/dyarium/commit/7a6995fa7f2e63bc3b6e99a7217a90098ae4c277))
+* **web:** transcricao por provedor quando o motor nao acompanha o build ([8f61c30](https://github.com/jose-guilherme93/dyarium/commit/8f61c30178a6b288b2f965c28c831662332a71e3))
+* **web:** trava de conta, abertura rapida e abas explicitas ([c6462e8](https://github.com/jose-guilherme93/dyarium/commit/c6462e85a902971a299e8772cab3626c45d94343))
+
+
+### Bug Fixes
+
+* **analysis:** aplica nomes canonicos e rejeicoes na nota ([2dcff05](https://github.com/jose-guilherme93/dyarium/commit/2dcff05d86ec3df37d4ed7084c66138c2c4ed65d))
+* **api:** erro 500 devolve mensagem generica e o detalhe vai para o log ([c21bfe3](https://github.com/jose-guilherme93/dyarium/commit/c21bfe36a479347d84be0b348b9cbb06cbe760df))
+* **app:** bloqueia modelo de analise que nao cabe na RAM ([10c9629](https://github.com/jose-guilherme93/dyarium/commit/10c962969fd99f6656e68619ffca3ad87ceb9a00))
+* **app:** card de audio para de mudar de altura entre estados ([25fc57b](https://github.com/jose-guilherme93/dyarium/commit/25fc57beed0bf821f463ff26cba095081b565402))
+* **app:** completa mergeEntitiesInto e o teste de analise ([5f40c77](https://github.com/jose-guilherme93/dyarium/commit/5f40c77f20c0bb91d2cd2c537b43b3e3e045a3c3))
+* **app:** completa tipos e estilos da memoria do mapa ([2278150](https://github.com/jose-guilherme93/dyarium/commit/22781502f278954714a5c9e0d4cfd3221e11fa1c))
+* **app:** copia audio compartilhado vindo de content:// ([c861e7f](https://github.com/jose-guilherme93/dyarium/commit/c861e7f2f1b36047218ea0d00b1d909abb3b0d72))
+* **app:** fecha a tag do botao de editar entidade no mapa ([074685a](https://github.com/jose-guilherme93/dyarium/commit/074685ad23d024c2e25e8ee35251636018bd3314))
+* **app:** fila de envio para de retentar a cada 15 s sem servidor ([847575c](https://github.com/jose-guilherme93/dyarium/commit/847575c433b7f3bbdbe1542d82df02b6d9e8e08f))
+* **app:** mapa com cabecalho na area segura e aba Humor de verdade ([72b202c](https://github.com/jose-guilherme93/dyarium/commit/72b202cc90980f2fe316058a2397f8afc1378f68))
+* **app:** modelo baixado dispensa o interruptor da etapa ([aa7c40b](https://github.com/jose-guilherme93/dyarium/commit/aa7c40bc6356cbd5b6f9cd164bf03d2952936b30))
+* **app:** nao derruba o Painel quando a analise nao tem resumo ([cfeb975](https://github.com/jose-guilherme93/dyarium/commit/cfeb975b66073c5f71f4f7968e7580bdc34f74f5))
+* **app:** ordena as notas pela data do evento ([03c43bc](https://github.com/jose-guilherme93/dyarium/commit/03c43bca727e6cb2b8b601efb00fa926445bc29a))
+* **app:** preferencias locais saem do cofre para o SQLite ([503be02](https://github.com/jose-guilherme93/dyarium/commit/503be02f5d87fb31bbd013bea959ef3faf043353))
+* **app:** reaplica o HTML rico no Android ao abrir a nota ([496160a](https://github.com/jose-guilherme93/dyarium/commit/496160a888bb6361bbcd4cb303a73d5058f2382a))
+* **app:** seek sobrevive a troca de fonte do player ([e1e8182](https://github.com/jose-guilherme93/dyarium/commit/e1e8182bed88f0bae1067c834cd21035be0ee5e0))
+* **app:** tira a transcricao do laco infinito e deixa o botao resolver ([9a903fe](https://github.com/jose-guilherme93/dyarium/commit/9a903fe30afc6fb364877c94ce5ca48c499f1c21))
+* **app:** traz summary_detail do servidor no pull ([0e18b2e](https://github.com/jose-guilherme93/dyarium/commit/0e18b2e91de6e6b0bf13d78ef07f3409cba84f19))
+* **backup:** restauracao recusa caminho no manifesto e entidade invalida ([e5e3025](https://github.com/jose-guilherme93/dyarium/commit/e5e3025c5e76eccf0988d487979a16f8f89c13ca))
+* conclui pendencias de analise, backup, integridade e mapa ([00b802c](https://github.com/jose-guilherme93/dyarium/commit/00b802c7f1d14f1dd597f19700b87178f995528c))
+* **map:** nao reler a biblioteca nem derivar a cada abertura ([40dde89](https://github.com/jose-guilherme93/dyarium/commit/40dde8980ed2278e40a78a453fff4d91959e61fa))
+* **mobile:** corrige grafo no detalhe e travamento de transcrição ([c88310e](https://github.com/jose-guilherme93/dyarium/commit/c88310e70aa78375b3f90110c781f56b69a981fd))
+* **mobile:** derivacao do mapa nao depende de runAfterInteractions ([77306ba](https://github.com/jose-guilherme93/dyarium/commit/77306babb2dda9cc961cd88040b699fda19c34fe))
+* **mobile:** detalhe da entidade com grafo visível e sem FlatList aninhado ([2cd3dd3](https://github.com/jose-guilherme93/dyarium/commit/2cd3dd3b5aec001b5f11938d723e156635d141b1))
+* **mobile:** detalhe da entidade com humor primeiro e grafo no final ([3709a17](https://github.com/jose-guilherme93/dyarium/commit/3709a17bd45fa760f0ddc606c95b6330b1e82f58))
+* **mobile:** detalhe da entidade com margem no topo e grafo visível ([f047dda](https://github.com/jose-guilherme93/dyarium/commit/f047ddadbcfa390931e79feaa5514c963da4adc1))
+* **mobile:** folha nao muda o espaco do grafo ao abrir relacao ([369cafa](https://github.com/jose-guilherme93/dyarium/commit/369cafacaee834479d93ed7d57a963f06d07d759))
+* **mobile:** garante que o grafo apareça no final da tela de detalhe ([490dadf](https://github.com/jose-guilherme93/dyarium/commit/490dadf61897f1946c96f4ea2fe7fc23c1fb5a50))
+* **mobile:** garante que o grafo apareça no final da tela de detalhe da entidade ([459f0b9](https://github.com/jose-guilherme93/dyarium/commit/459f0b90636d2531da5342cecb3bfc897adb8824))
+* **mobile:** grafo da relacao aparece como ultima secao da tela ([0db810c](https://github.com/jose-guilherme93/dyarium/commit/0db810c9508344a4420e8b60631df3cd37de8a81))
+* **mobile:** humor aparece primeiro na tela de detalhe do grafo ([ed51dc1](https://github.com/jose-guilherme93/dyarium/commit/ed51dc121b3d2fd5454c8ec8de471f6778e7b847))
+* **mobile:** labelWidth marca worklet para rodar na thread de UI ([68017e3](https://github.com/jose-guilherme93/dyarium/commit/68017e355535928d5774709de5ebc2a9eddb59d8))
+* **mobile:** leituras de UI nao travam esperando o pull do banco ([0969e48](https://github.com/jose-guilherme93/dyarium/commit/0969e48c9bcd83d38ffe6aad0cff95aa4290d598))
+* **mobile:** loading progressivo na tela de detalhe do grafo ([ed452a0](https://github.com/jose-guilherme93/dyarium/commit/ed452a0843e4d52606c18868f172bcf22516ed3e))
+* **mobile:** tema usa uma peca de quebra-cabeca no icone da bola do grafo ([b15774c](https://github.com/jose-guilherme93/dyarium/commit/b15774c7c851c1800ea26d06011f2b0c32483c26))
+* **mobile:** tira a faixa do Drive do commit de docs ([065c58b](https://github.com/jose-guilherme93/dyarium/commit/065c58bd539233362a91c2ff2ba687fc34b68b2f))
+* **mobile:** vincula nota restaurada do Drive ao servidor ([c728b3e](https://github.com/jose-guilherme93/dyarium/commit/c728b3ec295276f7c03d8c6215573c52f8d46107))
+* **sync:** reassert so enfileira nota recriada e troca apenas o que falta ([d7e0300](https://github.com/jose-guilherme93/dyarium/commit/d7e0300278bfca913bd755bdea12d62a46247a45))
+* **web:** aviso de erro se distingue e o botao de ordenar fala a mesma lingua ([3cf0330](https://github.com/jose-guilherme93/dyarium/commit/3cf0330daa5c09f62c8f51d4920baef9a9497c77))
+* **web:** aviso de offline reserva a propria altura ([6a50f70](https://github.com/jose-guilherme93/dyarium/commit/6a50f7076412b694108454eb67d3a59a76b9b243))
+* **web:** build hospedado volta a caber no limite de asset do Cloudflare ([043733b](https://github.com/jose-guilherme93/dyarium/commit/043733bacff096906eb48640808aad4d5e317f03))
+* **web:** chips de kind nao encolhem ao abrir a busca ([c415c10](https://github.com/jose-guilherme93/dyarium/commit/c415c1018b2a18c3f99f4d8827fd14348452786d))
+* **web:** comentario CSS matava a regra do painel da nota do projeto ([1cff06b](https://github.com/jose-guilherme93/dyarium/commit/1cff06bb4de157d46e4217a8a93ac06d082516ac))
+* **web:** corrigir layout do dashboard e adicionar fade-in ao mapa ([950044f](https://github.com/jose-guilherme93/dyarium/commit/950044f20af95a41e74a5bf1809e0513f58b1239))
+* **web:** declara o e-mail da conta na privacidade ([315ab89](https://github.com/jose-guilherme93/dyarium/commit/315ab895284a427383cf89f9359e9b224e300967))
+* **web:** destrava o build sem o prop de contagem do livro ([d1c5b78](https://github.com/jose-guilherme93/dyarium/commit/d1c5b784017b492c2466e62e465f34c6b51a744b))
+* **web:** editor do mapa nao fecha ao receber foco de uma nota ([f360aed](https://github.com/jose-guilherme93/dyarium/commit/f360aedc53ec5b3577fd6be6f44668007eff5430))
+* **web:** estado vazio do mapa nao cobre mais o no central ([325eda3](https://github.com/jose-guilherme93/dyarium/commit/325eda306f25e017aa4fd9098a30ca8d059b57f5))
+* **web:** explica por que a importacao nao alcanca o servidor ([580da40](https://github.com/jose-guilherme93/dyarium/commit/580da40fb7d64bac6a9e0516845c8213a1b1e7d8))
+* **web:** foco preso no dialogo de importacao do Notion ([27fa659](https://github.com/jose-guilherme93/dyarium/commit/27fa6596aab2180cdae3f0fd77138e539aa4f9bd))
+* **web:** graficos de estatisticas nao estouram mais a pagina ([9cf5a7e](https://github.com/jose-guilherme93/dyarium/commit/9cf5a7ec0ecc7c66d74e862e0ba2ee2cc6a52220))
+* **web:** guias da arvore de projetos e seta de expansao ([38339ca](https://github.com/jose-guilherme93/dyarium/commit/38339cade23f7cea1658ab1f1cc20ced4ab3fa01))
+* **web:** import do Notion volta a gravar o titulo da pagina ([bee53ee](https://github.com/jose-guilherme93/dyarium/commit/bee53ee155c21a1c97e2b1d4beb333596e4ba257))
+* **web:** linha da nota nao mostra a previa duas vezes ([dada857](https://github.com/jose-guilherme93/dyarium/commit/dada8573cbb86c185adbbba6bb421dc3104df14b))
+* **web:** ordena as notas pela data do evento ([a52ffa5](https://github.com/jose-guilherme93/dyarium/commit/a52ffa52bf6ff96ca550ad07aae32165f984cea2))
+* **web:** permitir injetar data atual em pace para testes ([567bb48](https://github.com/jose-guilherme93/dyarium/commit/567bb48493b1bc1d6d9be9e34d21f6b49e2b8226))
+* **web:** permitir selecao multipla de notas para arquivar e apagar ([db66236](https://github.com/jose-guilherme93/dyarium/commit/db6623610f6447d3f44184e2bf4dd1714f05f22f))
+* **web:** pilulas de palavra longa nao estouram mais o cartao ([edf6969](https://github.com/jose-guilherme93/dyarium/commit/edf6969dbe66c756ab03c10028dbd269375a478a))
+* **web:** popup do Google e CORS no desenvolvimento ([c289098](https://github.com/jose-guilherme93/dyarium/commit/c28909837bfb496176cb14b95d83cf9f4699e0ee))
+* **web:** preservar digitacao ao sair da nota (flush no unmount) ([164b494](https://github.com/jose-guilherme93/dyarium/commit/164b4946701cb63809eb30cf2bfd1d0044d5538c))
+* **web:** privacidade fala do que nao coletamos e nao cita o painel ([1cc12b1](https://github.com/jose-guilherme93/dyarium/commit/1cc12b1449a8f272527d271ac2de9bba184ab7f3))
+* **web:** re-sela o retrato do cofre a cada sincronizacao ([bd8a266](https://github.com/jose-guilherme93/dyarium/commit/bd8a266ed9568cd2c20673462d689ac2ed8a30a0))
+* **web:** redimensionar coluna acompanha o cursor e vale na Item ([3ea691f](https://github.com/jose-guilherme93/dyarium/commit/3ea691f18b7ca588a3611096aa6c730f4638e571))
+* **web:** remove o _redirects que conflita com o SPA do Workers ([a79c197](https://github.com/jose-guilherme93/dyarium/commit/a79c197fe1f8ccc33e2534cb4391a135f9ce5a9e))
+* **web:** sem servidor, leitura vazia em vez de erro de JSON ([c87758f](https://github.com/jose-guilherme93/dyarium/commit/c87758f67abfd2732257b350f55b4eba59e281d8))
+* **web:** so destrava em silencio quando a foto ja esta em cache ([dc01b08](https://github.com/jose-guilherme93/dyarium/commit/dc01b08d2719bf449f71c710cea0dfd867587782))
+* **web:** tabela de itens preenche a altura da area util ([1185c72](https://github.com/jose-guilherme93/dyarium/commit/1185c726f9b8365eca07c7ebb7bc6764f5fa637a))
+* **web:** tipo do teste de details ([63b9c65](https://github.com/jose-guilherme93/dyarium/commit/63b9c653248d80a0da3ab295ec46cf5e030103c1))
+* **worker:** motivo de falha na transcricao nao repassa texto de banco ([44cd5ce](https://github.com/jose-guilherme93/dyarium/commit/44cd5cef1ea07d6e6af5d66e4e0de2374046e474))
+
+
+### Performance Improvements
+
+* **app:** concatenacao de audio cede a thread a cada 8 MiB ([8de4b7e](https://github.com/jose-guilherme93/dyarium/commit/8de4b7e39661e0585258af37388e6dacc4bfa5a1))
+* **app:** parar a gravacao navega antes de anexar o audio ([d8ad3c9](https://github.com/jose-guilherme93/dyarium/commit/d8ad3c905d70997cfca84c96a46306f1bcb89c81))
+* **app:** progresso do upload grava so quando o percentual muda ([33ed856](https://github.com/jose-guilherme93/dyarium/commit/33ed856fdedd5ec6e2420657651de5a752bd6e2c))
+* **app:** rotacao de segmento reabre o microfone antes de gravar no banco ([a331744](https://github.com/jose-guilherme93/dyarium/commit/a3317448515c96de9675da0a1e62090c30f4013d))
+* **app:** sincroniza o boot em serie e cacheia a biblioteca ([160b5b6](https://github.com/jose-guilherme93/dyarium/commit/160b5b654c3051b02580a6190c490a0afad22e9f))
+* **ingest:** complete nao decifra duas vezes nem segura a resposta ([47a5cd3](https://github.com/jose-guilherme93/dyarium/commit/47a5cd3b3c7bdf324bf8a543e94f071a69d2566b))
+* **map:** leitura da biblioteca em uma linha JSON e recorte em cache ([9babe31](https://github.com/jose-guilherme93/dyarium/commit/9babe3171aec1f2683cbdac4d96bd81a86acca7f))
+* **map:** tira a hidratacao de painel que ninguem exibia ([c8e0e94](https://github.com/jose-guilherme93/dyarium/commit/c8e0e94baf8f4a1a1eb368c6b85a2fb14fa0cf1a))
+* **map:** zoom so de camera e nomes em pixels de tela ([8ec4e39](https://github.com/jose-guilherme93/dyarium/commit/8ec4e39db1e143e29276cae938d610808bcadb29))
+* **mobile:** desenha arestas e nós diretamente no Skia sem converter SVG ([193c72d](https://github.com/jose-guilherme93/dyarium/commit/193c72ddecbfd82e8ea5f8a5050cd907fdce38f8))
+
+## [0.6.0](https://github.com/jose-guilherme93/dyarium/compare/v0.5.1...v0.6.0) (2026-11-01)
+
+
+### Features
+
+* **analise:** deriva entidades com a mesma regra nos dois lados ([08d8b74](https://github.com/jose-guilherme93/dyarium/commit/08d8b74854d2ffd8d4bb80e1cbd2737fce510dbc))
+* **api:** folha, ritmo, fontes e capa do modo escritor ([d92a836](https://github.com/jose-guilherme93/dyarium/commit/d92a8360f63d8644ed83460880e92e9583e8a407))
+* **entities:** expoe updated_at, aliases e owner_aliases ([f9badad](https://github.com/jose-guilherme93/dyarium/commit/f9badad5501c32166f2000bb750364b6bcb3a8b4))
+* **mobile:** a camera voa ate a bola escolhida ([2ccbba4](https://github.com/jose-guilherme93/dyarium/commit/2ccbba42a4f31ed7e682c55b24f0c3ccc887658d))
+* **mobile:** a ligacao nao tem cor, a grossura mostra a proximidade ([3c106a8](https://github.com/jose-guilherme93/dyarium/commit/3c106a8bb20730b81816d653e2fee906c5f745da))
+* **mobile:** abrir uma bola escurece a cena e volta sem piscar ([bcfceb7](https://github.com/jose-guilherme93/dyarium/commit/bcfceb72bd7a797cc971cf4030c8974ca74f9c1b))
+* **mobile:** abrir uma bola mostra so as relacoes dela ([9529a33](https://github.com/jose-guilherme93/dyarium/commit/9529a3317437f46498bfc2dc2cb38b5692804cb9))
+* **mobile:** as bolas preenchem o espaco que ja existe ([1006861](https://github.com/jose-guilherme93/dyarium/commit/100686161132a3e01bdbfd5e899444a50f665f0e))
+* **mobile:** dados locais do mapa de relacoes ([11aaae6](https://github.com/jose-guilherme93/dyarium/commit/11aaae677d77e6541d97cb343c9f6fc515e1e841))
+* **mobile:** esconde livros e preserva cor da imagem ([1f77e0c](https://github.com/jose-guilherme93/dyarium/commit/1f77e0cffab72539fc7ff1aa26069f664f6c90c0))
+* **mobile:** lista alfabetica, humor da entidade e voltar do Android ([dbcae75](https://github.com/jose-guilherme93/dyarium/commit/dbcae7505e35f62dc87a31b9849b2beb62e37cb9))
+* **mobile:** o nome ocupa o primeiro vao livre da bola ([49c1a92](https://github.com/jose-guilherme93/dyarium/commit/49c1a9298bd6b5fa97d6d9a230ee22c34db885e3))
+* **mobile:** os nomes voltam a entrar conforme o espaco abre ([6d4bfa3](https://github.com/jose-guilherme93/dyarium/commit/6d4bfa3185bc441e98f381ac08dc4766f9789f06))
+* **mobile:** reativa o mapa de relacoes, sem nada animado ([5fc9162](https://github.com/jose-guilherme93/dyarium/commit/5fc9162387f5af5f13bea00ae5d74203d455eb25))
+* **mobile:** reconcilia ambientes independentes por id ([be55a4a](https://github.com/jose-guilherme93/dyarium/commit/be55a4a81484ea06515182ae3a01b26f5b03fe38))
+* **mobile:** teia em vez de leque de raios ([90bb690](https://github.com/jose-guilherme93/dyarium/commit/90bb690ab3f6b4742daee647eeda0dc384d42265))
+* **mobile:** tela de mapa de relacoes ([c80e384](https://github.com/jose-guilherme93/dyarium/commit/c80e384b647d2e43fa2d7228617511c3dd36df57))
+* **mobile:** troca de cena do mapa desliza como abrir uma nota ([677c6fa](https://github.com/jose-guilherme93/dyarium/commit/677c6faff0c00b564760963f1a816072b8b1f676))
+* **server:** adiciona modo escritor com livros e capitulos ([cf93f66](https://github.com/jose-guilherme93/dyarium/commit/cf93f6652794dd8a72e80e059e49c4d42f23a1aa))
+* **server:** ambientes independentes com identidade, tombstones e HLC ([1f79905](https://github.com/jose-guilherme93/dyarium/commit/1f7990502a42c924d8c27c445a8c2d3865031141))
+* **server:** desfazer edicoes de entidade e preservar pronomes na prosa ([10e3697](https://github.com/jose-guilherme93/dyarium/commit/10e3697e5c33fdd25ccb2d7b1cad482465a425f6))
+* **web:** analise parcial ao vivo e notificacoes com progresso ([a5a8bbe](https://github.com/jose-guilherme93/dyarium/commit/a5a8bbefb43be9fd5afcd63a868c553a291f0389))
+* **web:** cria componentes do modo escritor ([36c459c](https://github.com/jose-guilherme93/dyarium/commit/36c459c1f0568af0777eced9eda206a0e4f06ce6))
+* **web:** dados de pagina, fonte, capa e impressao do livro ([1b5c57e](https://github.com/jose-guilherme93/dyarium/commit/1b5c57e1506555614b7f070d348aa0613b0ab67a))
+* **web:** desfazer edicao de entidade no mapa ([4514c59](https://github.com/jose-guilherme93/dyarium/commit/4514c5907107de6b6d4ce7a700eff57623442c3e))
+* **web:** editar e capturar trechos da transcricao ([e1c608d](https://github.com/jose-guilherme93/dyarium/commit/e1c608d315231f159919f6d528d3a271c3c1ae76))
+* **web:** fontes de livro auto-hospedadas ([3e5b716](https://github.com/jose-guilherme93/dyarium/commit/3e5b71691b9bc2fa33b73665d51068fff91817a2))
+* **web:** grafo das relacoes da nota e ajustes do painel da entidade ([62b2398](https://github.com/jose-guilherme93/dyarium/commit/62b239822a4dd894748bc0e654c67f8b77ded30a))
+* **web:** integra livros e capitulos ao dashboard ([903c92c](https://github.com/jose-guilherme93/dyarium/commit/903c92c576509ce91a8c2c45b091a4211810fa21))
+* **web:** laboratorio compacto com controles de processamento ([df77f50](https://github.com/jose-guilherme93/dyarium/commit/df77f50e1ceb273e34bf24857ce0d846f5bab7ac))
+* **web:** lixeira reconhece tombstone purgado e entrada ganha origem ([d758b5f](https://github.com/jose-guilherme93/dyarium/commit/d758b5f139ed44cbabac2a6274d355aadc808daf))
+* **web:** melhora processamento local e edicao de trechos ([34c958c](https://github.com/jose-guilherme93/dyarium/commit/34c958c1f9b3ac8de240988e5c2d7f0bf3000112))
+* **web:** move processamento local para as configuracoes e remove botao da nota ([0a43260](https://github.com/jose-guilherme93/dyarium/commit/0a432601186698d3616384ffed9ef83d8628d83d))
+* **web:** novo workspace do escritor, casa do livro e capa ([4fd9f5e](https://github.com/jose-guilherme93/dyarium/commit/4fd9f5ee1301a1ad9757a80cdf56fa929c56b9e4))
+* **web:** processamento local nas configuracoes e botao removido da nota ([7d8f80f](https://github.com/jose-guilherme93/dyarium/commit/7d8f80f1e80f1a6b77fd8ae774e0449632e4f0bb))
+
+
+### Bug Fixes
+
+* **api:** isola o dashboard e permite editar trecho da transcricao ([fbeb958](https://github.com/jose-guilherme93/dyarium/commit/fbeb958886ae73a49c3fb33890c3096969413d4e))
+* **auth:** manter login quando o navegador bloqueia storage ([beb4262](https://github.com/jose-guilherme93/dyarium/commit/beb42622ab90ae4a326a534ddb169e6d949b66e9))
+* **mobile:** o nome do mapa volta ao encaixe com a camera certa ([fb6346c](https://github.com/jose-guilherme93/dyarium/commit/fb6346c45d44a0369a3687603f5655e859c9c9ee))
+* **mobile:** o nome e texto de tela, nao desenho ampliado ([8682048](https://github.com/jose-guilherme93/dyarium/commit/86820481b91a433d61ac586086b48b195e07064a))
+* **mobile:** zoom nao pisca, lista desliza e desenho escurece ([a035304](https://github.com/jose-guilherme93/dyarium/commit/a035304a279db7c5a3fd8b7e8a2d4392a4e2b849))
+
+
+### Performance Improvements
+
+* **mobile:** abrir e escolher nao remonta nem consulta o banco ([311548a](https://github.com/jose-guilherme93/dyarium/commit/311548a83e378c4c7b6a9d49a4e3270185e353d7))
+* **mobile:** arrasto da folha do mapa roda na thread de UI ([7ae8d47](https://github.com/jose-guilherme93/dyarium/commit/7ae8d47b2a38a3edcbc93b6753e441206a69e89e))
+* **mobile:** filtrar por tipo e so desenho, nao refaz o grafo ([8ba6a6b](https://github.com/jose-guilherme93/dyarium/commit/8ba6a6bfaf1819b094244e1bd4d26e973f20d4d5))
+* **mobile:** o mapa e um desenho so, o zoom nao passa pelo React ([0f3b046](https://github.com/jose-guilherme93/dyarium/commit/0f3b046e7daafbe9a7a0ea7cce835effc5956a90))
+* **mobile:** o nome do mapa nao redesenha a cena a cada quadro ([a6c309c](https://github.com/jose-guilherme93/dyarium/commit/a6c309c765c1149a6550cb8e3d50c840f9a9474f))
+* **mobile:** o zoom nao remonta icones nem redesenhos ([2b3e8df](https://github.com/jose-guilherme93/dyarium/commit/2b3e8dff77f158e388d53a41c3fd638436328f98))
+* **mobile:** voltar ao mapa nao remonta a lista inteira ([11231be](https://github.com/jose-guilherme93/dyarium/commit/11231beb7e68c6536324fc67cfd25640b5da7925))
+* **web:** usa os nucleos reais e guarda modelos no IndexedDB ([6d87c9a](https://github.com/jose-guilherme93/dyarium/commit/6d87c9a659fc0bb611ce80b62f9291c127a6b466))
+
 ## [0.5.1](https://github.com/jose-guilherme93/dyarium/compare/v0.5.0...v0.5.1) (2026-10-29)
 
 

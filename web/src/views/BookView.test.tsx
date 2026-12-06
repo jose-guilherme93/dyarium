@@ -187,4 +187,21 @@ describe("casa do livro", () => {
     await waitFor(() => expect(screen.getByLabelText("Título do capítulo")).toHaveValue("A ponte"));
     expect(screen.getByLabelText("Título do capítulo")).toBeInTheDocument();
   });
+
+  it("livro importado abre direto no leitor, sem abas da casa", async () => {
+    renderBook({ book: { ...book, subtitle: "EPUB", author: "Ana" } });
+
+    expect(
+      await screen.findByRole("dialog", { name: "Ler O nome do vento" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Capa" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Estrutura" })).not.toBeInTheDocument();
+  });
+
+  it("fechar o leitor de um livro importado volta para a estante", async () => {
+    const { props } = renderBook({ book: { ...book, subtitle: "EPUB" } });
+    await screen.findByRole("dialog", { name: "Ler O nome do vento" });
+    fireEvent.click(screen.getByRole("button", { name: "Voltar para a estante" }));
+    expect(props.onCloseChapter).toHaveBeenCalled();
+  });
 });
