@@ -4,7 +4,7 @@ import { Pressable, Text } from 'react-native';
 import { upsertRecording } from '@/services/db';
 import { storeSegment } from '@/services/files';
 
-import { RecordingProvider, useRecording } from '../RecordingContext';
+import { RecordingProvider, SEGMENT_MS, useRecording } from '../RecordingContext';
 
 const mockPrepare = jest.fn();
 const mockRecord = jest.fn();
@@ -89,6 +89,28 @@ describe('rotate', () => {
     jest.mocked(upsertRecording).mockResolvedValue(undefined);
     jest.mocked(storeSegment).mockReset();
     jest.mocked(storeSegment).mockResolvedValue('file:///seg.aac');
+  });
+
+  it('grava continuo: nao rotaciona o microfone aos 60 segundos', async () => {
+    jest.useFakeTimers();
+    try {
+      render(<RecordingProvider><Probe /></RecordingProvider>);
+      await act(async () => { fireEvent.press(screen.getByTestId('start')); });
+      mockStop.mockClear();
+      jest.mocked(storeSegment).mockClear();
+
+      await act(async () => {
+        jest.advanceTimersByTime(SEGMENT_MS * 3);
+        await Promise.resolve();
+      });
+
+      // A rotacao parava e reabria o MediaRecorder: o intervalo virava um
+      // buraco de audio a cada minuto. A sessao inteira e um arquivo so.
+      expect(mockStop).not.toHaveBeenCalled();
+      expect(storeSegment).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('reabre o microfone antes de persistir e continua gravando quando upsert falha', async () => {

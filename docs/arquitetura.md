@@ -859,9 +859,26 @@ uniao, tombstone permanente, versoes, anexos portateis e falha/retomada) esta em
 `docs/sincronizacao.md`. A identidade do servidor e gerada no primeiro boot em
 `/data/instance.id` e exposta em `GET /api/v1/version`; a URL nunca e identidade.
 
+Cada etapa (transcricao e analise) tem o proprio lugar e nao troca sozinha
+enquanto o ambiente escolhido existe. Quando o ultimo servidor e desconectado,
+uma etapa que apontava para ele passa para o cliente (aparelho; sem modelo, o
+provedor online com a chave local; sem nenhum, desligada). E uma acao explicita
+de quem desconectou, nao um fallback silencioso. Sem servidor, uma nota local
+nunca depende de `entryId` para transcrever no aparelho ou online.
+
+O lugar de cada etapa (transcricao, analise) tambem nao depende do outro lado: ao
+desconectar o ultimo servidor, uma etapa escolhida como `server` passa para o
+cliente (aparelho com modelo instalado, senao online com a chave local, senao
+desligada) e e persistida. Uma nota nunca fica presa esperando um ambiente que
+deixou de existir.
+
 ## Limites e configuracoes relevantes
 
 - Duracao maxima de audio: 50 minutos (configuravel por ambiente).
+- Gravacao continua em AAC ADTS: o app nao para/reabre o microfone a cada
+  minuto. Rotacionar exigia reiniciar o `MediaRecorder` e o intervalo entre as
+  duas chamadas nao era gravado, deixando um buraco audivel no ponto de emenda.
+  Um app que morre no meio tem o arquivo vivo adotado na retomada.
 - O app grava um audio por nota. Nota ja sincronizada (ou com audio local) nao aceita um
   segundo audio pelo celular; a pilha do servidor e somente leitura no app.
 - Tamanho maximo de upload: configuravel por ambiente.

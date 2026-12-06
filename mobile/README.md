@@ -100,7 +100,10 @@ texto, guarda local, enfileira e envia para o servidor self-hosted.
   ate subir, depois `attachment:<id>` com cache local. Codigo inline e bloco de
   codigo sao editaveis; tabela e divisoria entram como texto e voltam iguais ao
   salvar.
-- Grava em **AAC ADTS** (48 kHz mono ~128 kbps), em **segmentos de 60 s**, com
+- Grava em **AAC ADTS** (48 kHz mono ~128 kbps) em **um arquivo continuo**: a
+  sessao inteira e um unico stream, sem parar e reabrir o microfone no meio (essa
+  rotacao deixava um buraco de audio a cada minuto). Se o app morrer, o arquivo
+  vivo do recorder e adotado como primeiro segmento na retomada. Segue com
   foreground service do `expo-audio` (continua gravando com a tela bloqueada). A tela de
   gravacao tem **pausar/retomar** e uma waveform **ao vivo**: o nivel do microfone
   (dB) e amostrado ~28 vezes por segundo, o desenho e um unico `Path` SVG refeito
@@ -117,7 +120,8 @@ texto, guarda local, enfileira e envia para o servidor self-hosted.
   patcheado nao e compilado. O seek so e pedido depois de a fonte carregar
   (poll do status): buscar durante o buffering fazia a posicao voltar a 0. Ele e
   codigo nativo: exige um novo development build.
-- Concatena os segmentos e enfileira automaticamente ao parar.
+- Enfileira automaticamente ao parar; concatenacao so existe para sessoes
+  interrompidas (um arquivo continuo nao tem emenda).
 - Envia por upload resumivel e **idempotente** (`client_key` por gravacao).
 - **Importa audios compartilhados** por outros apps (share sheet do Android): ate 50 por
   vez, com tela de revisao (titulo, **ano** e **ordem dia/mes** do lote, data em DD/MM/AAAA
