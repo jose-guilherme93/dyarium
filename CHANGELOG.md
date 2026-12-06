@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.14.2](https://github.com/jose-guilherme93/dyarium/compare/v0.14.1...v0.14.2) (2026-12-06)
+
+
+### Bug Fixes
+
+* **web:** usa o escopo completo do Drive para o cofre compartilhado ([3ba1c99](https://github.com/jose-guilherme93/dyarium/commit/3ba1c99916b592f617593db9479bf58a49395510))
+* **web:** usa o escopo completo do Drive para o cofre compartilhado ([03eb493](https://github.com/jose-guilherme93/dyarium/commit/03eb493ed2d2e7c58feb0220b77c3595027e2d6f))
+
 ## [0.14.1](https://github.com/jose-guilherme93/dyarium/compare/v0.14.0...v0.14.1) (2026-12-06)
 
 
