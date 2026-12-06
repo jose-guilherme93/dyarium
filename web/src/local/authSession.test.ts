@@ -10,7 +10,7 @@ import {
   startAuthLogin,
 } from "./authSession";
 
-const SCOPE = "openid email profile https://www.googleapis.com/auth/drive.file";
+const SCOPE = "openid email profile https://www.googleapis.com/auth/drive";
 
 function json(dados: unknown, status = 200): Response {
   return new Response(JSON.stringify(dados), { status, headers: { "Content-Type": "application/json" } });

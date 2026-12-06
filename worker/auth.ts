@@ -36,7 +36,12 @@ export interface AuthEnv {
 const GOOGLE_TOKEN = "https://oauth2.googleapis.com/token";
 const GOOGLE_REVOKE = "https://oauth2.googleapis.com/revoke";
 const GOOGLE_USERINFO = "https://openidconnect.googleapis.com/v1/userinfo";
-const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
+/**
+ * Escopo completo do Drive: `drive.file` e por client id, e o cofre criado por
+ * um cliente fica invisivel para o outro. O produto tem uma unica pasta
+ * `Dyarium`, compartilhada por web e app.
+ */
+const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive";
 const SESSION_TTL_MS = 90 * 86_400_000;
 const MAX_CODE = 4096;
 const MAX_VERIFIER = 256;
