@@ -1,8 +1,11 @@
 import {
   BACKUP_VERSION,
   backupEntryKeys,
+  BACKUP_MANIFEST,
+  BACKUP_MANIFEST_TMP,
   backupMediaName,
   baseName,
+  loadBackupManifest,
   buildManifest,
   bytesToBase64,
   filterKnowledge,
@@ -135,6 +138,43 @@ describe('manifesto', () => {
       '{"version":2,"notes":[{"recording":{"id":"r1"},"files":[{"name":"x"},{"name":"a","originalName":"b","md5":"c","size":1}]}]}',
     );
     expect(parsed?.notes[0].files).toHaveLength(1);
+  });
+});
+
+describe('manifesto interrompido', () => {
+  it('usa o temporario quando a troca do manifest foi interrompida', async () => {
+    const manifest = buildManifest([note()], new Date('2026-10-16T12:00:00.000Z'));
+    const files = new Map([[BACKUP_MANIFEST_TMP, 'content://tmp']]);
+    const loaded = await loadBackupManifest(files, async () => JSON.stringify(manifest));
+
+    expect(loaded?.name).toBe(BACKUP_MANIFEST_TMP);
+    expect(loaded?.manifest.notes[0].recording.id).toBe('r1');
+  });
+
+  it('prefere o manifest final valido e ignora temporario quebrado', async () => {
+    const manifest = buildManifest([note()], new Date('2026-10-16T12:00:00.000Z'));
+    const files = new Map([
+      [BACKUP_MANIFEST, 'content://final'],
+      [BACKUP_MANIFEST_TMP, 'content://tmp'],
+    ]);
+    const loaded = await loadBackupManifest(files, async (uri) =>
+      uri === 'content://final' ? JSON.stringify(manifest) : '{',
+    );
+
+    expect(loaded?.name).toBe(BACKUP_MANIFEST);
+  });
+
+  it('cai para o temporario quando o final ficou corrompido', async () => {
+    const manifest = buildManifest([note()], new Date('2026-10-16T12:00:00.000Z'));
+    const files = new Map([
+      [BACKUP_MANIFEST, 'content://final'],
+      [BACKUP_MANIFEST_TMP, 'content://tmp'],
+    ]);
+    const loaded = await loadBackupManifest(files, async (uri) =>
+      uri === 'content://tmp' ? JSON.stringify(manifest) : '{',
+    );
+
+    expect(loaded?.name).toBe(BACKUP_MANIFEST_TMP);
   });
 });
 

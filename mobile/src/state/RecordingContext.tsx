@@ -16,7 +16,9 @@ import {
   type ReactNode,
 } from 'react';
 
+import { aacDurationMs } from '@/core/audioDuration';
 import { concatenateSegments } from '@/core/concat';
+import { ownsLiveRecorderFile } from '@/core/recordingRecovery';
 import { newId } from '@/core/id';
 import { METER_SILENCE_DB } from '@/core/waveform';
 import { markRecorded } from '@/core/queue';
@@ -266,7 +268,12 @@ export function RecordingProvider({ children }: { children: ReactNode }) {
   }, [clearTimers, elapsed]);
 
   const beginSession = useCallback(
-    async (session: Recording, startIndex: number, backgroundRecording = true) => {
+    async (
+      session: Recording,
+      startIndex: number,
+      backgroundRecording = true,
+      initialElapsedMs = 0,
+    ) => {
       const modeAt = Date.now();
       await setAudioModeAsync({
         playsInSilentMode: true,
@@ -294,12 +301,15 @@ export function RecordingProvider({ children }: { children: ReactNode }) {
       activeRef.current = session;
       setActive(session);
       segmentIndexRef.current = startIndex;
-      startedAtRef.current = Date.now();
+      // Retomar uma sessao interrompida continua contando o audio que ja estava
+      // no disco; zerar aqui fazia a nota final ter so a duracao do trecho novo.
+      const previousMs = Math.max(0, Math.round(initialElapsedMs));
+      startedAtRef.current = Date.now() - previousMs;
       pausedRef.current = false;
       pausedAtRef.current = 0;
       accumulatedPauseRef.current = 0;
       setPaused(false);
-      setElapsedMs(0);
+      setElapsedMs(previousMs);
       startTimers();
       // O registro entra logo atras, antes de qualquer outro trabalho. Se a
       // escrita falhar, a gravacao continua e o stop grava a sessao de novo.
@@ -481,7 +491,11 @@ export function RecordingProvider({ children }: { children: ReactNode }) {
         // o ultimo quadro gravado: vira o segmento anterior antes de reabrir
         // o microfone, senao a retomada comecaria sem o trecho antigo.
         let startIndex = found.segmentCount;
-        const leftover = newestRecorderFile();
+        // Com varias sessoes interrompidas, o arquivo vivo e da mais recente.
+        // Adota-lo numa sessao antiga moveria o audio da outra.
+        const leftover = ownsLiveRecorderFile(found.id, list)
+          ? newestRecorderFile()
+          : null;
         if (leftover) {
           const stored = await storeSegment(found.id, startIndex, leftover.uri, false).catch(
             () => null,
@@ -494,7 +508,16 @@ export function RecordingProvider({ children }: { children: ReactNode }) {
           status: 'recording',
           updatedAt: new Date().toISOString(),
         };
-        await beginSession(session, startIndex, canRecordInBackground);
+        let previousMs = found.durationMs ?? 0;
+        if (previousMs <= 0) {
+          try {
+            previousMs = aacDurationMs(verifySessionAudio(found.id).bytes);
+          } catch {
+            // Sem segmento valido ainda: o arquivo vivo, se houver, sera
+            // incorporado no stop e a duracao vem do relogio em andamento.
+          }
+        }
+        await beginSession(session, startIndex, canRecordInBackground, previousMs);
       } catch (error) {
         console.warn('[dyarium] resume error', String(error));
         setError('Não foi possível retomar a gravação.');
@@ -516,14 +539,18 @@ export function RecordingProvider({ children }: { children: ReactNode }) {
 
         // Sem rotacao automatica, o trecho que estava sendo gravado pode ter
         // ficado no arquivo vivo do recorder. Finalizar sem adota-lo perderia
-        // a maior parte da gravacao interrompida.
-        const leftover = newestRecorderFile();
+        // a maior parte da gravacao interrompida; com outra sessao mais nova,
+        // o arquivo e dela e nao pode ser movido.
+        const leftover = ownsLiveRecorderFile(found.id, list)
+          ? newestRecorderFile()
+          : null;
         if (leftover) {
           await storeSegment(id, found.segmentCount, leftover.uri, false).catch(() => null);
         }
 
+        let verified: { files: number; bytes: number };
         try {
-          verifySessionAudio(id);
+          verified = verifySessionAudio(id);
         } catch {
           await upsertRecording({
             ...found,
@@ -535,11 +562,19 @@ export function RecordingProvider({ children }: { children: ReactNode }) {
         }
 
         const size = await concatenateSegments(sessionDirUri(id), outUri, concatIO);
+        if (size <= 0) {
+          setError('Nenhum áudio foi recuperado. Verifique o microfone e tente de novo.');
+          return;
+        }
+        const durationMs =
+          found.durationMs && found.durationMs > 0
+            ? found.durationMs
+            : aacDurationMs(verified.bytes);
         const finished = markRecorded(
           { ...found, updatedAt: new Date().toISOString() },
           outUri,
           size,
-          found.durationMs ?? 0,
+          durationMs,
         );
         await upsertRecording(finished);
         await library.enqueue(finished);

@@ -33,8 +33,12 @@ import { sha256Hex } from '@/core/sha256';
 import { uploadRecording } from '@/core/uploader';
 
 import { uploadFileIO, sessionDirectory } from './files';
+import { readLimitedResponse } from './httpBytes';
 import { loadServerConfig, loadServers } from './secure';
 import { fileSha256 } from './hash';
+
+/** Teto de memoria para um anexo baixado por inteiro (imagem ou audio). */
+export const MAX_ATTACHMENT_BYTES = 64 * 1024 * 1024;
 
 const doFetch = globalThis.fetch as unknown as FetchLike;
 
@@ -219,24 +223,20 @@ async function downloadAttachment(id: string): Promise<string | null> {
   // de um ambiente secundario e ainda nao foi empurrada para o primario.
   const servers = await loadServers();
   for (const server of servers) {
+    const url = `${server.baseUrl.replace(/\/+$/, '')}/api/v1/attachments/${id}`;
+    // O timeout cobre cabecalho e corpo; um body lento nao pode prender a nota.
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 15000);
     try {
-      const url = `${server.baseUrl.replace(/\/+$/, '')}/api/v1/attachments/${id}`;
-      // Sem teto, uma conexao pendurada prendia a imagem para sempre (e o
-      // editor ficava sem ela). 15 s e suficiente para uma foto.
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 15000);
-      let res: Response;
-      try {
-        res = await fetch(url, {
-          headers: { Authorization: `Bearer ${server.token}` },
-          signal: controller.signal,
-        });
-      } finally {
-        clearTimeout(timer);
-      }
+      const res = await fetch(url, {
+        headers: { Authorization: `Bearer ${server.token}` },
+        signal: controller.signal,
+      });
       if (!res.ok) continue;
       const type = res.headers.get('Content-Type') ?? 'image/jpeg';
-      const bytes = new Uint8Array(await res.arrayBuffer());
+      // Nunca deixa um anexo grande derrubar o processo; falhar uma midia e
+      // melhor do que perder a nota aberta.
+      const bytes = await readLimitedResponse(res, MAX_ATTACHMENT_BYTES);
 
       const dir = attachmentsDir();
       const file = new File(dir, `${id}.${extensionOf(type)}`);
@@ -250,7 +250,9 @@ async function downloadAttachment(id: string): Promise<string | null> {
       invalidateAttachmentIndex();
       return file.uri;
     } catch {
-      // ambiente indisponivel ou objeto ausente: tenta o proximo
+      // ambiente indisponivel, objeto ausente ou anexo grande demais: proximo
+    } finally {
+      clearTimeout(timer);
     }
   }
   return null;

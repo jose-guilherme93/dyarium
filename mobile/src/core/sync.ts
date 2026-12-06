@@ -16,6 +16,11 @@ export interface EntrySyncSnapshot {
   bodyHash?: string;
   versions?: { title?: string; recorded_at?: string; body?: string };
   deletedAt?: string;
+  /** Metadados sem versao propria; compara o ultimo valor confirmado. */
+  notebookId?: string;
+  tags?: string;
+  archived?: number;
+  author?: string;
 }
 
 /** Nota local vista pela reconciliacao. */
@@ -64,10 +69,16 @@ function remoteMoved(remote: SyncManifestEntry, sync: EntrySyncSnapshot | undefi
   if (remote.body_hash && sync.bodyHash && remote.body_hash !== sync.bodyHash) return true;
   const remoteVersions = remote.versions ?? {};
   const synced = sync.versions ?? {};
+  const remoteTags = JSON.stringify(remote.tags ?? []);
+  const remoteArchived = remote.archived ? 1 : 0;
   return (
     (remoteVersions.title ?? '') !== (synced.title ?? '') ||
     (remoteVersions.recorded_at ?? '') !== (synced.recorded_at ?? '') ||
-    (remoteVersions.body ?? '') !== (synced.body ?? '')
+    (remoteVersions.body ?? '') !== (synced.body ?? '') ||
+    (remote.notebook_id ?? '') !== (sync.notebookId ?? '') ||
+    remoteTags !== (sync.tags ?? '[]') ||
+    remoteArchived !== (sync.archived ?? 0) ||
+    (remote.author ?? '') !== (sync.author ?? '')
   );
 }
 

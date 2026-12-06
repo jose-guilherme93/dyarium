@@ -8,6 +8,12 @@ import { Platform } from 'react-native';
 
 import { TRANSCRIPTION_MODELS, modelById, modelUrl, pickInstalledModel } from '@/core/transcription';
 import { cancelActivity, failActivity, finishActivity, startActivity, updateActivity } from './activity';
+import {
+  deleteUnverified,
+  readDigest,
+  verifyDigest,
+  writeDigest,
+} from './modelIntegrity';
 
 const DIR_NAME = 'whisper-models';
 
@@ -41,18 +47,23 @@ export interface InstalledModel {
 /** Modelos ja baixados no aparelho. */
 export function installedModels(): InstalledModel[] {
   if (!localModels()) return [];
-  const entries = modelsDirectory().list();
+  const dir = modelsDirectory();
+  const entries = dir.list();
   const out: InstalledModel[] = [];
   for (const info of TRANSCRIPTION_MODELS) {
     const entry = entries.find((item) => item.name === info.fileName);
     if (!entry) continue;
     try {
       const size = new File(entry.uri).size;
-      // O catalogo e aproximado (o arquivo real do whisper.cpp nao tem o mesmo
-      // tamanho em bytes): exigir igualdade fazia um modelo baixado nunca
-      // contar como instalado. Um parcial obviamente cortado (menos de 90%)
-      // fica de fora; download que falha e apagado no proprio catch.
-      if (size < info.sizeBytes * 0.9) continue;
+      // Tamanho exato: um download cortado nao pode passar por modelo. A marca
+      // SHA-256, quando existe, tambem precisa bater; modelo antigo sem marca
+      // continua valido pelo tamanho.
+      if (size !== info.sizeBytes) continue;
+      const digest = readDigest(dir, info.fileName);
+      if (digest !== null && digest !== info.sha256.toLowerCase()) {
+        deleteUnverified(dir, info.fileName);
+        continue;
+      }
       out.push({ id: info.id, bytes: size });
     } catch {
       // arquivo ilegivel: ignora
@@ -98,7 +109,15 @@ export async function downloadModel(
   if (!localModels()) throw new Error('modelo local nao existe no navegador');
   const dir = modelsDirectory();
   const destination = new File(dir, info.fileName);
-  if (destination.exists) return destination.uri;
+  if (destination.exists) {
+    // Arquivo existente so vale se o tamanho bate e a marca nao o condena.
+    const digest = readDigest(dir, info.fileName);
+    const valid =
+      destination.size === info.sizeBytes &&
+      (digest === null || digest === info.sha256.toLowerCase());
+    if (valid) return destination.uri;
+    deleteUnverified(dir, info.fileName);
+  }
 
   const activity = `download:transcription:${id}`;
   // O centro de atividade para o download na hora; o arquivo parcial nunca e
@@ -128,6 +147,13 @@ export async function downloadModel(
         updateActivity(activity, { progress: ratio * 100 });
       },
     });
+    // O motor nativo nao pode abrir um arquivo corrompido: confere tamanho e
+    // SHA-256 antes de instalar e so entao grava a marca de integridade.
+    if (file.size !== info.sizeBytes || !(await verifyDigest(file.uri, info.sha256))) {
+      deleteUnverified(dir, info.fileName);
+      throw new Error('modelo corrompido');
+    }
+    writeDigest(dir, info.fileName, info.sha256);
     finishActivity(activity, 'Modelo de transcrição pronto');
     return file.uri;
   } catch (error) {
@@ -150,6 +176,5 @@ export async function downloadModel(
 export function deleteModel(id: string): void {
   const info = modelById(id);
   if (!info || !localModels()) return;
-  const file = new File(modelsDirectory(), info.fileName);
-  if (file.exists) file.delete();
+  deleteUnverified(modelsDirectory(), info.fileName);
 }

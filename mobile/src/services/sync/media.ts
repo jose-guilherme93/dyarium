@@ -17,8 +17,13 @@ import { sha256Hex } from '@/core/sha256';
 import { uploadRecording } from '@/core/uploader';
 import type { Recording } from '@/core/types';
 
-import { cachedAttachmentUri, invalidateAttachmentIndex } from '@/services/attachments';
+import {
+  cachedAttachmentUri,
+  invalidateAttachmentIndex,
+  MAX_ATTACHMENT_BYTES,
+} from '@/services/attachments';
 import { uploadFileIO } from '@/services/files';
+import { readLimitedResponse } from '@/services/httpBytes';
 import { loadServers } from '@/services/secure';
 
 const REF = /attachment:([A-Za-z0-9_-]+)/g;
@@ -49,6 +54,7 @@ async function localBytes(id: string): Promise<MediaBytes | null> {
   if (!uri) return null;
   try {
     const file = new File(uri);
+    if ((file.size ?? 0) > MAX_ATTACHMENT_BYTES) return null;
     const buffer = await file.arrayBuffer();
     const extension = uri.split('.').pop()?.toLowerCase() ?? '';
     return {
@@ -69,19 +75,24 @@ export async function downloadAttachment(id: string): Promise<MediaBytes | null>
   if (local) return local;
   const servers = await loadServers();
   for (const server of servers) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 120_000);
     try {
       const url = `${server.baseUrl.replace(/\/+$/, '')}/api/v1/attachments/${id}`;
       const res = await fetch(url, {
         method: 'GET',
         headers: { Authorization: `Bearer ${server.token}` },
+        signal: controller.signal,
       });
       if (!res.ok) continue;
-      const bytes = new Uint8Array(await res.arrayBuffer());
+      const bytes = await readLimitedResponse(res, MAX_ATTACHMENT_BYTES);
       const contentType = res.headers.get('Content-Type') ?? 'application/octet-stream';
       cacheBytes(id, bytes, contentType);
       return { bytes, contentType };
     } catch {
-      // ambiente indisponivel: tenta o proximo
+      // ambiente indisponivel, anexo grande ou timeout: tenta o proximo
+    } finally {
+      clearTimeout(timer);
     }
   }
   return null;

@@ -16,6 +16,8 @@ export interface DriveFile {
   modifiedTime?: string;
   createdTime?: string;
   size?: string;
+  /** Versao do arquivo no Drive; usada como If-Match ao substituir. */
+  etag?: string;
 }
 
 export interface DriveClientOptions {
@@ -47,7 +49,7 @@ interface FileList {
 const API = 'https://www.googleapis.com/drive/v3';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3';
 const FOLDER_MIME = 'application/vnd.google-apps.folder';
-const FILE_FIELDS = 'id,name,mimeType,modifiedTime,createdTime,size';
+const FILE_FIELDS = 'id,name,mimeType,modifiedTime,createdTime,size,etag';
 
 const LIST_PAGE_SIZE = 1000;
 /** Teto de seguranca: 100 mil arquivos cobrem qualquer cofre real. */
@@ -306,7 +308,12 @@ export class DriveClient {
       `${UPLOAD}/files/${encodeURIComponent(fileId)}?uploadType=media&fields=${FILE_FIELDS}`,
       {
         method: 'PATCH',
-        headers: { 'Content-Type': mimeType },
+        headers: {
+          'Content-Type': mimeType,
+          // Se outro cliente gravou depois da leitura, o Drive responde 412 e
+          // a uniao calculada aqui nao apaga o trabalho dele.
+          ...(existing?.etag ? { 'If-Match': existing.etag } : {}),
+        },
         body: bytes as unknown as BodyInit,
       },
     );

@@ -81,6 +81,36 @@ describe('planReconcile', () => {
     expect(dirty.push).toEqual(['note']);
   });
 
+  it('baixa quando mudam caderno, tags, arquivamento ou autor', () => {
+    const note = localNote('note');
+    const base = syncOf({
+      notebookId: 'nb1',
+      tags: '["a"]',
+      archived: 0,
+      author: 'self',
+    });
+    const syncByRecording = new Map([['note', base]]);
+    const baseline: Partial<SyncManifestEntry> = {
+      notebook_id: 'nb1',
+      tags: ['a'],
+      archived: false,
+      author: 'self',
+    };
+    const plan = (remotePatch: Partial<SyncManifestEntry>) =>
+      planReconcile({
+        remoteLive: [remote('e-note', { ...baseline, ...remotePatch })],
+        remoteDeleted: [],
+        local: [note],
+        syncByRecording,
+      });
+
+    expect(plan({ notebook_id: 'nb2' }).pull).toEqual(['e-note']);
+    expect(plan({ tags: ['a', 'b'] }).pull).toEqual(['e-note']);
+    expect(plan({ archived: true }).pull).toEqual(['e-note']);
+    expect(plan({ author: 'other' }).pull).toEqual(['e-note']);
+    expect(plan({}).pull).toEqual([]);
+  });
+
   it('aplica tombstone remoto mais novo e preserva nota com edicao local mais nova', () => {
     const deleted = remote('e-note', { deleted_at: LATER, updated_at: LATER });
     const plan = planReconcile({

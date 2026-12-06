@@ -328,22 +328,24 @@ const NativeNoteBody = memo(
     const flushChain = useRef(new Map<string, Promise<void>>());
 
     const flushNode = useCallback(
-      (id: string): Promise<void> => {
+      (id: string): Promise<boolean> => {
         const previous = flushChain.current.get(id) ?? Promise.resolve();
-        const run = previous.then(async () => {
+        const run = previous.then(async (): Promise<boolean> => {
           const editor = editorFor(id);
-          if (!editor) return;
+          const current = nodesRef.current.find(
+            (node): node is NoteTextNode => node.kind === 'text' && node.id === id,
+          );
+          // O no saiu do documento enquanto a leitura esperava: nao ha mais o
+          // que salvar. Editor ausente com o no vivo e falha recuperavel.
+          if (!current) return true;
+          if (!editor) return false;
           let html: string;
           try {
             html = await editor.getHTML();
           } catch (error) {
             console.warn('[dyarium] falha ao ler o HTML do trecho', String(error));
-            return;
+            return false;
           }
-          const current = nodesRef.current.find(
-            (node): node is NoteTextNode => node.kind === 'text' && node.id === id,
-          );
-          if (!current) return;
           const markdown = htmlToMarkdown(html, {
             imageRef: (src) => lookup(srcToRef.current, src),
             imageAlt: (src) => lookup(srcToAlt.current, src),
@@ -352,7 +354,7 @@ const NativeNoteBody = memo(
           // O texto do trecho e so o conteudo: as quebras que fecham a linha
           // antes de uma midia ficam no separador do no (o editor nao as
           // mostra) e nao entram aqui.
-          if (current.markdown === markdown) return;
+          if (current.markdown === markdown) return true;
           const next = nodesRef.current.map((node) =>
             node.kind === 'text' && node.id === id ? { ...node, markdown } : node,
           );
@@ -361,9 +363,16 @@ const NativeNoteBody = memo(
           // so e sincronizado no blur ou numa mudanca estrutural; atualizar aqui
           // fazia o campo nativo se redesenhar a cada pausa da digitacao.
           emit(next);
+          return true;
         });
-        flushChain.current.set(id, run.catch(() => undefined));
-        return run;
+        flushChain.current.set(
+          id,
+          run.then(
+            () => undefined,
+            () => undefined,
+          ),
+        );
+        return run.catch(() => false);
       },
       [editorFor, emit],
     );
@@ -374,8 +383,11 @@ const NativeNoteBody = memo(
           clearTimeout(timer.current);
           timer.current = null;
         }
-        for (const id of ids) await flushNode(id);
-        for (const id of ids) dirty.current.delete(id);
+        // So sai da fila o trecho cujo HTML foi lido. Uma falha nativa mantem o
+        // texto pendente para o proximo blur, o proximo flush ou a saida.
+        for (const id of ids) {
+          if (await flushNode(id)) dirty.current.delete(id);
+        }
       },
       [flushNode],
     );
@@ -512,10 +524,10 @@ const NativeNoteBody = memo(
         const ids = [...dirty.current];
         void (async () => {
           for (const id of ids) {
-            await flushNode(id);
-            // So sai o que foi lido: uma tecla durante a leitura continua
-            // marcada para o proximo flush.
-            dirty.current.delete(id);
+            const saved = await flushNode(id);
+            // So sai o que foi lido: uma falha nativa ou uma tecla durante a
+            // leitura continua marcada para o proximo flush.
+            if (saved) dirty.current.delete(id);
           }
         })();
       }, FLUSH_MS);

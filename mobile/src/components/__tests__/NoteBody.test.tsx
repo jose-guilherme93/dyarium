@@ -41,7 +41,7 @@ jest.mock('react-native-enriched-html', () => {
           setValue(next);
         },
         getHTML: async () => {
-          mockGetHTML();
+          await mockGetHTML();
           return html.current;
         },
         setSelection: (start: number, end: number) => {
@@ -203,6 +203,35 @@ describe('corpo da nota em nos', () => {
     await flushDebounce();
 
     expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('nao descarta o texto quando a leitura do HTML falha', async () => {
+    const onChange = jest.fn();
+    const ref = createRef<NoteBodyHandle>();
+    render(
+      <NoteBody
+        ref={ref}
+        value="A"
+        onChangeMarkdown={onChange}
+        typography={typography}
+      />,
+    );
+
+    const editor = screen.getByTestId('rich-editor');
+    mockGetHTML.mockRejectedValueOnce(new Error('Component unmounted'));
+    fireEvent.changeText(editor, 'B');
+    await flushDebounce();
+    expect(onChange).not.toHaveBeenCalled();
+
+    // A falha aconteceu durante o debounce; ao sair, o campo perde o foco e o
+    // trecho precisa continuar na fila para a leitura final.
+    await act(async () => {
+      ref.current?.blur();
+      await ref.current?.flush();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(onChange).toHaveBeenLastCalledWith('B');
   });
 
   it('mover o cursor nao le o HTML do trecho', async () => {

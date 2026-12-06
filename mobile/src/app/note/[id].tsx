@@ -590,6 +590,8 @@ export default function NoteScreen() {
    * servidor nao pode remontar o editor.
    */
   const savePendingRef = useRef(false);
+  /** Gravacoes da fila ainda em andamento; o booleano so cai quando zera. */
+  const pendingSavesRef = useRef(0);
   /**
    * Fila de gravacoes da nota.
    *
@@ -639,12 +641,16 @@ export default function NoteScreen() {
     (patch: { title?: string; text?: string }) => {
       if (!noteId) return Promise.resolve();
       const id = noteId;
+      pendingSavesRef.current += 1;
       savePendingRef.current = true;
       const run = saveChainRef.current
         .then(() => updateRef.current(id, patch))
         .catch(() => undefined)
         .then(() => {
-          savePendingRef.current = false;
+          pendingSavesRef.current = Math.max(0, pendingSavesRef.current - 1);
+          // Uma gravacao antiga terminando nao pode liberar a reidratacao
+          // enquanto outra ainda esta na fila.
+          savePendingRef.current = pendingSavesRef.current > 0;
         });
       saveChainRef.current = run;
       return run;
@@ -840,31 +846,33 @@ export default function NoteScreen() {
     const unsubscribeFocus = navigation.addListener('focus', () => {
       if (!wentAway) return;
       wentAway = false;
-      void getRecording(noteId)
-        .then((fresh) => {
-          if (!fresh) return;
-          const text = noteBodyWithAudio(fresh);
-          if (text === bodyRef.current) {
-            // O texto nao mudou: a gravacao foi cancelada e o corpo continua
-            // como esta.
-            return;
-          }
-          // A tela volta com o editor aberto (a gravacao abriu por cima dele).
-          // O texto do banco e o da gravacao: ele tem prioridade sobre o que
-          // esta no editor, senao o audio nao apareceria no corpo.
-          editingRef.current = false;
-          // O autosave pendente gravaria o texto antigo (sem o audio) por
-          // cima: ele e cancelado.
-          if (bodySaveTimer.current) {
-            clearTimeout(bodySaveTimer.current);
-            bodySaveTimer.current = null;
-          }
-          savePendingRef.current = false;
-          bodyRef.current = text;
-          setBody(text);
-          setEditorKey((value) => value + 1);
-        })
-        .catch(() => undefined);
+      void (async () => {
+        // O autosave pendente gravaria o texto antigo (sem o audio) por cima:
+        // cancela o timer e espera a fila ja iniciada terminar. So entao le o
+        // banco, para o corpo novo nao ser reidratado no meio de uma gravacao.
+        if (bodySaveTimer.current) {
+          clearTimeout(bodySaveTimer.current);
+          bodySaveTimer.current = null;
+        }
+        await saveChainRef.current.catch(() => undefined);
+        savePendingRef.current = pendingSavesRef.current > 0;
+        const fresh = await getRecording(noteId).catch(() => null);
+        if (!fresh || pendingSavesRef.current > 0) return;
+        const text = noteBodyWithAudio(fresh);
+        if (text === bodyRef.current) {
+          // O texto nao mudou: a gravacao foi cancelada e o corpo continua
+          // como esta.
+          return;
+        }
+        // A tela volta com o editor aberto (a gravacao abriu por cima dele).
+        // O texto do banco e o da gravacao: ele tem prioridade sobre o que
+        // esta no editor, senao o audio nao apareceria no corpo.
+        editingRef.current = false;
+        savePendingRef.current = false;
+        bodyRef.current = text;
+        setBody(text);
+        setEditorKey((value) => value + 1);
+      })().catch(() => undefined);
     });
     return () => {
       unsubscribeBlur();
