@@ -10,14 +10,17 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { VaultRestoreCounts, VaultStage, VaultSummary } from '@/services/driveVault';
 import {
+  lastVaultFailure,
   openDriveVault,
   readVaultSummary,
   VaultSyncError,
 } from '@/services/driveVault';
+import { vaultErrorDetail, vaultErrorText } from '@/core/vaultError';
 import {
   connectDrive,
   driveProfile,
   driveSessionState,
+  expireDriveSession,
   loadDriveSession,
   onDriveSessionChange,
   type DriveSessionState,
@@ -47,6 +50,8 @@ export interface DriveValue {
   /** O Drive nao tinha `key.txt` e o cofre foi criado neste login. */
   created: boolean;
   error: string;
+  /** Motivo tecnico da ultima falha do cofre (etapa + causa), para "detalhes". */
+  errorDetail: string;
   connect(): Promise<void>;
   sync(): Promise<void>;
   disconnect(): Promise<void>;
@@ -54,22 +59,7 @@ export interface DriveValue {
 }
 
 function describe(error: unknown): string {
-  if (error instanceof VaultSyncError) {
-    switch (error.kind) {
-      case 'auth':
-        return 'Sessão do Google vencida. Entrar de novo.';
-      case 'config':
-        return 'Google não configurado neste app.';
-      case 'mismatch':
-        return 'Este Drive tem outro cofre.';
-      case 'limit':
-        return 'Arquivo grande demais para o app.';
-      case 'network':
-        return 'Sem conexão com o Drive.';
-      default:
-        return 'Não foi possível abrir o cofre do Drive.';
-    }
-  }
+  if (error instanceof VaultSyncError) return vaultErrorText(error.kind);
   const message = error instanceof Error ? error.message : '';
   if (/cancelad|recusad/i.test(message)) return 'Login cancelado.';
   if (/janela|popup|respondeu/i.test(message)) return 'A janela do Google não abriu.';
@@ -99,6 +89,7 @@ export function useDrive(): DriveValue {
   const [restored, setRestored] = useState<VaultRestoreCounts | null>(null);
   const [created, setCreated] = useState(false);
   const [error, setError] = useState('');
+  const [errorDetail, setErrorDetail] = useState('');
   const alive = useRef(true);
   const running = useRef(false);
 
@@ -164,6 +155,7 @@ export function useDrive(): DriveValue {
       running.current = true;
       setBusy(true);
       setError('');
+      setErrorDetail('');
       setRestored(null);
       setProgress(null);
       setStage(login ? 'auth' : 'reading');
@@ -195,8 +187,14 @@ export function useDrive(): DriveValue {
         await refresh();
         await refreshNotebooks();
       } catch (caught) {
+        // Token recusado (vencido ou de escopo antigo): derruba o token local
+        // para a tela oferecer "Entrar com Google" de novo, sem apagar nada.
+        if (caught instanceof VaultSyncError && caught.kind === 'auth') {
+          await expireDriveSession().catch(() => undefined);
+        }
         if (alive.current) {
           setError(describe(caught));
+          setErrorDetail(vaultErrorDetail(lastVaultFailure()));
           setStatus(driveSessionState());
           setProfile(driveProfile());
         }
@@ -229,6 +227,7 @@ export function useDrive(): DriveValue {
     running.current = true;
     setBusy(true);
     setError('');
+    setErrorDetail('');
     setStage(null);
     setProgress(null);
     try {
@@ -252,7 +251,10 @@ export function useDrive(): DriveValue {
     }
   }, [busy, refresh, refreshNotebooks]);
 
-  const clearError = useCallback(() => setError(''), []);
+  const clearError = useCallback(() => {
+    setError('');
+    setErrorDetail('');
+  }, []);
 
   return {
     configured,
@@ -265,6 +267,7 @@ export function useDrive(): DriveValue {
     restored,
     created,
     error,
+    errorDetail,
     connect,
     sync,
     disconnect,

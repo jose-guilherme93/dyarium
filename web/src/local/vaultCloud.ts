@@ -33,6 +33,7 @@ import {
 } from "./backup";
 import { rememberDriveVault } from "./driveMark";
 import { driveVaultRoot } from "./driveSession";
+import { markVaultOpened } from "./vaultOpened";
 import { BACKUP_FILE, KEY_FILE, STATE_FILE, type FileHandleLike } from "./folder";
 import { runVaultSync, setVaultWriteHook, type SyncResult } from "./folderSync";
 import { ATTACHMENTS_STORE, COVERS_STORE, storeGet, storeList, storeSetMany } from "../lib/idb";
@@ -481,8 +482,7 @@ export async function restoreVaultFromDrive(
 }
 
 /** Tamanho real do cofre, lido do manifest em claro; sem manifest, tudo zero. */
-export interface VaultSummary {
-  /** Notas soltas e capitulos de livro/projeto. */
+export interface VaultSummary {  /** Notas soltas e capitulos de livro/projeto. */
   notes: number;
   attachments: number;
   bytes: number;
@@ -552,6 +552,7 @@ export async function openDriveVault(
     // O sync acabou de gravar o cofre: o resumo lido agora e o de verdade.
     const depois = await readVaultManifest(root);
     await escreverDiagnostico(root, depois, restored, restored?.ilegiveis ?? 0);
+    markVaultOpened();
     return {
       restored,
       synced,
@@ -561,6 +562,7 @@ export async function openDriveVault(
   }
 
   await escreverDiagnostico(root, manifest, restored, restored?.ilegiveis ?? 0);
+  markVaultOpened();
 
   return {
     restored,

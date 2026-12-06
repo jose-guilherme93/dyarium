@@ -14,6 +14,7 @@ export interface DriveFile {
   name: string;
   mimeType?: string;
   modifiedTime?: string;
+  createdTime?: string;
   size?: string;
 }
 
@@ -46,13 +47,38 @@ interface FileList {
 const API = 'https://www.googleapis.com/drive/v3';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3';
 const FOLDER_MIME = 'application/vnd.google-apps.folder';
-const FILE_FIELDS = 'id,name,mimeType,modifiedTime,size';
+const FILE_FIELDS = 'id,name,mimeType,modifiedTime,createdTime,size';
 
 const LIST_PAGE_SIZE = 1000;
 /** Teto de seguranca: 100 mil arquivos cobrem qualquer cofre real. */
 const MAX_LIST_PAGES = 100;
 const RETRY_DELAYS_MS = [1000, 3000];
 const MAX_PUT_BYTES = 100 * 1024 * 1024;
+
+/** Motivos de 403 que significam "falta autorizar de novo", nao "API recusou". */
+const SCOPE_REASONS = new Set([
+  'ACCESS_TOKEN_SCOPE_INSUFFICIENT',
+  'insufficientPermissions',
+  'insufficient_file_permissions',
+  'insufficientParentPermissions',
+]);
+
+/**
+ * Le so o codigo do erro do Drive (`error.errors[0].reason`), nunca o corpo
+ * inteiro: e o que separa "falta escopo" de "API desligada" sem expor conteudo.
+ */
+async function readReason(res: Response): Promise<string | null> {
+  try {
+    const source = typeof res.clone === 'function' ? res.clone() : res;
+    const text = await source.text();
+    if (!text || text.length > 4096) return null;
+    const body = JSON.parse(text) as { error?: { errors?: { reason?: string }[]; status?: string } };
+    const reason = body.error?.errors?.[0]?.reason ?? body.error?.status;
+    return typeof reason === 'string' && /^[A-Za-z_]{1,60}$/.test(reason) ? reason : null;
+  } catch {
+    return null;
+  }
+}
 
 function escapeQuery(value: string): string {
   return value.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
@@ -82,6 +108,19 @@ export class DriveClient {
       return new DriveError('auth', 'o Google recusou a sessao do Drive', status);
     }
     return new DriveError('http', 'o Drive respondeu com erro', status);
+  }
+
+  /**
+   * Falha com o motivo do Drive. 403 por escopo vira `auth`: o token atual nao
+   * vale para esta operacao e o app precisa pedir autorizacao de novo.
+   */
+  private async failureFor(res: Response): Promise<DriveError> {
+    if (res.status !== 403) return this.failure(res.status);
+    const reason = await readReason(res);
+    if (reason && SCOPE_REASONS.has(reason)) {
+      return new DriveError('auth', 'o Google precisa de uma nova autorizacao', 403);
+    }
+    return new DriveError('http', reason ? `Drive HTTP 403 (${reason})` : 'Drive HTTP 403', 403);
   }
 
   /**
@@ -128,7 +167,7 @@ export class DriveClient {
 
   private async json<T>(url: string, init: RequestInit = {}): Promise<T> {
     const res = await this.request(url, init);
-    if (!res.ok) throw this.failure(res.status);
+    if (!res.ok) throw await this.failureFor(res);
     try {
       return (await res.json()) as T;
     } catch {
@@ -150,6 +189,23 @@ export class DriveClient {
     });
     const found = await this.json<FileList>(`${API}/files?${params.toString()}`);
     return found.files?.[0];
+  }
+
+  /** Todas as pastas com esse nome na raiz (ou dentro da pasta dada). */
+  async findFolders(folderId: string, name: string): Promise<DriveFile[]> {
+    const params = new URLSearchParams({
+      q: [
+        `name = '${escapeQuery(name)}'`,
+        `mimeType = '${FOLDER_MIME}'`,
+        'trashed = false',
+        `'${escapeQuery(folderId)}' in parents`,
+      ].join(' and '),
+      fields: `files(${FILE_FIELDS})`,
+      spaces: 'drive',
+      pageSize: '20',
+    });
+    const found = await this.json<FileList>(`${API}/files?${params.toString()}`);
+    return found.files ?? [];
   }
 
   async list(folderId: string): Promise<DriveFile[]> {
@@ -196,9 +252,17 @@ export class DriveClient {
    * Baixa os bytes do arquivo. O `Content-Length` e conferido antes de ler e o
    * tamanho real depois: um arquivo grande demais nao entra na memoria.
    */
+  /** Remove um arquivo/pasta. Usado so para limpar pasta duplicada e vazia. */
+  async delete(fileId: string): Promise<void> {
+    const res = await this.request(`${API}/files/${encodeURIComponent(fileId)}`, {
+      method: 'DELETE',
+    });
+    if (!res.ok && res.status !== 404) throw await this.failureFor(res);
+  }
+
   async download(fileId: string, maxBytes: number): Promise<Uint8Array> {
     const res = await this.request(`${API}/files/${encodeURIComponent(fileId)}?alt=media`);
-    if (!res.ok) throw this.failure(res.status);
+    if (!res.ok) throw await this.failureFor(res);
 
     const declared = Number(res.headers.get('content-length'));
     if (Number.isFinite(declared) && declared > maxBytes) {

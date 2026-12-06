@@ -243,7 +243,18 @@ function corpoDe(recording: Recording): Uint8Array {
  * Le o banco local e monta o plano: arquivos em memoria (cifrados), o que
  * precisa escrever, o que desapareceu do banco e o que ficou igual.
  */
-export async function planVaultLayout(previous?: VaultManifest | null): Promise<LayoutPlan> {
+export interface PlanOptions {
+  /**
+   * Recusa apagar notas remotas quando o banco local esta vazio. O chamador
+   * liga isto antes de o cofre ser restaurado nesta pagina.
+   */
+  protectEmpty?: boolean;
+}
+
+export async function planVaultLayout(
+  previous?: VaultManifest | null,
+  options: PlanOptions = {},
+): Promise<LayoutPlan> {
   const code = await ensureVaultCode();
   const vaultId = await vaultIdFromCode(code);
 
@@ -387,6 +398,23 @@ export async function planVaultLayout(previous?: VaultManifest | null): Promise<
         anteriores.set(arquivo.path, arquivo);
       }
     }
+  }
+
+  // Banco local vazio com notas no Drive nao e "apagou tudo": e cache novo ou
+  // despejado. Devolver o manifest anterior sem deletes impede que um navegador
+  // sem dados limpe a pasta. Exclusao de verdade passa por tombstone no app.
+  if (
+    options.protectEmpty &&
+    recordings.length === 0 &&
+    previous &&
+    previous.files.some((arquivo) => arquivo.kind === "note" || arquivo.kind === "chapter")
+  ) {
+    return {
+      manifest: previous,
+      writes: [],
+      deletes: [],
+      unchanged: previous.files.length,
+    };
   }
 
   const entradas: VaultFileEntry[] = [];

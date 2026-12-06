@@ -92,8 +92,9 @@ Superficie Android em Expo (development build). O nucleo puro fica em `mobile/sr
 
 ### Implementado
 
-- Gravacao em AAC ADTS, segmentos de 60 s, foreground service (tela bloqueada) e
-  recuperacao de sessao interrompida.
+- Gravacao em AAC ADTS continua (sem rotacao do microfone no meio), foreground
+  service (tela bloqueada) e recuperacao de sessao interrompida pelo arquivo vivo
+  do recorder.
 - Upload resumivel e idempotente (`client_key`); fila persistida em SQLite (WAL) com
   migracoes versionadas (`PRAGMA user_version`, append-only) e trava no banco para nao
   ter dois workers (primeiro plano e background task).

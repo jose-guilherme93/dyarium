@@ -19,6 +19,16 @@ vi.mock("./google", async (importOriginal) => {
   };
 });
 
+// O login real fala com o Worker; aqui a troca e a renovacao sao dubles.
+vi.mock("./authSession", () => ({
+  startAuthLogin: async () => google.start(),
+  renewAuthToken: async () => null,
+  consumeAuthReturn: async () => null,
+  logoutAuth: async () => undefined,
+  hasAuthReturn: () => false,
+  authSessionId: () => "",
+}));
+
 import { DriveClient, DRIVE_SCOPE } from "./drive";
 import { DriveFolder } from "./driveFolder";
 import { DRIVE_SCOPE_DENIED_KEY } from "./google";
@@ -390,9 +400,7 @@ describe("sessao do Drive", () => {
     vi.stubEnv("VITE_GOOGLE_CLIENT_ID", "client-id-de-teste");
 
     void connectDrive({ redirect: true });
-    await Promise.resolve();
-
-    expect(google.start).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(google.start).toHaveBeenCalledTimes(1));
     expect(google.token).not.toHaveBeenCalled();
   });
 

@@ -53,7 +53,7 @@ import {
   startActivity,
 } from '@/services/activity';
 import { analysisModelById, type AnalysisModelInfo } from '@/core/analysisModels';
-import { resolveAnalysisBaseUrl } from '@/core/providers';
+import { analysisProviderById, resolveAnalysisBaseUrl } from '@/core/providers';
 import { analysisContentHash } from '@/core/analysisPrompt';
 import { localAnalysisEnabled } from '@/core/features';
 import { newId } from '@/core/id';
@@ -70,7 +70,7 @@ import {
 import { DEFAULT_IMAGE_WIDTH } from '@/core/image';
 import { fontFamilyNative } from '@/core/typography';
 import { noteBodyWithAudio, audioRefFromPath } from '@/core/noteAudio';
-import { sameNoteContent } from '@/core/noteDocument';
+import { noteAudioNodes, sameNoteContent } from '@/core/noteDocument';
 import { noteStats, type NoteStats } from '@/core/noteStats';
 import { markdownToPlain } from '@/core/richText';
 import { hasFinalTranscript, type AuthorRole, type Recording, type TranscriptSegment } from '@/core/types';
@@ -807,6 +807,23 @@ export default function NoteScreen() {
     setEditorKey((value) => value + 1);
   }, [note]);
 
+  // Audio anexado depois da abertura (a gravacao terminou em segundo plano
+  // enquanto esta tela ja existia): a nota chega pela biblioteca com o
+  // marcador novo no texto, mas o editor tem estado proprio e `bodyVersion`
+  // so muda pelo servidor. Aplica apenas quando o corpo aberto ganhou um
+  // audio que ainda nao esta nele, sem tocar em quem esta digitando.
+  useEffect(() => {
+    if (!note) return;
+    if (editingRef.current || savePendingRef.current || bodySaveTimer.current) return;
+    const migrated = noteBodyWithAudio(note);
+    if (migrated === bodyRef.current) return;
+    const openRefs = new Set(noteAudioNodes(bodyRef.current).map((node) => node.ref));
+    if (!noteAudioNodes(migrated).some((node) => !openRefs.has(node.ref))) return;
+    bodyRef.current = migrated;
+    setBody(migrated);
+    setEditorKey((value) => value + 1);
+  }, [note]);
+
   // Ao voltar de outra tela (gravacao, por exemplo), a nota pode ter ganhado um
   // no novo no corpo. Reler do banco e remontar o editor e o que mostra o audio
   // entre os textos, sem esperar a proxima abertura.
@@ -826,7 +843,7 @@ export default function NoteScreen() {
       void getRecording(noteId)
         .then((fresh) => {
           if (!fresh) return;
-          const text = fresh.text ?? '';
+          const text = noteBodyWithAudio(fresh);
           if (text === bodyRef.current) {
             // O texto nao mudou: a gravacao foi cancelada e o corpo continua
             // como esta.
@@ -1741,6 +1758,18 @@ export default function NoteScreen() {
       setProcessingOpen(true);
       return;
     }
+    if (place.place === 'server' && place.needsServer) {
+      // Servidor escolhido mas nao conectado: a nota nao tem como chegar la.
+      // Abre a escolha (Aparelho/Online) em vez de prometer um envio que nao
+      // existe; nenhuma etapa pode depender de um ambiente que saiu.
+      push('/processing');
+      return;
+    }
+    if (place.blocked && place.unsupported) {
+      // Este build nao tem o motor do aparelho: a escolha precisa ser online.
+      push('/processing');
+      return;
+    }
     if (place.place === 'device' && place.needsModel) {
       // Escolhido para o aparelho, mas falta o modelo: um toque leva direto ao
       // download, sem repetir a folha que o usuario ja respondeu.
@@ -1762,12 +1791,10 @@ export default function NoteScreen() {
         return;
       }
       if (result.status === 'no_entry') {
-        // A nota ainda nao chegou la. O upload enfileira a transcricao no
-        // servidor sozinho (o lugar e servidor); nao ha o que adiantar aqui.
-        Alert.alert(
-          'Transcrição no servidor',
-          'A nota ainda não chegou ao servidor. Ela será transcrita assim que o envio terminar.',
-        );
+        // Sem entrada no servidor esta etapa nao comeca agora. Em vez de
+        // prometer um envio que pode nem existir (servidor parado, modo
+        // Drive), mostra onde escolher: aparelho e online resolvem sozinhos.
+        setProcessingOpen(true);
         return;
       }
       if (result.status === 'no_server') {
@@ -2605,7 +2632,9 @@ export default function NoteScreen() {
         onChangeAnalysisLowPower={(next) => void setAnalysisLowPower(next)}
         analysisModelLabel={
           analysisPlace === 'online'
-            ? `${analysisProvider} · ${analysisOnlineModel || 'sem modelo'}`
+            ? `${analysisProviderById(analysisProvider)?.short ?? analysisProvider} · ${
+                analysisOnlineModel || 'sem modelo'
+              }`
             : analysisModelById(analysisModel)?.label ?? analysisModel
         }
         analysisLive={analysisLive}

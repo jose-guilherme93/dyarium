@@ -21,6 +21,12 @@ export interface ConcatIO {
    * gravacao longa (uma hora de audio = ~230 pedacos de 1 MiB).
    */
   yieldToUI?(): Promise<void>;
+  /**
+   * Apaga/esvazia o destino antes da copia. Uma concatenacao anterior
+   * interrompida deixava um `recording.aac` parcial no disco; sem reset, a
+   * nova passada anexava ao arquivo velho e duplicava o audio no fim.
+   */
+  reset?(outPath: string): Promise<void>;
 }
 
 /** Cede a thread a cada N pedacos: 8 MiB, o suficiente para nao pesar e para
@@ -58,6 +64,7 @@ export async function concatenateSegments(
     sizes[segment] = size;
     expectedTotal += size;
   }
+  if (io.reset) await io.reset(outPath);
   let total = 0;
   let chunks = 0;
   for (const segment of segments) {

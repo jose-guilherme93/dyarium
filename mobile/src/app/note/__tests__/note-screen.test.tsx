@@ -43,6 +43,9 @@ const mockNote: Recording = {
 
 let mockFocusListener: (() => void) | null = null;
 let mockBlurListener: (() => void) | null = null;
+// A biblioteca entrega a nota por referencia; os testes trocam o array para
+// simular uma mudanca que chega depois da tela aberta (audio anexado).
+let mockLibraryRecordings: Recording[] = [mockNote];
 
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), back: jest.fn(), replace: jest.fn(), canGoBack: () => true },
@@ -63,7 +66,7 @@ jest.mock('@/components/NoteBody', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const React = require('react');
   // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const { Text, TextInput } = require('react-native');
+  const { Pressable, Text, TextInput } = require('react-native');
   return {
     NoteBody: React.forwardRef(function MockEditor(props: any, ref: any) {
       const current = React.useRef(props.value);
@@ -103,6 +106,16 @@ jest.mock('@/components/NoteBody', () => {
           onBlur: () => props.onEditingChange?.(false),
         }),
         transcript ? React.createElement(Text, { testID: 'audio-transcript' }, transcript) : null,
+        props.canTranscribe
+          ? React.createElement(
+              Pressable,
+              {
+                accessibilityLabel: 'Transcrever áudio',
+                onPress: props.onTranscribe,
+              },
+              React.createElement(Text, null, 'transcrever'),
+            )
+          : null,
       );
     }),
   };
@@ -129,7 +142,7 @@ jest.mock('@/components/ChapterPages', () => ({
 
 jest.mock('@/state/LibraryContext', () => ({
   useLibrary: () => ({
-    recordings: [mockNote],
+    recordings: mockLibraryRecordings,
     notebooks: [
       {
         id: 'notas-ao-acaso',
@@ -305,6 +318,11 @@ jest.mock('@/services/whisper', () => ({
   transcriptionPlace: jest.fn(async () => ({ place: 'disabled', runsOnDevice: false, needsModel: false })),
 }));
 
+const mockTranscribeOnServer = jest.fn(async (..._args: unknown[]) => ({ status: 'no_entry' }));
+jest.mock('@/services/transcripts', () => ({
+  transcribeRecordingOnServer: (...args: unknown[]) => mockTranscribeOnServer(...args),
+}));
+
 
 jest.mock('@/services/noteVisibility', () => ({
   enterNote: jest.fn(),
@@ -362,6 +380,7 @@ describe('tela da nota', () => {
     mockBlurListener = null;
     mockStackAudios = [];
     mockTypography = { family: 'system', size: 17, weight: 'regular' };
+    mockLibraryRecordings = [mockNote];
     mockGetRecording.mockResolvedValue(mockNote);
     mockLocalImageUri.mockReturnValue('file:///nota/img-1.jpg');
     mockSaveLocalImage.mockImplementation(
@@ -759,6 +778,92 @@ describe('tela da nota', () => {
     expect(
       screen.getByDisplayValue('primeira linha\n!audio[local:audio-rec-1.aac]{d=5}\n'),
     ).toBeTruthy();
+  });
+
+  it('mostra o audio anexado depois da abertura, sem sair da nota', async () => {
+    const view = await renderNote();
+    expect(screen.getByDisplayValue('primeira linha')).toBeTruthy();
+
+    // O attach da gravacao completa por baixo da tela: a nota chega pela
+    // biblioteca ja com o marcador, sem blur/focus e sem bodyVersion novo.
+    mockLibraryRecordings = [
+      {
+        ...mockNote,
+        text: 'primeira linha\n!audio[local:audio-rec-1.aac]{d=5}\n',
+        filePath: 'file:///nota/audio-rec-1.aac',
+        noteDirty: true,
+      },
+    ];
+
+    await act(async () => {
+      view.rerender(<NoteScreen />);
+      await Promise.resolve();
+    });
+
+    expect(
+      screen.getByDisplayValue('primeira linha\n!audio[local:audio-rec-1.aac]{d=5}\n'),
+    ).toBeTruthy();
+  });
+
+  it('mostra o audio que termina de ser anexado sem reabrir a nota', async () => {
+    const view = await renderNote();
+    expect(screen.getByDisplayValue('primeira linha')).toBeTruthy();
+
+    // A gravacao terminou e anexou o audio em segundo plano: a biblioteca
+    // entrega a nota com o marcador, depois de a tela ja estar aberta.
+    mockLibraryRecordings = [
+      {
+        ...mockNote,
+        filePath: 'file:///nota/audio-rec-1.aac',
+        noteDirty: true,
+        text: 'primeira linha\n!audio[local:audio-rec-1.aac]{d=5}\n',
+      },
+    ];
+
+    await act(async () => {
+      view.rerender(<NoteScreen />);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(
+      screen.getByDisplayValue('primeira linha\n!audio[local:audio-rec-1.aac]{d=5}\n'),
+    ).toBeTruthy();
+  });
+
+  it('servidor escolhido e ausente abre a escolha, sem prometer envio', async () => {
+    mockNote.filePath = 'file:///nota/audio.aac';
+    const whisper = jest.requireMock('@/services/whisper') as {
+      transcriptionPlace: jest.Mock;
+    };
+    whisper.transcriptionPlace.mockResolvedValueOnce({
+      place: 'server',
+      needsServer: true,
+      blocked: true,
+      runsHere: false,
+      runsOnDevice: false,
+      needsModel: false,
+      needsKey: false,
+    });
+
+    try {
+      await renderNote();
+      await act(async () => {
+        fireEvent.press(screen.getByLabelText('Transcrever áudio'));
+        await Promise.resolve();
+      });
+
+      expect(router.push).toHaveBeenCalledWith('/processing');
+      expect(mockTranscribeOnServer).not.toHaveBeenCalled();
+    } finally {
+      delete mockNote.filePath;
+      whisper.transcriptionPlace.mockReset();
+      whisper.transcriptionPlace.mockResolvedValue({
+        place: 'disabled',
+        runsOnDevice: false,
+        needsModel: false,
+      });
+    }
   });
 
   it('leva de volta ao trecho que originou uma tarefa ou ideia', async () => {

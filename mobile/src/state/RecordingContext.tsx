@@ -121,7 +121,6 @@ export function RecordingProvider({ children }: { children: ReactNode }) {
   const pausedAtRef = useRef(0);
   const accumulatedPauseRef = useRef(0);
   const tickRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const rotateRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   // Sessoes que ficaram "gravando" apos um crash viram "interrompida".
   useEffect(() => {
@@ -145,9 +144,7 @@ export function RecordingProvider({ children }: { children: ReactNode }) {
 
   const clearTimers = useCallback(() => {
     if (tickRef.current) clearInterval(tickRef.current);
-    if (rotateRef.current) clearInterval(rotateRef.current);
     tickRef.current = null;
-    rotateRef.current = null;
   }, []);
 
   const elapsed = useCallback(() => {
@@ -262,10 +259,11 @@ export function RecordingProvider({ children }: { children: ReactNode }) {
     tickRef.current = setInterval(() => {
       setElapsedMs(elapsed());
     }, 500);
-    rotateRef.current = setInterval(() => {
-      void rotate();
-    }, SEGMENT_MS);
-  }, [clearTimers, elapsed, rotate]);
+    // O microfone NAO rotaciona mais a cada minuto. Rotacionar exige parar e
+    // reabrir o MediaRecorder, e o intervalo entre os dois nao e gravado: cada
+    // minuto virava um buraco de ate 2 s no audio final, audivel como engasgo.
+    // Uma sessao continua (um unico ADTS) nao tem emenda nenhuma.
+  }, [clearTimers, elapsed]);
 
   const beginSession = useCallback(
     async (session: Recording, startIndex: number, backgroundRecording = true) => {
@@ -478,12 +476,25 @@ export function RecordingProvider({ children }: { children: ReactNode }) {
         const list = await listRecordings();
         const found = list.find((r) => r.id === id);
         if (!found) return;
+        // Sem rotacao periodica, um app que morreu no meio deixa o audio no
+        // arquivo vivo do recorder (fora da sessao). Ele e um ADTS valido ate
+        // o ultimo quadro gravado: vira o segmento anterior antes de reabrir
+        // o microfone, senao a retomada comecaria sem o trecho antigo.
+        let startIndex = found.segmentCount;
+        const leftover = newestRecorderFile();
+        if (leftover) {
+          const stored = await storeSegment(found.id, startIndex, leftover.uri, false).catch(
+            () => null,
+          );
+          if (stored) startIndex += 1;
+        }
         const session: Recording = {
           ...found,
+          segmentCount: startIndex,
           status: 'recording',
           updatedAt: new Date().toISOString(),
         };
-        await beginSession(session, found.segmentCount, canRecordInBackground);
+        await beginSession(session, startIndex, canRecordInBackground);
       } catch (error) {
         console.warn('[dyarium] resume error', String(error));
         setError('Não foi possível retomar a gravação.');
@@ -502,6 +513,14 @@ export function RecordingProvider({ children }: { children: ReactNode }) {
         const found = list.find((r) => r.id === id);
         if (!found) return;
         const outUri = outputFileUri(id);
+
+        // Sem rotacao automatica, o trecho que estava sendo gravado pode ter
+        // ficado no arquivo vivo do recorder. Finalizar sem adota-lo perderia
+        // a maior parte da gravacao interrompida.
+        const leftover = newestRecorderFile();
+        if (leftover) {
+          await storeSegment(id, found.segmentCount, leftover.uri, false).catch(() => null);
+        }
 
         try {
           verifySessionAudio(id);

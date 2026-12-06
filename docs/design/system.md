@@ -397,6 +397,7 @@ Decisões do workspace:
   vira um trilho de 34 e o mesmo ícone expande. A barra do topo não leva
   hambúrguer; no telefone a gaveta continua abrindo pela barra do app.
 
+
 Cada lote de migração abre com a ficha da tela e fecha com a tela vista no
 emulador `hp240-debian`.
 

@@ -16,6 +16,7 @@ import { hasFinalTranscript } from '@/core/types';
 import { displayTitle } from '@/core/title';
 import type { ProcessingPlace } from '@/core/processing';
 import {
+  ANALYSIS_PROVIDERS,
   DEEPGRAM_MODELS,
   analysisProviderById,
   normalizeAnalysisProvider,
@@ -144,7 +145,9 @@ export default function ProcessingScreen() {
 
   const preferredPlace = (stage: Stage): Exclude<ProcessingPlace, 'off'> => {
     if (deviceReady(stage)) return 'device';
-    if (config) return 'server';
+    // `server` so vale quando ele respondeu agora: um config antigo de um
+    // servidor desligado nao pode voltar a ser escolhido sozinho.
+    if (config && server) return 'server';
     if (stage === 'transcription' ? keys.transcription : keys.analysis) return 'online';
     return 'device';
   };
@@ -213,6 +216,10 @@ export default function ProcessingScreen() {
     setBusy(true);
     try {
       if (transcriptionPlace === 'server') {
+        if (!config || !server) {
+          setNotice('Conecte um servidor ou escolha Aparelho/Online.');
+          return;
+        }
         const result = await sendPendingTranscriptsToServer();
         setNotice(`${result.sent} nota(s) enviadas ao servidor.`);
         await library.refresh();
@@ -503,22 +510,13 @@ export default function ProcessingScreen() {
     { id: 'es', label: 'Espanhol' },
   ];
 
-  const analysisProviderOptions: OptionItem[] = [
-    'openrouter',
-    'groq',
-    'google',
-    'deepseek',
-    'mistral',
-    'xai',
-    'custom',
-  ]
-    .map((id) => analysisProviderById(id))
-    .filter((value): value is NonNullable<typeof value> => Boolean(value))
-    .map((value) => ({
-      id: value.id,
-      label: value.label,
-      hint: value.id === 'custom' ? 'URL e modelo próprios' : value.model,
-    }));
+  // A lista vem do catalogo: o app mostra os mesmos provedores da web, na
+  // mesma ordem, sem uma segunda lista para sair de sincronia.
+  const analysisProviderOptions: OptionItem[] = ANALYSIS_PROVIDERS.map((value) => ({
+    id: value.id,
+    label: value.label,
+    hint: value.id === 'custom' ? 'URL e modelo próprios' : value.model,
+  }));
 
   const analysisModelOptions: OptionItem[] = [
     ...(preset?.models ?? []).map((model) => ({ id: model, label: model })),

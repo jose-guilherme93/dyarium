@@ -22,6 +22,7 @@ import type { NoteProperty } from '@/components/NoteMenu';
 import { NotebookPicker } from '@/components/NotebookPicker';
 import { RecordingCard } from '@/components/RecordingCard';
 import { Screen } from '@/components/Screen';
+import { UpdateBanner } from '@/components/UpdateBanner';
 import { DriveExpiredBanner } from '@/components/DriveExpiredBanner';
 import { STATUS_LABELS } from '@/components/StatusChip';
 import { TagFilterRow } from '@/components/TagFilterRow';
@@ -521,6 +522,7 @@ export default function NotebookScreen() {
       {header}
 
       <DriveExpiredBanner />
+      <UpdateBanner />
 
       {interrupted > 0 ? (
         <Press

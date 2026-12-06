@@ -2,12 +2,15 @@
  * Backup automatico do cofre na pasta escolhida.
  *
  * O plano do layout so escreve o que mudou, entao sincronizar de novo e barato
- * quando nada mudou. Ainda assim a chamada e adiada: cada refresh da tela marca
- * o cofre como sujo e o trabalho espera dois minutos de silencio, mais o
- * fechamento da aba. Sem pasta escolhida (ou sem permissao), nada acontece.
+ * quando nada mudou. Ainda assim a chamada e adiada alguns segundos: cada
+ * refresh da tela marca o cofre como sujo e o trabalho espera o primeiro
+ * silencio, alem do fechamento/esconder da aba. O prazo curto existe porque a
+ * nota nao pode depender do reload para chegar ao Drive. Sem pasta escolhida
+ * (ou sem permissao), nada acontece.
  */
 
 import { rememberFolder } from "./folder";
+import { vaultIsOpen } from "./vaultOpened";
 import {
   planVaultLayout,
   readVaultManifest,
@@ -16,7 +19,8 @@ import {
 } from "./vaultLayout";
 
 const LAST_KEY = "dyarium.vault.lastSync";
-const SILENCE_MS = 2 * 60 * 1000;
+/** Primeiro silencio depois da edicao; a nota chega ao Drive em segundos. */
+const SILENCE_MS = 15 * 1000;
 const MAX_WAIT_MS = 15 * 60 * 1000;
 
 export interface SyncResult {
@@ -26,6 +30,22 @@ export interface SyncResult {
   at: string;
 }
 
+/** Estado observavel do envio do cofre, para a barra da nota falar a verdade. */
+export type VaultTargetKind = "drive" | "folder" | "none";
+
+export interface VaultSyncState {
+  /** Ha alteracao local que ainda nao foi para o destino. */
+  dirty: boolean;
+  /** Uma gravacao esta em curso agora. */
+  running: boolean;
+  /** Ultima falha; vazio quando a ultima tentativa deu certo. */
+  error: string;
+  /** Ultima gravacao concluida com mudanca, se houver. */
+  last: SyncResult | null;
+  /** Para onde o cofre esta indo agora. */
+  target: VaultTargetKind;
+}
+
 let timer: number | null = null;
 /** Ha escrita desde o ultimo backup bem-sucedido. */
 let dirty = false;
@@ -33,8 +53,12 @@ let dirty = false;
 let snapshotDirty = false;
 let primeiraSujeira = 0;
 let emAndamento: Promise<SyncResult | null> | null = null;
-let ultimo: SyncResult | null = null;
-/** Gancho que re-sela os snapshots apos uma escrita do layout. */
+let ultimo: SyncResult | null = lerUltimoGuardado();
+/** Ultima falha do envio; a barra da nota mostra "nao enviado". */
+let erro = "";
+/**
+ * Gancho que re-sela os snapshots apos uma escrita do layout.
+ */
 let vaultWriteHook: ((folder: VaultFolderLike) => Promise<void>) | null = null;
 /**
  * De onde vem a pasta quando ninguem passa uma: o File System Access (pasta
@@ -42,6 +66,38 @@ let vaultWriteHook: ((folder: VaultFolderLike) => Promise<void>) | null = null;
  * devolver null quando nao ha sessao; nesse caso o sync so termina.
  */
 let targetProvider: (() => Promise<VaultFolderLike | null>) | null = null;
+/** Natureza do alvo padrao; o sync so apaga o Drive depois de restaurar. */
+let targetKind: VaultTargetKind = "none";
+
+const syncOuvintes = new Set<() => void>();
+let syncEstado: VaultSyncState = instantaneo();
+
+function instantaneo(): VaultSyncState {
+  return { dirty, running: emAndamento !== null, error: erro, last: ultimo, target: targetKind };
+}
+
+function publicarSync(): void {
+  syncEstado = instantaneo();
+  for (const ouvinte of [...syncOuvintes]) {
+    try {
+      ouvinte();
+    } catch {
+      // Um ouvinte quebrado nao pode impedir os outros de ver o estado.
+    }
+  }
+}
+
+/** Estado atual do envio; estavel entre mudancas, para o `useSyncExternalStore`. */
+export function vaultSyncState(): VaultSyncState {
+  return syncEstado;
+}
+
+export function subscribeVaultSync(ouvinte: () => void): () => void {
+  syncOuvintes.add(ouvinte);
+  return () => {
+    syncOuvintes.delete(ouvinte);
+  };
+}
 
 /** Troca a origem do alvo padrao; `null` volta para a pasta lembrada. */
 export function setVaultTarget(
@@ -52,7 +108,20 @@ export function setVaultTarget(
   dirty = false;
   snapshotDirty = false;
   primeiraSujeira = 0;
+  erro = "";
   limparTimer();
+  publicarSync();
+}
+
+/** Diz se o alvo e o Drive, uma pasta ou nenhum; a barra da nota usa isto. */
+export function setVaultTargetKind(kind: VaultTargetKind): void {
+  if (targetKind === kind) return;
+  targetKind = kind;
+  publicarSync();
+}
+
+export function vaultTargetKind(): VaultTargetKind {
+  return targetKind;
 }
 
 /** Registra o gancho que re-sela os snapshots apos uma escrita do layout. */
@@ -63,16 +132,17 @@ export function setVaultWriteHook(
   dirty = false;
   snapshotDirty = false;
   primeiraSujeira = 0;
+  erro = "";
   limparTimer();
+  publicarSync();
 }
 
 function agora(): string {
   return new Date().toISOString();
 }
 
-/** Mensagem para a tela; nao inclui segredo nem caminho do sistema. */
-export function lastSyncSummary(): SyncResult | null {
-  if (ultimo) return ultimo;
+/** Le o ultimo resumo gravado; usado no modulo e no `lastSyncSummary`. */
+function lerUltimoGuardado(): SyncResult | null {
   try {
     const bruto = localStorage.getItem(LAST_KEY);
     if (!bruto) return null;
@@ -81,6 +151,11 @@ export function lastSyncSummary(): SyncResult | null {
   } catch {
     return null;
   }
+}
+
+/** Mensagem para a tela; nao inclui segredo nem caminho do sistema. */
+export function lastSyncSummary(): SyncResult | null {
+  return ultimo ?? lerUltimoGuardado();
 }
 
 function limparTimer(): void {
@@ -92,13 +167,15 @@ function limparTimer(): void {
 
 /**
  * Uma escrita aconteceu. Se ja houver um backup marcado, mantem o prazo que ja
- * existe; senao, agenda para daqui a dois minutos.
+ * existe; senao, agenda para daqui a cinco segundos.
  */
 export function markVaultDirty(): void {
   if (typeof window === "undefined") return;
   const jaEstava = dirty;
   dirty = true;
+  erro = "";
   if (!jaEstava) primeiraSujeira = Date.now();
+  publicarSync();
   // Mudanca esperando ha muito tempo nao pode ficar para tras por causa de
   // refresh continuo: nesse caso grava agora.
   if (Date.now() - primeiraSujeira >= MAX_WAIT_MS) {
@@ -119,7 +196,7 @@ export function isVaultDirty(): boolean {
 }
 
 /**
- * Forca a gravacao agora, sem esperar os dois minutos de silencio.
+ * Forca a gravacao agora, sem esperar o prazo curto.
  *
  * Reaproveita a mesma fila do `runVaultSync` (uma escrita por vez) e cancela o
  * timer pendente: quem acabou de importar um cofre nao fica esperando.
@@ -157,12 +234,20 @@ export function runVaultSync(folder?: VaultFolderLike | null): Promise<SyncResul
       snapshotDirty = false;
       primeiraSujeira = 0;
       limparTimer();
+      publicarSync();
+      return null;
+    }
+
+    // Drive ainda nao restaurado nesta pagina: nao semear o banco local por
+    // cima do cofre nem apagar arquivos que so existem na nuvem. O `openDriveVault`
+    // liga o sinal; uma pasta lembrada nao depende disto.
+    if (!folder && targetKind === "drive" && !vaultIsOpen()) {
       return null;
     }
 
     try {
       const previous = await readVaultManifest(alvo);
-      const plan = await planVaultLayout(previous);
+      const plan = await planVaultLayout(previous, { protectEmpty: !vaultIsOpen() });
       const temMudancaLayout = plan.writes.length > 0 || plan.deletes.length > 0;
 
       // Escrita do layout so quando ha mudanca: um sync sem mudanca nao toca
@@ -176,7 +261,9 @@ export function runVaultSync(folder?: VaultFolderLike | null): Promise<SyncResul
       if (!temMudancaLayout && !snapshotDirty) {
         dirty = false;
         snapshotDirty = false;
+        erro = "";
         limparTimer();
+        publicarSync();
         return { written: 0, deleted: 0, unchanged: plan.unchanged, at: agora() };
       }
 
@@ -191,6 +278,8 @@ export function runVaultSync(folder?: VaultFolderLike | null): Promise<SyncResul
           // e o snapshot fica pendente para a proxima tentativa.
           dirty = true;
           snapshotDirty = true;
+          erro = "não foi possível enviar";
+          publicarSync();
           if (timer === null) {
             timer = window.setTimeout(() => {
               timer = null;
@@ -212,6 +301,7 @@ export function runVaultSync(folder?: VaultFolderLike | null): Promise<SyncResul
       dirty = false;
       snapshotDirty = false;
       primeiraSujeira = 0;
+      erro = "";
       if (temMudancaLayout) {
         ultimo = result;
         try {
@@ -221,10 +311,13 @@ export function runVaultSync(folder?: VaultFolderLike | null): Promise<SyncResul
         }
       }
       limparTimer();
+      publicarSync();
       return result;
     } catch (error) {
       // Falhou: o cofre continua sujo e nova tentativa entra no proximo prazo.
       dirty = true;
+      erro = "não foi possível enviar";
+      publicarSync();
       if (timer === null) {
         timer = window.setTimeout(() => {
           timer = null;
@@ -236,12 +329,15 @@ export function runVaultSync(folder?: VaultFolderLike | null): Promise<SyncResul
   })();
 
   emAndamento = execucao;
+  publicarSync();
   void execucao.then(
     () => {
       emAndamento = null;
+      publicarSync();
     },
     () => {
       emAndamento = null;
+      publicarSync();
     },
   );
   return execucao;

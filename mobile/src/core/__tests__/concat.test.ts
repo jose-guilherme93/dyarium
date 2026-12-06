@@ -104,6 +104,17 @@ describe('concatenateSegments', () => {
     expect(yieldToUI).toHaveBeenCalledTimes(2);
   });
 
+  it('zera o destino antes de copiar (sem duplicar uma passada anterior)', async () => {
+    const fs = new MemFS();
+    fs.files['sess/seg-000.aac'] = bytes(1, 2, 3);
+    fs.out = [9, 9, 9];
+    (fs as ConcatIO).reset = async () => {
+      fs.out = [];
+    };
+    await concatenateSegments('sess/', 'out.aac', fs);
+    expect(fs.out).toEqual([1, 2, 3]);
+  });
+
   it('retorna 0 quando nao ha segmentos', async () => {
     const fs = new MemFS();
     expect(await concatenateSegments('vazio/', 'out.aac', fs)).toBe(0);

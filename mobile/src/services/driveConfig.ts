@@ -14,7 +14,14 @@ import { Platform } from 'react-native';
 
 import { driveRedirectUriFor } from '@/core/driveRedirect';
 
-export const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
+/**
+ * Escopo completo do Drive, de proposito.
+ *
+ * `drive.file` e por client id: o app so veria arquivos criados por ele, e o
+ * cofre do web (outro client) ficaria invisivel. A regra do produto e uma unica
+ * pasta `Dyarium` no Drive, compartilhada pelos dois clientes.
+ */
+export const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive';
 
 export const GOOGLE_SCOPES = [DRIVE_SCOPE, 'openid', 'email', 'profile'].join(' ');
 

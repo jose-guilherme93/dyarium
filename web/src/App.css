@@ -3005,12 +3005,6 @@
   min-height: 0;
 }
 
-.note-raw-hint {
-  color: var(--color-muted);
-  font-size: 13px;
-  margin: 0;
-}
-
 .note-raw-area {
   flex: 1 1 auto;
   min-height: 320px;
@@ -14251,6 +14245,15 @@ button.save-glyph:focus-visible {
 
 .note-save[data-state="saved"] svg {
   color: var(--dy-success);
+}
+
+.note-save[data-state="warn"] {
+  color: var(--dy-warning);
+}
+
+.note-save[data-state="warn"] .note-save-dot {
+  background: var(--dy-warning);
+  animation: none;
 }
 
 /* O ponto de salvo respira devagar: presenca sem piscar por atencao. */

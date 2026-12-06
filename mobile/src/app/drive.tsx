@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { back } from '@/services/appNavigation';
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '@/components/AppText';
 import { Press } from '@/components/Press';
@@ -82,6 +82,7 @@ export default function DriveScreen() {
     [recordings],
   );
 
+  const [showDetail, setShowDetail] = useState(false);
   const currentIdx = stageIndex(drive.stage);
   const progressText =
     drive.progress && drive.progress.total > 0
@@ -132,9 +133,40 @@ export default function DriveScreen() {
 
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         {drive.error ? (
-          <Text style={[styles.errorLine, { color: colors.danger }]}>
-            {drive.error}
-          </Text>
+          <View style={{ gap: designSpace.s4 }}>
+            <Text style={[styles.errorLine, { color: colors.danger }]}>{drive.error}</Text>
+            {drive.errorDetail ? (
+              <Press
+                onPress={() => setShowDetail((current) => !current)}
+                accessibilityRole="button"
+                accessibilityLabel="Detalhes do erro do cofre"
+                style={{ paddingVertical: designSpace.s4, alignSelf: 'flex-start' }}
+              >
+                <Text style={{ color: colors.textMuted, fontSize: designType.mono.size }}>
+                  {showDetail ? drive.errorDetail : 'detalhes'}
+                </Text>
+              </Press>
+            ) : null}
+            <Press
+              onPress={connected ? handleSync : handleConnect}
+              disabled={drive.busy}
+              accessibilityRole="button"
+              accessibilityLabel="Tentar de novo"
+              style={{ paddingVertical: designSpace.s6, alignSelf: 'flex-start' }}
+            >
+              <Text
+                style={{
+                  color: drive.busy ? colors.textMuted : colors.primary,
+                  fontFamily: designFont.semibold,
+                  fontSize: designType.label.size,
+                  textTransform: 'uppercase',
+                  letterSpacing: designType.label.letterSpacing,
+                }}
+              >
+                Tentar de novo
+              </Text>
+            </Press>
+          </View>
         ) : null}
 
         {expired ? (

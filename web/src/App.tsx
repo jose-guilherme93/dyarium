@@ -43,13 +43,15 @@ import { readTabs, writeTabs, openInNewTab, activateTab, closeTab, closeTabs, re
 import { noteTitle } from "./lib/noteTitle";
 import { ImportJobStrip } from "./components/ImportJobStrip";
 import { importJobState, subscribeImportJob, type ImportJobState } from "./local/importJob";
-import { markVaultDirty, runVaultSync, setVaultTarget } from "./local/folderSync";
+import { markVaultDirty, runVaultSync, setVaultTarget, setVaultTargetKind } from "./local/folderSync";
 import { rememberFolder } from "./local/folder";
-import { driveClient, driveConfigured, driveProfile, driveSessionState, driveVaultRoot, onDriveSessionChange, takeDriveLoginReturn } from "./local/driveSession";
+import { driveClient, driveConfigured, driveProfile, driveSessionState, driveVaultRoot, onDriveSessionChange, renewDriveSession, takeDriveLoginReturn } from "./local/driveSession";
+import { authSessionId, hasAuthReturn } from "./local/authSession";
 import { cachedProfile as cachedAccountProfile, onAccountChange } from "./local/account";
 import { driveMarked, rememberDriveVault } from "./local/driveMark";
 import { connectAccount } from "./local/accountConnect";
 import type { VaultStage } from "./local/vaultCloud";
+import { vaultIsOpen } from "./local/vaultOpened";
 import type { StepProgress } from "./local/backup";
 import { TokenGate } from "./components/TokenGate";
 import { SetupGate } from "./components/SetupGate";
@@ -217,6 +219,15 @@ export function App() {
   const unlockInFlight = useRef(false);
   /** Aponta para `entrarPelaContaTravada`, usada quando o redirect volta. */
   const entrarPelaContaRef = useRef<(() => Promise<void>) | null>(null);
+  /** A troca do codigo do Google esta em curso; nao sincronizar antes dela. */
+  const [authReturnPending, setAuthReturnPending] = useState(() => hasAuthReturn());
+  /** Erro do login que volta pelo redirect, mostrado na primeira tela. */
+  const [driveLoginError, setDriveLoginError] = useState("");
+  /** Renovacao silenciosa pelo Worker em curso (sem tela do Google). */
+  const [renewingSession, setRenewingSession] = useState(false);
+  const renewingRef = useRef(false);
+  /** A abertura automatica do cofre (restaurar antes de sincronizar) roda uma vez. */
+  const autoOpenRef = useRef(false);
   // "Ja tenho uma instalacao propria" troca a apresentacao pelo portao do token.
   const [forceTokenGate] = useState(false);
   // Cofre do Drive abrindo: em vez do botao parado, a tela conta a etapa.
@@ -537,31 +548,57 @@ export function App() {
   useEffect(() => {
     if (locked) return;
     if (!onboarded && !accountRemembered) return;
-    // Voltamos do redirect do Google: o cofre ainda vai abrir. Sincronizar
-    // agora subiria o banco local (vazio) por cima do que esta no Drive, com
-    // uma chave que nem e a do cofre.
-    if (loginReturn.current) return;
-    setVaultTarget(async () => (driveClient() ? driveVaultRoot() : rememberFolder()));
+    // Voltamos do login: o cofre ainda vai abrir depois da troca do codigo.
+    // Sincronizar agora subiria o banco local (vazio) por cima do que esta no
+    // Drive, com uma chave que nem e a do cofre.
+    if (authReturnPending) return;
+    const semDrive = !driveClient();
+    if (semDrive) {
+      setVaultTargetKind("folder");
+      setVaultTarget(async () => rememberFolder());
+    } else {
+      // Com Drive, restaura o retrato ANTES de qualquer sync. Um banco local
+      // vazio (cache despejado, navegador novo) nao pode ser lido como "o
+      // usuario apagou tudo" e limpar a pasta do Drive.
+      setVaultTargetKind("drive");
+      setVaultTarget(() => driveVaultRoot().catch(() => null));
+      if (!autoOpenRef.current) {
+        autoOpenRef.current = true;
+        void connectAccount({ attachments: "skip", sync: "background" })
+          .then(() => recarregarNotas())
+          .catch((causa: unknown) => {
+            console.warn("[drive] abertura automatica falhou", causa);
+          });
+      }
+    }
     const flush = () => {
+      // Sem a restauracao desta pagina, o sync poderia apagar arquivos que so
+      // existem no Drive.
+      if (driveClient() && !vaultIsOpen()) return;
       void runVaultSync().catch(() => undefined);
+    };
+    // O celular congela a aba ao trocar de app sem disparar `pagehide`; a
+    // visibilidade e o ultimo aviso confiavel antes de a rede morrer.
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") flush();
     };
     flush();
     window.addEventListener("pagehide", flush);
-    return () => window.removeEventListener("pagehide", flush);
-  }, [onboarded, accountRemembered, locked]);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [onboarded, accountRemembered, locked, authReturnPending]);
 
-  // A sessao do Google vive so na memoria e morre no reload. Todo login que
-  // termina — da primeira tela, das Configuracoes ou da linha de reconectar —
-  // deixa a marca local de que este navegador tem cofre no Drive. E ela que faz
-  // a linha aparecer quando a sessao se perder.
+  // Todo login que termina deixa a marca do Drive e atualiza a UI. A sessao
+  // nao destrava antes do fim de `openDriveVault` (unlockInFlight).
   useEffect(
     () =>
       onDriveSessionChange(() => {
         if (driveSessionState() === "connected") rememberDriveVault();
         setAccount(driveProfile() ?? cachedAccountProfile());
         setDriveLive(driveSessionState());
-        // Durante uma abertura, o cofre ainda nao esta pronto: quem destrava e
-        // o fim de `openDriveVault`, nao o token que acabou de chegar.
         if (unlockInFlight.current) return;
         setAccountLocked(
           driveMarked() &&
@@ -572,24 +609,77 @@ export function App() {
     [],
   );
 
+  // Renova a sessao pelo Worker, sem abrir o Google. E o caminho que faz o site
+  // abrir direto em qualquer aba enquanto a permissao existir.
+  const renovarSessao = useCallback(async (): Promise<boolean> => {
+    if (renewingRef.current) return false;
+    renewingRef.current = true;
+    try {
+      const ok = await renewDriveSession();
+      if (!ok) return false;
+      setAccount(driveProfile() ?? cachedAccountProfile());
+      setDriveLive(driveSessionState());
+      setAccountLocked(false);
+      setEntered(true);
+      setVaultTargetKind("drive");
+      setVaultTarget(() => driveVaultRoot().catch(() => null));
+      try {
+        // Restaura o retrato e so entao sincroniza; o mesmo caminho do login.
+        await connectAccount({ attachments: "skip", sync: "background" });
+        recarregarNotas();
+      } catch (causa) {
+        console.warn("[drive] abertura automatica falhou", causa);
+      }
+      return true;
+    } finally {
+      renewingRef.current = false;
+    }
+  }, []);
+
+  // Token venceu no meio da sessao: o Worker emite outro em silencio.
+  useEffect(
+    () =>
+      onDriveSessionChange(() => {
+        if (driveSessionState() === "expired") void renovarSessao();
+      }),
+    [renovarSessao],
+  );
+
+  // A abertura automatica so vale quando este navegador ja tem um id de sessao:
+  // sem ele nao ha o que renovar, e a primeira tela continua sendo o caminho.
+  useEffect(() => {
+    if (!serverChecked || localOnly) return;
+    if (authReturnPending) return;
+    if (driveSessionState() === "connected") return;
+    if (!driveMarked() || readOfflineMode() || driveScopeDenied || !authSessionId()) return;
+    setRenewingSession(true);
+    void renovarSessao().finally(() => setRenewingSession(false));
+  }, [serverChecked, localOnly, authReturnPending, driveScopeDenied, renovarSessao]);
+
   useEffect(() => onAccountChange((p) => setAccount(p ?? driveProfile())), []);
 
-  // A volta do login por redirect (a aba inteira foi ao Google) chega com o
-  // token ja na memoria e precisa abrir o cofre ANTES do app aparecer. So a
-  // primeira tela consumia esse sinal; quem ja tinha o app aberto (conta
-  // lembrada, tela do Drive, trava) entrava sem restaurar nada e via a lista
-  // vazia. O sinal e lido uma vez e o caminho e o mesmo da trava.
-  const loginReturn = useRef(takeDriveLoginReturn());
+  // A volta do login (a aba inteira foi ao Google) chega com o codigo; a troca
+  // no Worker e assincrona e precisa abrir o cofre ANTES do app aparecer. So o
+  // App consome o sinal; a primeira tela recebe o erro por prop.
   useEffect(() => {
     if (!serverChecked) return;
-    const retorno = loginReturn.current;
-    loginReturn.current = null;
-    if (!retorno) return;
-    if ("erro" in retorno) {
-      notify(describeDriveError(new Error(retorno.erro)), "error");
-      return;
-    }
-    void entrarPelaContaRef.current?.().catch(() => undefined);
+    let vivo = true;
+    void takeDriveLoginReturn().then((retorno) => {
+      if (!vivo) return;
+      setAuthReturnPending(false);
+      if (!retorno) return;
+      if ("erro" in retorno) {
+        const motivo = describeDriveError(new Error(retorno.erro));
+        setDriveLoginError(motivo);
+        notify(motivo, "error");
+        return;
+      }
+      setDriveLoginError("");
+      void entrarPelaContaRef.current?.().catch(() => undefined);
+    });
+    return () => {
+      vivo = false;
+    };
   }, [serverChecked, notify]);
 
   // A token already stored may be stale (rotated on the server) or simply
@@ -825,6 +915,7 @@ export function App() {
     }
     setAccountLocked(false);
     setEntered(true);
+    setVaultTargetKind("none");
     setVaultTarget(async () => null);
     setAccount(driveProfile() ?? cachedAccountProfile());
     finishOnboarding();
@@ -838,6 +929,7 @@ export function App() {
   const desbloquear = () => {
     // O alvo volta a ser o Drive antes de o app aparecer: nenhuma gravacao
     // pendente pode cair na pasta lembrada por causa da trava.
+    setVaultTargetKind("drive");
     setVaultTarget(async () => driveVaultRoot());
     setVaultBoot(null);
     setAccountLocked(false);
@@ -911,6 +1003,14 @@ export function App() {
 
   // Marca do Drive sem sessao viva: o cache da conta nao vira o app. A trava
   // vem antes da apresentacao para quem ja tem conta nunca ver a primeira tela.
+  if (locked && renewingSession && !vaultBoot) {
+    return (
+      <div className="account-gate-boot">
+        <VaultBoot stage="conectando" done={false} />
+      </div>
+    );
+  }
+
   if (locked) {
     if (vaultBoot) {
       return (
@@ -928,6 +1028,7 @@ export function App() {
         googleReady={driveConfigured()}
         onDriveChosen={entrarPelaContaTravada}
         onUseBrowserOnly={entrarOffline}
+        initialError={driveLoginError}
       />
     );
   }
@@ -943,6 +1044,7 @@ export function App() {
         <div className="vault-boot-underlay" hidden={vaultBoot !== null}>
           <FirstRun
             googleReady={driveConfigured()}
+            initialError={driveLoginError}
             onDriveChosen={async () => {
               // "conectando" entra antes do clique virar promessa: a tela de
               // carregamento nao espera o Google responder para aparecer.
@@ -963,6 +1065,7 @@ export function App() {
                       current ? { ...current, progress } : current,
                     ),
                 });
+                setVaultTargetKind("drive");
                 setVaultTarget(() => driveVaultRoot().catch(() => null));
                 setVaultBoot((current) => (current ? { ...current, done: true } : current));
                 await aguardar(VAULT_READY_HOLD_MS);

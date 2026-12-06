@@ -326,6 +326,10 @@ export const concatIO: ConcatIO = {
   async read(path: string, offset: number, length: number): Promise<Uint8Array> {
     return readBytesAt(path, offset, length);
   },
+  async reset(outPath: string): Promise<void> {
+    const file = new File(outPath);
+    if (file.exists) file.delete();
+  },
   async append(outPath: string, bytes: Uint8Array): Promise<void> {
     const file = new File(outPath);
     if (!file.exists) file.create({ intermediates: true, overwrite: true });

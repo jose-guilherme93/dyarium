@@ -1,4 +1,9 @@
-import { clientOwnsStage, decideProcessing, type ProcessingInput } from '../processing';
+import {
+  clientOwnsStage,
+  decideProcessing,
+  placeWithoutServer,
+  type ProcessingInput,
+} from '../processing';
 
 const base: ProcessingInput = {
   place: 'device',
@@ -104,6 +109,36 @@ describe('decideProcessing', () => {
       needsServer: false,
       blocked: true,
     });
+  });
+});
+
+describe('placeWithoutServer', () => {
+  it('servidor escolhido com modelo instalado vira aparelho', () => {
+    expect(placeWithoutServer({ place: 'server', deviceReady: true, onlineReady: true })).toBe(
+      'device',
+    );
+  });
+
+  it('servidor escolhido sem modelo mas com chave vira online', () => {
+    expect(placeWithoutServer({ place: 'server', deviceReady: false, onlineReady: true })).toBe(
+      'online',
+    );
+  });
+
+  it('servidor escolhido sem modelo e sem chave fica desligado', () => {
+    expect(placeWithoutServer({ place: 'server', deviceReady: false, onlineReady: false })).toBe(
+      'off',
+    );
+  });
+
+  it('outro lugar escolhido nao muda', () => {
+    expect(placeWithoutServer({ place: 'device', deviceReady: false, onlineReady: true })).toBe(
+      'device',
+    );
+    expect(placeWithoutServer({ place: 'online', deviceReady: true, onlineReady: false })).toBe(
+      'online',
+    );
+    expect(placeWithoutServer({ place: 'off', deviceReady: true, onlineReady: true })).toBe('off');
   });
 });
 

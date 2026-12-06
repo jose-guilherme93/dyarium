@@ -41,10 +41,6 @@ export function SetupGate({ onDone }: SetupGateProps) {
       <div className="token-card">
         <div>
           <h1 className={brandClass()}>{BRAND.name}</h1>
-          <p>
-            Bem-vindo. Defina o token que protege este diario. Voce vai usa-lo para entrar
-            aqui e no app do celular.
-          </p>
         </div>
         <form onSubmit={submit}>
           <label htmlFor="setup-token">Token de acesso</label>

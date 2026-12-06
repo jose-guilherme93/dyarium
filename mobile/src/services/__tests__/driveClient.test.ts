@@ -49,7 +49,7 @@ describe('findChild', () => {
     expect(url.searchParams.get('q')).toBe(
       "name = 'a\\'b\\\\c' and trashed = false and 'folder-1' in parents",
     );
-    expect(url.searchParams.get('fields')).toBe('files(id,name,mimeType,modifiedTime,size)');
+    expect(url.searchParams.get('fields')).toBe('files(id,name,mimeType,modifiedTime,createdTime,size)');
     expect(url.searchParams.get('spaces')).toBe('drive');
     expect(url.searchParams.get('pageSize')).toBe('10');
     expect((init.headers as Record<string, string>).Authorization).toBe('Bearer token-1');
@@ -187,6 +187,27 @@ describe('token e retentativas', () => {
 
     expect(fetcher).toHaveBeenCalledTimes(3);
     expect(sleep.mock.calls.map((call) => call[0])).toEqual([1000, 3000]);
+  });
+});
+
+describe('findFolders', () => {
+  it('devolve todas as pastas com o nome, para desempatar duplicata', async () => {
+    const fetcher = jest.fn(async () =>
+      response({
+        files: [
+          { id: 'f1', name: 'Dyarium', mimeType: 'application/vnd.google-apps.folder', createdTime: '2026-11-23T00:00:00Z' },
+          { id: 'f2', name: 'Dyarium', mimeType: 'application/vnd.google-apps.folder', createdTime: '2026-12-05T00:00:00Z' },
+        ],
+      }),
+    );
+    const client = makeClient(fetcher);
+
+    const folders = await client.findFolders('root', 'Dyarium');
+
+    expect(folders.map((folder) => folder.id)).toEqual(['f1', 'f2']);
+    const { url } = called(fetcher.mock.calls[0]);
+    expect(url.searchParams.get('q')).toContain("mimeType = 'application/vnd.google-apps.folder'");
+    expect(url.searchParams.get('q')).toContain("'root' in parents");
   });
 });
 
@@ -334,5 +355,36 @@ describe('erros', () => {
     expect(error).toBeInstanceOf(DriveError);
     expect(error.kind).toBe('network');
     expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+});
+
+describe('falha 403', () => {
+  function forbidden(reason: string): Response {
+    return {
+      ok: false,
+      status: 403,
+      headers: new Map(),
+      json: async () => ({}),
+      text: async () => JSON.stringify({ error: { errors: [{ reason }] } }),
+      clone: undefined,
+    } as unknown as Response;
+  }
+
+  it('escopo insuficiente vira auth (precisa autorizar de novo)', async () => {
+    const client = makeClient(jest.fn(async () => forbidden('ACCESS_TOKEN_SCOPE_INSUFFICIENT')));
+    await expect(client.findChild('folder-1', 'Dyarium')).rejects.toMatchObject({
+      kind: 'auth',
+      status: 403,
+    });
+  });
+
+  it('API desligada continua http e o motivo aparece na mensagem', async () => {
+    const client = makeClient(jest.fn(async () => forbidden('accessNotConfigured')));
+    await expect(client.findChild('folder-1', 'Dyarium')).rejects.toMatchObject({
+      kind: 'http',
+      status: 403,
+      message: 'Drive HTTP 403 (accessNotConfigured)',
+    });
   });
 });

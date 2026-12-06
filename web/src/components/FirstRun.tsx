@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { preloadGoogle } from "../local/google";
-import { takeDriveLoginReturn } from "../local/driveSession";
+import { isEmbeddedBrowser, openInBrowser } from "../lib/storageDurability";
 import { BRAND, brandClass } from "../lib/brand";
 interface FirstRunProps {
   /** Seguir sem conta: as notas ficam neste navegador. */
@@ -9,6 +9,8 @@ interface FirstRunProps {
   googleReady?: boolean;
   /** Login no Google deu certo e o cofre precisa abrir no Drive. */
   onDriveChosen?: () => Promise<void>;
+  /** Falha do retorno do login; o App e o dono do sinal. */
+  initialError?: string;
 }
 
 /** Waveform determinística do protótipo: mesmas barras, mesma posição. */
@@ -39,9 +41,19 @@ export function describeDriveError(causa: unknown): string {
   if (/drive_nao_autorizado|ACCESS_TOKEN_SCOPE_INSUFFICIENT|insufficient/i.test(texto)) {
     return "Falta autorizar o Drive. Entre de novo e marque a permissão de ver e editar os arquivos que o app criar.";
   }
+  if (/sessao_vencida/i.test(texto)) return "A sessão venceu. Entre de novo.";
+  if (/consent_necessario|manter a sessao/i.test(texto)) {
+    return "O Google precisa da permissão de manter a sessão. Entre de novo.";
+  }
+  if (/codigo_invalido|expirou|nao confere/i.test(texto)) return "O login expirou. Tente de novo.";
+  if (/google_indisponivel|nao respondeu|popup|bloquead/i.test(texto)) {
+    return "O Google não respondeu. Tente de novo.";
+  }
+  if (/login_servidor_ausente|nao configurado/i.test(texto)) {
+    return "O login não está configurado neste site.";
+  }
   if (/^Drive 403/.test(texto)) return "Sem permissão no Drive. A Drive API pode estar desligada no projeto.";
   if (/^Drive 401/.test(texto)) return "A sessão do Google venceu. Conecte de novo.";
-  if (/nao respondeu|popup|bloquead/i.test(texto)) return "A janela do Google não abriu. Tente de novo.";
   if (/recusad|cancelad/i.test(texto)) return "Login cancelado.";
   return "Não foi possível abrir o cofre do Drive. Tente de novo.";
 }
@@ -50,9 +62,14 @@ export function describeDriveError(causa: unknown): string {
 // Com client id configurado o Google abre o cofre no Drive; sem ele o botão
 // aparece desligado, como a promessa aprovada no protótipo. Quem decide o que
 // vem depois de cada escolha é o App.
-export function FirstRun({ onUseBrowserOnly, googleReady = false, onDriveChosen }: FirstRunProps) {
+export function FirstRun({ onUseBrowserOnly, googleReady = false, onDriveChosen, initialError = "" }: FirstRunProps) {
   const [driveBusy, setDriveBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(initialError);
+  const embutido = isEmbeddedBrowser();
+
+  useEffect(() => {
+    if (initialError) setError(initialError);
+  }, [initialError]);
 
   // O popup do Google so abre dentro do gesto do usuario: o script do GIS
   // precisa chegar antes do clique, nao durante.
@@ -76,18 +93,6 @@ export function FirstRun({ onUseBrowserOnly, googleReady = false, onDriveChosen 
     }
   };
 
-  // Voltamos do redirect do Google: o token ja esta na memoria e so falta
-  // abrir o cofre. `takeDriveLoginReturn` limpa o sinal, entao roda uma vez.
-  useEffect(() => {
-    const retorno = takeDriveLoginReturn();
-    if (!retorno) return;
-    if ("erro" in retorno) {
-      setError(describeDriveError(new Error(retorno.erro)));
-      return;
-    }
-    if (onDriveChosen) void chooseDrive();
-  }, [onDriveChosen]);
-
   return (
     <main className="first-run-page">
       <section className="first-run-pitch">
@@ -95,60 +100,6 @@ export function FirstRun({ onUseBrowserOnly, googleReady = false, onDriveChosen 
         <p className="first-run-position">
           Notas e áudios que viram texto, análise e grafo, no seu Drive.
         </p>
-
-        <ul className="first-run-facts">
-          <li>
-            <svg
-              width="15"
-              height="15"
-              viewBox="0 0 16 16"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.3"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M4.6 11.2a2.9 2.9 0 0 1-.3-5.8A3.6 3.6 0 0 1 11 4.7a2.6 2.6 0 0 1 .4 5.2" />
-              <path d="M5.5 13.5h5.8M6.8 15.2h3.2" />
-            </svg>
-            fica no seu Drive
-          </li>
-          <li>
-            <svg
-              width="15"
-              height="15"
-              viewBox="0 0 16 16"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.3"
-              strokeLinecap="round"
-              aria-hidden="true"
-            >
-              <path d="M2 6v4M4.2 4.2v7.6M6.4 7v2M8.6 3.4v9.2" />
-              <path d="M11.4 5h3M11.4 8h3M11.4 11h2" />
-            </svg>
-            áudio vira texto
-          </li>
-          <li>
-            <svg
-              width="15"
-              height="15"
-              viewBox="0 0 16 16"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.3"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <rect x="2.4" y="2.4" width="11.2" height="4.4" rx="1.2" />
-              <rect x="2.4" y="9.2" width="11.2" height="4.4" rx="1.2" />
-              <path d="M4.6 4.6h.01M4.6 11.4h.01M12.8 3.2 3.2 12.8" />
-            </svg>
-            nada fica num servidor nosso
-          </li>
-        </ul>
 
         {/* imagem mental do produto: áudio → transcrição → análise → grafo */}
         <figure
@@ -361,8 +312,8 @@ export function FirstRun({ onUseBrowserOnly, googleReady = false, onDriveChosen 
                   <button
                     type="button"
                     className="first-run-btn first-run-btn-primary"
-                    disabled={!googleReady || driveBusy}
-                    onClick={googleReady ? () => void chooseDrive() : undefined}
+                    disabled={embutido || !googleReady || driveBusy}
+                    onClick={embutido ? openInBrowser : googleReady ? () => void chooseDrive() : undefined}
                   >
                     <svg width="17" height="17" viewBox="0 0 48 48" aria-hidden="true">
                       <g fill="currentColor">
@@ -372,10 +323,18 @@ export function FirstRun({ onUseBrowserOnly, googleReady = false, onDriveChosen 
                         <path d="M24 10.75c3.23 0 6.13 1.11 8.41 3.29l6.31-6.31C34.91 4.18 29.93 2 24 2A21.96 21.96 0 0 0 4.34 14.12l7.35 5.7c1.73-5.2 6.58-9.07 12.31-9.07z" />
                       </g>
                     </svg>
-                    {driveBusy ? "Conectando ao Drive…" : "Continuar com Google"}
+                    {embutido
+                      ? "Abrir no navegador"
+                      : driveBusy
+                        ? "Conectando ao Drive…"
+                        : "Continuar com Google"}
                   </button>
                   {!googleReady && <span className="first-run-soon">em breve</span>}
                 </div>
+
+                {embutido && (
+                  <p className="first-run-hint">O Google não entra por dentro de apps.</p>
+                )}
 
                 <button
                   type="button"
@@ -384,11 +343,7 @@ export function FirstRun({ onUseBrowserOnly, googleReady = false, onDriveChosen 
                 >
                   Continuar offline
                 </button>
-
-                <p className="first-run-fine">
-                  Offline: as notas, os áudios e as imagens ficam neste navegador, neste
-                  computador. Para levar para outro aparelho, entre com o Google.
-                </p>
+                <span className="first-run-tag">neste navegador</span>
 
                 {error && (
                   <p className="first-run-error" role="alert">

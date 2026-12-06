@@ -72,9 +72,12 @@ export type ServerTranscriptionResult =
 export async function transcribeRecordingOnServer(
   recording: Recording,
 ): Promise<ServerTranscriptionResult> {
-  if (!recording.entryId) return { status: 'no_entry' };
+  // O servidor vem antes da entrada: sem ambiente, o motivo e "sem servidor"
+  // (nao "a nota ainda nao chegou", que faria o usuario esperar um envio que
+  // nao vai acontecer).
   const config = await loadServerConfig();
   if (!config) return { status: 'no_server' };
+  if (!recording.entryId) return { status: 'no_entry' };
   const fresh = await refreshServerTranscript(recording).catch(() => null);
   if (fresh && hasFinalTranscript(fresh)) {
     finishServerTranscription(recording.id);

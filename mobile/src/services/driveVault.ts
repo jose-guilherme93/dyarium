@@ -24,6 +24,8 @@
 
 import { getRandomBytes } from 'expo-crypto';
 
+import type { VaultErrorKind, VaultFailure } from '@/core/vaultError';
+
 import {
   deriveVaultKey,
   formatRecoveryCode,
@@ -129,7 +131,18 @@ export interface VaultOpenResult {
   created: boolean;
 }
 
-export type VaultErrorKind = 'auth' | 'config' | 'mismatch' | 'corrupt' | 'limit' | 'network' | 'http';
+export type { VaultErrorKind } from '@/core/vaultError';
+
+/** Ultima falha de abertura/envio, para a tela e o diagnostico. */
+let lastFailure: VaultFailure | null = null;
+
+export function lastVaultFailure(): VaultFailure | null {
+  return lastFailure;
+}
+
+export function clearVaultFailure(): void {
+  lastFailure = null;
+}
 
 export class VaultSyncError extends Error {
   readonly kind: VaultErrorKind;
@@ -164,7 +177,7 @@ function asVaultError(error: unknown): VaultSyncError {
     if (error.kind === 'config') return new VaultSyncError('config', 'Google nao configurado');
     if (error.kind === 'limit') return new VaultSyncError('limit', 'arquivo grande demais');
     if (error.kind === 'network') return new VaultSyncError('network', 'sem conexao com o Drive');
-    return new VaultSyncError('http', 'o Drive recusou a operacao');
+    return new VaultSyncError('http', error.message || `Drive HTTP ${error.status ?? '?'}`);
   }
   if (error instanceof Error && /codigo de recuperacao invalido/.test(error.message)) {
     return new VaultSyncError('corrupt', 'o cofre do Drive esta corrompido');
@@ -172,7 +185,13 @@ function asVaultError(error: unknown): VaultSyncError {
   if (error instanceof Error && /Drive nao conectado/.test(error.message)) {
     return new VaultSyncError('auth', 'sessao do Google vencida');
   }
-  return new VaultSyncError('corrupt', 'nao foi possivel abrir o cofre do Drive');
+  // Erro inesperado: guarda o motivo real (curto) em vez de esconder atras de
+  // um texto generico. E o que permite dizer o que aconteceu na tela.
+  const reason =
+    error instanceof Error && error.message.trim()
+      ? error.message.trim().slice(0, 140)
+      : 'falha desconhecida';
+  return new VaultSyncError('corrupt', reason);
 }
 
 interface VaultFiles {
@@ -217,6 +236,41 @@ async function readKey(
   const code = normalizeRecoveryCode(decoder.decode(bytes).trim());
   if (!isValidRecoveryCode(code)) throw new VaultSyncError('corrupt', 'o cofre do Drive esta corrompido');
   return { code, key: deriveVaultKey(code), created: false };
+}
+
+/**
+ * A pasta do cofre na raiz. Com o escopo antigo (`drive.file`) um build podia
+ * criar uma segunda `Dyarium` sem enxergar a do web. A regra do produto e uma
+ * pasta so: se houver duplicata, vale a que tem `key.txt`; sem nenhuma, a mais
+ * antiga. Nada e apagado.
+ */
+async function resolveVaultFolder(client: DriveClient): Promise<string> {
+  const matches = await client.findFolders('root', VAULT_FOLDER);
+  if (matches.length === 0) return client.ensureFolder(VAULT_FOLDER);
+
+  const ordered = [...matches].sort((a, b) =>
+    (a.createdTime ?? '').localeCompare(b.createdTime ?? ''),
+  );
+  let chosen = ordered[0].id;
+  if (ordered.length > 1) {
+    for (const folder of ordered) {
+      if (await client.findChild(folder.id, KEY_FILE)) {
+        chosen = folder.id;
+        break;
+      }
+    }
+    // Duplicata vazia e sobra de um build que nao enxergava a pasta do web.
+    // So some a pasta sem nenhum filho; pasta com arquivo fica intacta.
+    for (const folder of ordered) {
+      if (folder.id === chosen) continue;
+      try {
+        if ((await client.list(folder.id)).length === 0) await client.delete(folder.id);
+      } catch {
+        // sem permissao para remover: fica como esta
+      }
+    }
+  }
+  return chosen;
 }
 
 async function readFiles(client: DriveClient, rootId: string, options: VaultOptions): Promise<VaultFiles> {
@@ -788,12 +842,21 @@ export async function openDriveVault(options: VaultOpenOptions = {}): Promise<Va
 }
 
 async function openDriveVaultLocked(options: VaultOpenOptions): Promise<VaultOpenResult> {
+  let stage: string = 'reading';
+  // Encapsula o onStage para saber onde falhou sem mudar cada chamada.
+  const tracked: VaultOpenOptions = {
+    ...options,
+    onStage: (next) => {
+      stage = next;
+      options.onStage?.(next);
+    },
+  };
   try {
     const client = new DriveClient((force) => getDriveAccessToken(force));
-    notifyStage(options, 'reading');
-    notifyProgress(options, { stage: 'reading', done: 0, total: 0 });
-    const rootId = await client.ensureFolder(VAULT_FOLDER);
-    const files = await readFiles(client, rootId, options);
+    notifyStage(tracked, 'reading');
+    notifyProgress(tracked, { stage: 'reading', done: 0, total: 0 });
+    const rootId = await resolveVaultFolder(client);
+    const files = await readFiles(client, rootId, tracked);
 
     let restored: VaultRestoreCounts = {
       notes: 0,
@@ -804,7 +867,7 @@ async function openDriveVaultLocked(options: VaultOpenOptions): Promise<VaultOpe
     };
     const apply = options.apply !== false;
     if (apply) {
-      restored = await applyVaultNotes(files, options);
+      restored = await applyVaultNotes(files, tracked);
     }
 
     // O cofre lido pertence a outro id? A midia guardada nao serve mais.
@@ -832,7 +895,7 @@ async function openDriveVaultLocked(options: VaultOpenOptions): Promise<VaultOpe
         notesInVault = Math.max(notesInVault, (await listRecordings(false)).length);
       }
     } else {
-      const result = await pushVault(client, files, options);
+      const result = await pushVault(client, files, tracked);
       pushed = result.pushed;
       notesInVault = result.mergedNotes.length;
       bytes = result.legacyBytes + result.stateBytes;
@@ -842,9 +905,17 @@ async function openDriveVaultLocked(options: VaultOpenOptions): Promise<VaultOpe
     await setAppFlag(VAULT_ID_FLAG, files.vaultId);
     await setAppFlag(SUMMARY_FLAG, JSON.stringify(summary));
 
+    lastFailure = null;
     return { summary, restored, pushed, created: files.created };
   } catch (error) {
-    throw asVaultError(error);
+    const failure = asVaultError(error);
+    lastFailure = {
+      kind: failure.kind,
+      stage,
+      reason: failure.message,
+      at: new Date().toISOString(),
+    };
+    throw failure;
   }
 }
 
@@ -860,7 +931,7 @@ export async function ensureVaultBackedUp(): Promise<{ notes: number; notebooks:
 async function ensureVaultBackedUpLocked(): Promise<{ notes: number; notebooks: number }> {
   try {
     const client = new DriveClient((force) => getDriveAccessToken(force));
-    const rootId = await client.ensureFolder(VAULT_FOLDER);
+    const rootId = await resolveVaultFolder(client);
     const files = await readFiles(client, rootId, {});
     const pushed = await pushVault(client, files, {});
 

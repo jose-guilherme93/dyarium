@@ -143,6 +143,33 @@ describe("casa do livro", () => {
     expect(props.onOpenChapter).toHaveBeenCalledWith("e2");
   });
 
+  it("livro importado abre direto na leitura, sem abas nem ficha", async () => {
+    api.listNotes.mockImplementation(async (id: string) => ({
+      notes: [
+        {
+          content_markdown:
+            id === "e1" ? "Texto do capítulo importado." : "Segundo capítulo.",
+        },
+      ],
+    }));
+    const { props } = renderBook({ book: { ...book, subtitle: "EPUB" } });
+
+    expect(
+      await screen.findByRole("dialog", { name: "Ler O nome do vento" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Texto do capítulo importado.")).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Capa" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Estrutura" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Mapa do livro")).not.toBeInTheDocument();
+    expect(props.onOpenChapter).not.toHaveBeenCalled();
+  });
+
+  it("livro importado sem capítulos mostra Sem texto", () => {
+    renderBook({ book: { ...book, subtitle: "EPUB" }, chapters: [] });
+
+    expect(screen.getByText("Sem texto")).toBeInTheDocument();
+  });
+
   it("mostra a ficha, as paginas estimadas e o ritmo dos dias", async () => {
     renderBook();
     expect(screen.getByText("páginas")).toBeInTheDocument();

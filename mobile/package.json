@@ -12,7 +12,13 @@
     "test:watch": "jest --watch --maxWorkers=1",
     "typecheck": "tsc --noEmit",
     "lint": "expo lint",
-    "doctor": "expo-doctor"
+    "doctor": "expo-doctor",
+    "build:device": "DYARIUM_DEV=1 npx eas-cli build --profile device --platform android",
+    "update:device": "DYARIUM_DEV=1 npx eas-cli update --channel device --platform android --environment preview",
+    "update:emulator": "DYARIUM_DEV=1 npx eas-cli update --channel emulator-ota --platform android --environment preview",
+    "build:emulator": "DYARIUM_DEV=1 DYARIUM_EMULATOR=1 npx eas-cli build --profile emulator-ota --platform android",
+    "build:production": "npx eas-cli build --profile production --platform android",
+    "update:production": "npx eas-cli update --channel production --platform android --environment production"
   },
   "jest": {
     "preset": "jest-expo",
@@ -64,6 +70,7 @@
     "expo-symbols": "~57.0.3",
     "expo-system-ui": "~57.0.4",
     "expo-task-manager": "~57.0.21",
+    "expo-updates": "~57.0.29",
     "expo-web-browser": "~57.0.3",
     "llama.rn": "0.13.0-rc.7",
     "react": "19.2.3",

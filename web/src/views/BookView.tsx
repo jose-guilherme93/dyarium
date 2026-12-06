@@ -3,7 +3,7 @@ import { api, blobToDataURL } from "../api";
 import { ChapterEditor } from "../components/ChapterEditor";
 import { EpubReader } from "../components/EpubReader";
 import { ExportDialog } from "../components/ExportDialog";
-import { ReadingView } from "../components/ReadingView";
+import { BookReader } from "../components/BookReader";
 import {
   PAGE_SIZES,
   beatsOf,
@@ -77,6 +77,7 @@ export function BookView({
   panelSignal = 0,
 }: BookViewProps) {
   const [reading, setReading] = useState<BookExportInput | null>(null);
+  const autoLoadRef = useRef<string | null>(null);
   const [exportInput, setExportInput] = useState<BookExportInput | null>(null);
   const [pending, setPending] = useState<Array<[string, ChapterDraft]>>([]);
   const [pendingOpen, setPendingOpen] = useState(false);
@@ -87,8 +88,6 @@ export function BookView({
   const [dragging, setDragging] = useState<string | null>(null);
   // A capa vem do cofre local de forma assincrona: o hook repinta quando chega.
   const coverSrc = useCoverUrl(book.has_cover ? book.id : null, book.cover_updated_at);
-  // O livro importado carrega o texto uma vez por livro; o ref evita repetir.
-  const autoLoadRef = useRef<string | null>(null);
 
   useEffect(() => {
     try {
@@ -247,6 +246,10 @@ export function BookView({
   const openReading = async () => {
     setReading(await exportChapters());
   };
+  // Fechar o leitor devolve para a casa do livro.
+  const closeReading = () => {
+    setReading(null);
+  };
   const openExport = async () => {
     setExportInput(await exportChapters());
   };
@@ -360,7 +363,16 @@ export function BookView({
           />
         </main>
 
-        <ReadingView open={reading !== null} input={reading} onClose={() => setReading(null)} />
+        <BookReader
+          open={reading !== null}
+          input={reading}
+          onClose={closeReading}
+          onEditChapter={(id) => {
+            closeReading();
+            onOpenChapter(id);
+          }}
+          onChanged={onChanged}
+        />
         <ExportDialog open={exportInput !== null} input={exportInput} onClose={() => setExportInput(null)} />
       </div>
     );
@@ -378,7 +390,11 @@ export function BookView({
                 {countLabel(pending.length, "pendente", "pendentes")}
               </button>
             ) : null}
-            <button type="button" className="button button--ghost button--small" onClick={() => void openReading()}>
+            <button
+              type="button"
+              className="button button--ghost button--small"
+              onClick={() => void openReading()}
+            >
               Ler
             </button>
             <button
@@ -691,7 +707,16 @@ export function BookView({
         </div>
       </main>
 
-      <ReadingView open={reading !== null} input={reading} onClose={() => setReading(null)} />
+      <BookReader
+          open={reading !== null}
+          input={reading}
+          onClose={closeReading}
+          onEditChapter={(id) => {
+            closeReading();
+            onOpenChapter(id);
+          }}
+          onChanged={onChanged}
+        />
       <ExportDialog open={exportInput !== null} input={exportInput} onClose={() => setExportInput(null)} />
 
       {pendingOpen ? (

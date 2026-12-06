@@ -30,6 +30,7 @@ jest.mock('@/services/driveVault', () => {
   }
   return {
     VaultSyncError,
+    lastVaultFailure: () => null,
     openDriveVault: (...args: [Record<string, unknown>]) => mockOpenVault(...args),
     readVaultSummary: () => mockReadSummary(),
   };
@@ -40,6 +41,7 @@ jest.mock('@/services/driveConfig', () => ({
 }));
 
 jest.mock('@/services/driveAuth', () => ({
+  expireDriveSession: jest.fn(async () => undefined),
   connectDrive: () => mockConnectDrive(),
   driveProfile: () => ({ name: 'Ana', email: 'ana@example.com', picture: '' }),
   driveSessionState: () => 'connected',

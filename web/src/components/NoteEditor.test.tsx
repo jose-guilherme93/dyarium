@@ -180,6 +180,29 @@ describe("NoteEditor autosave", () => {
     expect(vi.mocked(api.createNote).mock.calls[0][0]).toBe("e1");
   });
 
+  it("avisa o App depois de gravar o corpo, para o cofre enviar", async () => {
+    const onChanged = vi.fn();
+    render(
+      <NoteEditor
+        entryId="e1"
+        refreshKey={0}
+        onChanged={onChanged}
+        onDeleted={noop}
+        onOpenEntity={noop}
+        onOpenEntry={noop}
+        notebooks={[]}
+      />,
+    );
+    const edit = await screen.findByRole("button", { name: "editar corpo" });
+
+    vi.useFakeTimers();
+    fireEvent.click(edit);
+    await vi.advanceTimersByTimeAsync(900);
+
+    expect(api.createNote).toHaveBeenCalledTimes(1);
+    expect(onChanged).toHaveBeenCalled();
+  });
+
   it("editar no markdown cru e voltar nao descarta a edicao crua", async () => {
     vi.mocked(api.listNotes).mockResolvedValueOnce({
       notes: [
@@ -255,7 +278,7 @@ describe("NoteEditor autosave", () => {
     pendente.resolve({ status: "ok", versions: { body: "v2" } });
     await vi.advanceTimersByTimeAsync(0);
     await Promise.resolve();
-    expect(barra().textContent).toMatch(/Salvo neste aparelho/);
+    expect(barra().textContent).toMatch(/salvo no aparelho/);
   });
 
   it("abre com o rascunho sincrono que nao chegou ao banco", async () => {

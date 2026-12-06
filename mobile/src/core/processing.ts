@@ -94,6 +94,24 @@ export function clientOwnsStage(place: ResolvedPlace): boolean {
   return place !== 'server';
 }
 
+/**
+ * O lugar de uma etapa depois que o ultimo servidor saiu.
+ *
+ * So a escolha explicita de servidor muda: ela deixa de ter para onde ir e o
+ * cliente assume (aparelho, ou online com a chave local). Sem aparelho pronto
+ * e sem chave, a etapa fica desligada em vez de prometer um envio impossivel.
+ */
+export function placeWithoutServer(input: {
+  place: ProcessingPlace;
+  deviceReady: boolean;
+  onlineReady: boolean;
+}): ProcessingPlace {
+  if (input.place !== 'server') return input.place;
+  if (input.deviceReady) return 'device';
+  if (input.onlineReady) return 'online';
+  return 'off';
+}
+
 /** A escolha salva e valida? Qualquer outra coisa vira desligado. */
 export function normalizePlace(value: unknown): ProcessingPlace {
   return value === 'device' || value === 'server' || value === 'online' ? value : 'off';
