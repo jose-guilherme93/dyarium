@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.14.3](https://github.com/jose-guilherme93/dyarium/compare/v0.14.2...v0.14.3) (2026-12-06)
+
+
+### Bug Fixes
+
+* **mobile:** bloquear crash nativo e perda de dados no Drive ([1d8fc52](https://github.com/jose-guilherme93/dyarium/commit/1d8fc524f15d460d530b8ebf94d4b71803254a3b))
+* **mobile:** corrigir estados do mapa, biblioteca e previa ([c928dc3](https://github.com/jose-guilherme93/dyarium/commit/c928dc39cef505ebdc411f756ebb7721c75332b5))
+* **mobile:** corrigir perdas de dados e crash nativo ([ddfb9a7](https://github.com/jose-guilherme93/dyarium/commit/ddfb9a779208945bd69fafac67e459c70528f17f))
+* **mobile:** preservar texto, audio e anexos em falhas e retomadas ([523530d](https://github.com/jose-guilherme93/dyarium/commit/523530dd4f9347303f22b2474e046cbf0de39842))
+
 ## [0.14.2](https://github.com/jose-guilherme93/dyarium/compare/v0.14.1...v0.14.2) (2026-12-06)
 
 
