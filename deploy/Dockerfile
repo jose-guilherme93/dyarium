@@ -19,9 +19,11 @@ COPY web/package.json web/pnpm-lock.yaml web/pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY web/ ./
 # O worker do navegador importa o nucleo puro de analise do app (mesmo
-# contrato, sem copia). No repositorio ele esta em mobile/src/core; este COPY
-# reproduz o caminho relativo esperado pelo Vite dentro da imagem.
+# contrato, sem copia) e os testes do auth importam o worker. No repositorio
+# eles estao em mobile/src/core e worker/; estes COPY reproduzem os caminhos
+# relativos esperados pelo Vite/tsc dentro da imagem.
 COPY mobile/src/core /mobile/src/core
+COPY worker /worker
 RUN SENTRY_AUTH_TOKEN="$SENTRY_AUTH_TOKEN" pnpm build
 
 # ---- Backend: build the Go binary with the dashboard embedded ------------
