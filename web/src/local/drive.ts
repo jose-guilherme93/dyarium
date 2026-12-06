@@ -10,7 +10,12 @@
  *       backup.enc               retrato cifrado (iv || ciphertext)
  */
 
-export const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
+/**
+ * Escopo completo do Drive: `drive.file` e por client id, entao o cofre criado
+ * pelo app ficaria invisivel aqui. A regra do produto e uma unica pasta
+ * `Dyarium` compartilhada pelos dois clientes.
+ */
+export const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive";
 
 const API = "https://www.googleapis.com/drive/v3";
 const UPLOAD = "https://www.googleapis.com/upload/drive/v3";

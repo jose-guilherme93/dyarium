@@ -119,3 +119,10 @@ ela nao vai para o bundle nem para o `localStorage`.
 
 O site e publicado pelo build do Git (Cloudflare Workers Builds); o Worker da API
 precisa de um deploy a parte quando `worker/` mudar.
+
+**Renomear o Worker (`name` no `worker/wrangler.jsonc`) nao leva o
+`ADMIN_TOKEN` junto**: o Cloudflare cria outro script e os secrets nao sao
+copiados nem legiveis. O painel passa a responder `401` no nome novo ate o
+secret ser recriado com o **mesmo valor** (`wrangler secret put ADMIN_TOKEN`) e
+`VITE_ADMIN_API` apontar para ele. O mesmo vale ao trocar de conta: guarde o
+valor fora do repositorio.

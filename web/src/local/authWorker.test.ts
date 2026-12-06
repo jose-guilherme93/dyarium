@@ -92,7 +92,7 @@ beforeEach(() => {
         access_token: "access-1",
         expires_in: 3600,
         refresh_token: SEGREDO_GOOGLE,
-        scope: "openid email profile https://www.googleapis.com/auth/drive.file",
+        scope: "openid email profile https://www.googleapis.com/auth/drive",
       });
     }
     if (texto.includes("openidconnect.googleapis.com")) {
@@ -148,7 +148,7 @@ describe("login pelo Worker", () => {
       respostaJson({
         access_token: "access-1",
         expires_in: 3600,
-        scope: "openid email profile https://www.googleapis.com/auth/drive.file",
+        scope: "openid email profile https://www.googleapis.com/auth/drive",
       }),
     );
     const { db } = banco();
@@ -177,7 +177,7 @@ describe("login pelo Worker", () => {
       return respostaJson({
         access_token: "access-2",
         expires_in: 3600,
-        scope: "openid email profile https://www.googleapis.com/auth/drive.file",
+        scope: "openid email profile https://www.googleapis.com/auth/drive",
       });
     });
     const request = new Request("https://api.exemplo/auth/token", {

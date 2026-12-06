@@ -23,7 +23,7 @@ const SESSAO = (expiresAt: number): string =>
   JSON.stringify({
     accessToken: "tok",
     expiresAt,
-    scope: "openid email profile https://www.googleapis.com/auth/drive.file",
+    scope: "openid email profile https://www.googleapis.com/auth/drive",
   });
 
 beforeEach(() => {

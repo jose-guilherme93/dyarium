@@ -54,10 +54,10 @@ const setItem = vi.spyOn(Storage.prototype, "setItem");
 
 const FOLDER_MIME = "application/vnd.google-apps.folder";
 /** Escopos completos: identidade e Drive no mesmo consentimento. */
-const SCOPE = "openid email profile https://www.googleapis.com/auth/drive.file";
+const SCOPE = "openid email profile https://www.googleapis.com/auth/drive";
 /** Resposta real do Google: identidade vem como URL de userinfo. */
 const SCOPE_URL =
-  "openid https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/drive.file";
+  "openid https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/drive";
 
 function fakeDrive() {
   const arquivos = new Map<string, { id: string; name: string; parent: string; mimeType: string }>();
@@ -244,7 +244,7 @@ describe("sessao do Drive", () => {
     google.token.mockResolvedValueOnce({
       accessToken: "tok-drive",
       expiresAt: Date.now() + 3_600_000,
-      scope: "openid https://www.googleapis.com/auth/drive.file",
+      scope: "openid https://www.googleapis.com/auth/drive",
     });
     // Uma segunda chamada abriria outra janela fora do gesto do usuario; o
     // Chrome bloqueia e a tela fica presa em "entrando com o Google".
@@ -312,15 +312,15 @@ describe("sessao do Drive", () => {
     expect(tokenTemIdentidade(SCOPE_URL)).toBe(true);
     expect(
       tokenTemIdentidade(
-        "openid https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/drive.file",
+        "openid https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/drive",
       ),
     ).toBe(false);
     expect(
       tokenTemIdentidade(
-        "openid https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/drive.file",
+        "openid https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/drive",
       ),
     ).toBe(false);
-    expect(tokenTemIdentidade("openid https://www.googleapis.com/auth/drive.file")).toBe(false);
+    expect(tokenTemIdentidade("openid https://www.googleapis.com/auth/drive")).toBe(false);
     expect(tokenTemIdentidade(undefined)).toBe(false);
   });
 
@@ -374,7 +374,7 @@ describe("sessao do Drive", () => {
       accessToken: "tok-sem-profile",
       expiresAt: Date.now() + 3_600_000,
       scope:
-        "openid https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/drive.file",
+        "openid https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/drive",
     });
 
     await connectDrive();
@@ -387,7 +387,7 @@ describe("sessao do Drive", () => {
     google.token.mockResolvedValue({
       accessToken: "tok",
       expiresAt: Date.now() + 3_600_000,
-      scope: "openid https://www.googleapis.com/auth/drive.file",
+      scope: "openid https://www.googleapis.com/auth/drive",
     });
 
     await connectDrive({ silent: true });

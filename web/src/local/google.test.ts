@@ -94,11 +94,11 @@ describe("login do Drive", () => {
     config.callback({
       access_token: "token-do-drive",
       expires_in: 3600,
-      scope: "openid email profile https://www.googleapis.com/auth/drive.file",
+      scope: "openid email profile https://www.googleapis.com/auth/drive",
     });
     await expect(pedido).resolves.toMatchObject({
       accessToken: "token-do-drive",
-      scope: "openid email profile https://www.googleapis.com/auth/drive.file",
+      scope: "openid email profile https://www.googleapis.com/auth/drive",
     });
   });
 
@@ -159,7 +159,7 @@ describe("login do Drive", () => {
     expect(config.scope).toContain("openid");
     expect(config.scope).toContain("email");
     expect(config.scope).toContain("profile");
-    expect(config.scope).toContain("drive.file");
+    expect(config.scope).toContain("auth/drive");
     config.callback({ access_token: "t", expires_in: 3600 });
     await pedido;
   });
