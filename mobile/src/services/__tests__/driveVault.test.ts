@@ -468,6 +468,32 @@ describe('abrir o cofre do Drive', () => {
     expect(mockStore.puts).toHaveLength(0);
   });
 
+  it('adota o cofre do Drive quando o usuario confirma e une o local', async () => {
+    mockFlags.set('drive.vaultId', 'deadbeef00');
+    putVault([
+      {
+        id: 'n1',
+        title: 'remoto',
+        recordedAt: '2026-11-21T00:00:00.000Z',
+        updatedAt: '2026-11-22T00:00:00.000Z',
+        notebookId: 'notas-ao-acaso',
+        text: 'corpo',
+      },
+    ]);
+    mockLocal.notes.set('n2', recording({ id: 'n2', title: 'local' }));
+
+    const result = await openDriveVault({ adoptRemote: true });
+
+    expect(result.created).toBe(false);
+    expect(mockFlags.get('drive.vaultId')).toBe(vaultIdFromCode(code));
+    const pushed = mockStore.puts.find((put) => put.name === 'backup.enc');
+    expect(pushed).toBeTruthy();
+    const written = JSON.parse(decoder.decode(openBytes(pushed!.bytes, key))) as {
+      notes: { id: string }[];
+    };
+    expect(written.notes.map((note) => note.id).sort()).toEqual(['n1', 'n2']);
+  });
+
   it('nao aplica nada quando o retrato esta corrompido', async () => {
     mockStore.files.set('key.txt', encoder.encode(formatRecoveryCode(code)));
     mockStore.files.set('backup.enc', new Uint8Array([1, 2, 3, 4]));

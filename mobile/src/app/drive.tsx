@@ -99,6 +99,11 @@ export default function DriveScreen() {
     void drive.sync();
   }, [drive]);
 
+  const handleAdopt = useCallback(() => {
+    drive.clearError();
+    void drive.adopt();
+  }, [drive]);
+
   const handleDisconnect = useCallback(() => {
     void drive.disconnect();
   }, [drive]);
@@ -147,25 +152,49 @@ export default function DriveScreen() {
                 </Text>
               </Press>
             ) : null}
-            <Press
-              onPress={connected ? handleSync : handleConnect}
-              disabled={drive.busy}
-              accessibilityRole="button"
-              accessibilityLabel="Tentar de novo"
-              style={{ paddingVertical: designSpace.s6, alignSelf: 'flex-start' }}
-            >
-              <Text
-                style={{
-                  color: drive.busy ? colors.textMuted : colors.primary,
-                  fontFamily: designFont.semibold,
-                  fontSize: designType.label.size,
-                  textTransform: 'uppercase',
-                  letterSpacing: designType.label.letterSpacing,
-                }}
+            {drive.mismatch ? (
+              // O cofre do Drive e de outro id (conta antiga ou chave trocada).
+              // A uniao local entra nele so depois deste toque.
+              <Press
+                onPress={handleAdopt}
+                disabled={drive.busy}
+                accessibilityRole="button"
+                accessibilityLabel="Usar o cofre do Drive"
+                style={{ paddingVertical: designSpace.s6, alignSelf: 'flex-start' }}
               >
-                Tentar de novo
-              </Text>
-            </Press>
+                <Text
+                  style={{
+                    color: drive.busy ? colors.textMuted : colors.primary,
+                    fontFamily: designFont.semibold,
+                    fontSize: designType.label.size,
+                    textTransform: 'uppercase',
+                    letterSpacing: designType.label.letterSpacing,
+                  }}
+                >
+                  Usar o do Drive
+                </Text>
+              </Press>
+            ) : (
+              <Press
+                onPress={connected ? handleSync : handleConnect}
+                disabled={drive.busy}
+                accessibilityRole="button"
+                accessibilityLabel="Tentar de novo"
+                style={{ paddingVertical: designSpace.s6, alignSelf: 'flex-start' }}
+              >
+                <Text
+                  style={{
+                    color: drive.busy ? colors.textMuted : colors.primary,
+                    fontFamily: designFont.semibold,
+                    fontSize: designType.label.size,
+                    textTransform: 'uppercase',
+                    letterSpacing: designType.label.letterSpacing,
+                  }}
+                >
+                  Tentar de novo
+                </Text>
+              </Press>
+            )}
           </View>
         ) : null}
 

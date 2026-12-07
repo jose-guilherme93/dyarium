@@ -155,7 +155,7 @@ describe('connectDrive', () => {
     const query = (opened as URL | null)?.searchParams;
     expect(query?.get('response_type')).toBe('code');
     expect(query?.get('access_type')).toBe('offline');
-    expect(query?.get('prompt')).toBe('consent');
+    expect(query?.get('prompt')).toBe('select_account consent');
     expect(query?.get('include_granted_scopes')).toBe('true');
     expect(query?.get('scope')).toBe('https://www.googleapis.com/auth/drive.file openid email profile');
     expect(query?.get('redirect_uri')).toBe('dyarium://oauth');
@@ -203,6 +203,45 @@ describe('connectDrive', () => {
     await expect(auth.connectDrive()).rejects.toThrow();
     expect(mockSecret.size).toBe(0);
     expect(auth.driveSessionState()).toBe('off');
+  });
+
+  it('recusa token sem o escopo do Drive e nao guarda a sessao', async () => {
+    const auth = freshAuth();
+    mockOpenAuth.mockImplementationOnce(async (url: string) => {
+      const state = new URL(url).searchParams.get('state');
+      return { type: 'success', url: `dyarium://oauth?state=${state}&code=code-1` };
+    });
+    installFetch(async () =>
+      tokenResponse({
+        access_token: 'access-1',
+        refresh_token: 'refresh-1',
+        expires_in: 3600,
+        scope: 'openid email profile',
+      }),
+    );
+
+    await expect(auth.connectDrive()).rejects.toThrow('autorizou o Drive');
+    expect(mockSecret.size).toBe(0);
+    expect(auth.driveSessionState()).toBe('off');
+  });
+
+  it('aceita o token quando o Drive veio entre os escopos', async () => {
+    const auth = freshAuth();
+    mockOpenAuth.mockImplementationOnce(async (url: string) => {
+      const state = new URL(url).searchParams.get('state');
+      return { type: 'success', url: `dyarium://oauth?state=${state}&code=code-1` };
+    });
+    installFetch(async () =>
+      tokenResponse({
+        access_token: 'access-1',
+        refresh_token: 'refresh-1',
+        expires_in: 3600,
+        scope: 'https://www.googleapis.com/auth/drive.file openid email profile',
+      }),
+    );
+
+    await expect(auth.connectDrive()).resolves.toBeUndefined();
+    expect(mockSecret.get(REFRESH_KEY)).toBe('refresh-1');
   });
 
   it('no navegador mantem a sessao so em memoria', async () => {
@@ -279,6 +318,23 @@ describe('getDriveAccessToken', () => {
     await restarted.loadDriveSession();
     expect(restarted.driveSessionState()).toBe('expired');
     expect(restarted.driveProfile()).toBeNull();
+  });
+
+  it('renovacao sem o escopo do Drive vence a sessao', async () => {
+    mockSecret.set(REFRESH_KEY, 'refresh-old');
+    mockSecret.set(CLIENT_KEY, 'client-1');
+    const auth = freshAuth();
+    installFetch(async () =>
+      tokenResponse({
+        access_token: 'access-2',
+        expires_in: 3600,
+        scope: 'openid email profile',
+      }),
+    );
+
+    await expect(auth.getDriveAccessToken()).rejects.toThrow('autorizou o Drive');
+    expect(auth.driveSessionState()).toBe('expired');
+    expect(mockSecret.has(REFRESH_KEY)).toBe(false);
   });
 
   it('descarta o refresh quando o client id mudou', async () => {
