@@ -2,7 +2,7 @@
   "expo": {
     "name": "dyarium",
     "slug": "dyarium",
-    "version": "0.14.3",
+    "version": "0.15.0",
     "runtimeVersion": "native-3",
     "updates": {
       "url": "https://u.expo.dev/bf098a96-cddc-4bf5-9d8e-ee5e89265d9e",
