@@ -1,5 +1,56 @@
 # Changelog
 
+## [0.15.4](https://github.com/jose-guilherme93/dyarium/compare/v0.15.3...v0.15.4) (2026-12-07)
+
+
+### Bug Fixes
+
+* **mobile:** aceitar retrato antigo do cofre com campos nulos ([2b9b4c2](https://github.com/jose-guilherme93/dyarium/commit/2b9b4c23210f2c3c617546e1aa3063855bffb4f4))
+* **mobile:** aceitar retrato antigo do cofre com campos nulos ([b9f968d](https://github.com/jose-guilherme93/dyarium/commit/b9f968de567dfcce4e63b8dcea94ebffb11b67d1))
+
+## [0.15.3](https://github.com/jose-guilherme93/dyarium/compare/v0.15.2...v0.15.3) (2026-12-07)
+
+
+### Bug Fixes
+
+* **mobile:** corrigir fields do Drive e sair da conta ([4246640](https://github.com/jose-guilherme93/dyarium/commit/4246640bd404e9d8a312b9c4e03a262bd1194f5e))
+* **mobile:** corrigir fields do Drive e sair da conta ([ac838be](https://github.com/jose-guilherme93/dyarium/commit/ac838be0093243229f461f430d5665eccbdf7837))
+
+## [0.15.2](https://github.com/jose-guilherme93/dyarium/compare/v0.15.1...v0.15.2) (2026-12-07)
+
+
+### Bug Fixes
+
+* **mobile:** mostrar status e motivo nas falhas do Drive ([50e7fab](https://github.com/jose-guilherme93/dyarium/commit/50e7fabdf51396b9c6924471f7a1f6ebdd6b22fd))
+* **mobile:** mostrar status e motivo nas falhas do Drive ([bd5b7a5](https://github.com/jose-guilherme93/dyarium/commit/bd5b7a5bca0367b5d56683ec0d81db02ba2e6973))
+
+## [0.15.1](https://github.com/jose-guilherme93/dyarium/compare/v0.15.0...v0.15.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* **mobile:** corrigir autorizacao e cofre do Drive no app ([2ecb2a7](https://github.com/jose-guilherme93/dyarium/commit/2ecb2a7d0a4471b79ec1da5977a75185ea23bd28))
+* **mobile:** corrigir autorizacao e cofre do Drive no app ([057cf6f](https://github.com/jose-guilherme93/dyarium/commit/057cf6f4370bfe8cdd0e6cdd5ab8a5e904ad982d))
+* **web:** completa tags e trechos da transcricao no cofre local ([00fb70b](https://github.com/jose-guilherme93/dyarium/commit/00fb70bef479b88f11c328e194b98a95b48bd447))
+* **web:** renova a sessao do Drive antes de pedir reconexao ([a216ea5](https://github.com/jose-guilherme93/dyarium/commit/a216ea5ef340eab4f10c7e3aebd7a9695cc50e40))
+* **web:** troca confirmacoes nativas por dialogo com os tokens ([7a74119](https://github.com/jose-guilherme93/dyarium/commit/7a7411988f32d7b33749d441c19cbf00d962e0ec))
+
+## [0.15.0](https://github.com/jose-guilherme93/dyarium/compare/v0.14.3...v0.15.0) (2026-12-07)
+
+
+### Features
+
+* **mobile:** atualizar o APK dentro do app ([cc52bbb](https://github.com/jose-guilherme93/dyarium/commit/cc52bbb117be61e1582e6685ce02a8087d822887))
+* **mobile:** atualizar o APK dentro do app ([b93ea3f](https://github.com/jose-guilherme93/dyarium/commit/b93ea3f591b8fdb967529bee8748602ec7eb0cd4))
+
+
+### Bug Fixes
+
+* **web:** alinha barras e rotulos dos graficos de escrita ([bf619ee](https://github.com/jose-guilherme93/dyarium/commit/bf619eec79251c7b81fb04c308858460c9549d2c))
+* **web:** busca notas e unifica navegacao e notificacoes ([23a947f](https://github.com/jose-guilherme93/dyarium/commit/23a947f7166202df68743e4c35acaa4e8bc93ee6))
+* **web:** conta palavras e usa esqueleto no workspace ([0d23ae0](https://github.com/jose-guilherme93/dyarium/commit/0d23ae0ee534edbb077670706357a9fcbdb2e3f4))
+* **web:** mantem titulo e chip alinhados na lista do workspace ([bd69846](https://github.com/jose-guilherme93/dyarium/commit/bd69846ad04f4168625f809dbc946d813e6eab1c))
+
 ## [0.14.3](https://github.com/jose-guilherme93/dyarium/compare/v0.14.2...v0.14.3) (2026-12-06)
 
 

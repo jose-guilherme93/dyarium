@@ -15,6 +15,7 @@ const mockOpenVault = jest.fn<Promise<VaultOpenResult>, [Record<string, unknown>
 const mockReadSummary = jest.fn(async () => null);
 const mockScheduleSync = jest.fn();
 const mockConnectDrive = jest.fn(async () => undefined);
+const mockDisconnectDrive = jest.fn(async () => undefined);
 const mockLoadSession = jest.fn(async () => undefined);
 const mockRefresh = jest.fn(async () => undefined);
 const mockRefreshNotebooks = jest.fn(async () => undefined);
@@ -43,6 +44,7 @@ jest.mock('@/services/driveConfig', () => ({
 jest.mock('@/services/driveAuth', () => ({
   expireDriveSession: jest.fn(async () => undefined),
   connectDrive: () => mockConnectDrive(),
+  disconnectDrive: () => mockDisconnectDrive(),
   driveProfile: () => ({ name: 'Ana', email: 'ana@example.com', picture: '' }),
   driveSessionState: () => 'connected',
   loadDriveSession: () => mockLoadSession(),
@@ -125,6 +127,23 @@ describe('estado do Drive', () => {
     const options = mockOpenVault.mock.calls[mockOpenVault.mock.calls.length - 1][0];
     expect(options.push).toBeUndefined();
     expect(mockScheduleSync).not.toHaveBeenCalled();
+  });
+
+  it('sair remove a conta Google sem apagar a biblioteca local', async () => {
+    const { result } = await mount();
+    // O mount relê a biblioteca porque a sessão está conectada; o que importa
+    // aqui é o que o "sair" faz depois disso.
+    mockRefresh.mockClear();
+
+    await act(async () => {
+      await result.current.disconnect();
+    });
+
+    expect(mockDisconnectDrive).toHaveBeenCalledTimes(1);
+    // Sair e uma acao de conta, nao de dados: a biblioteca nao e relida nem
+    // apagada, e o cofre nao precisa estar acessivel.
+    expect(mockRefresh).not.toHaveBeenCalled();
+    expect(result.current.busy).toBe(false);
   });
 
   it('token sem escopo do Drive vira instrucao para marcar no Google', async () => {

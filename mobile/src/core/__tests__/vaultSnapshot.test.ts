@@ -70,16 +70,47 @@ describe('retrato do cofre (backup.enc)', () => {
     expect(() => parseVaultSnapshot(JSON.stringify({ version: 1, notes: {} }))).toThrow();
   });
 
-  it('recusa id invalido, texto gigante e notas demais', () => {
+  it('recusa id invalido, texto acima do teto e notas demais', () => {
     expect(() => parseVaultSnapshot(snapshot([snapshotNote({ id: '' })]))).toThrow();
     expect(() => parseVaultSnapshot(snapshot([snapshotNote({ id: 'x'.repeat(200) })]))).toThrow();
-    expect(() => parseVaultSnapshot(snapshot([snapshotNote({ text: 'x'.repeat(2_097_153) })]))).toThrow();
+    expect(() =>
+      parseVaultSnapshot(snapshot([snapshotNote({ text: 'x'.repeat(16 * 1024 * 1024 + 1) })])),
+    ).toThrow();
     const many = Array.from({ length: 50_001 }, (_, i) => snapshotNote({ id: `n${i}` }));
     expect(() => parseVaultSnapshot(snapshot(many))).toThrow();
   });
 
+  it('aceita o texto grande que o cliente ainda consegue gravar', () => {
+    const text = 'x'.repeat(3 * 1024 * 1024);
+    expect(parseVaultSnapshot(snapshot([snapshotNote({ text })])).notes[0].text).toHaveLength(
+      text.length,
+    );
+  });
+
+  it('aceita null do backup antigo nos campos opcionais', () => {
+    const parsed = parseVaultSnapshot(
+      snapshot([
+        {
+          ...snapshotNote(),
+          title: null,
+          tags: null,
+          notebookId: null,
+          archived: null,
+          icon: null,
+          author: null,
+          text: null,
+        } as unknown as VaultSnapshotNote,
+      ]),
+    );
+    expect(parsed.notes[0]).toMatchObject({ id: 'n1', title: '' });
+    expect(parsed.notes[0].tags).toBeUndefined();
+    expect(parsed.notes[0].text).toBeUndefined();
+  });
+
   it('recusa data invalida e tags fora do formato', () => {
-    expect(() => parseVaultSnapshot(snapshot([snapshotNote({ updatedAt: 'ontem' })]))).toThrow();
+    expect(() => parseVaultSnapshot(snapshot([snapshotNote({ updatedAt: 'ontem' })]))).toThrow(
+      'campo updatedAt',
+    );
     expect(() => parseVaultSnapshot(snapshot([snapshotNote({ tags: [1 as unknown as string] })]))).toThrow();
     expect(() => parseVaultSnapshot(snapshot([snapshotNote({ tags: ['x'.repeat(80)] })]))).toThrow();
   });
