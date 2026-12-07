@@ -113,6 +113,13 @@ describe("VaultView", () => {
     expect(screen.queryByRole("button", { name: "entrar com Google" })).not.toBeInTheDocument();
   });
 
+  it("sem conta mostra sem conexao, nunca sessao vencida", async () => {
+    render(<VaultView onBack={() => undefined} />);
+
+    expect(await screen.findByText("sem conexão")).toBeInTheDocument();
+    expect(screen.queryByText("sessão vencida")).not.toBeInTheDocument();
+  });
+
   it("sessao vencida mostra o botao e chama connectAccount", async () => {
     rememberDriveVault(RESUMO);
     render(<VaultView onBack={() => undefined} />);

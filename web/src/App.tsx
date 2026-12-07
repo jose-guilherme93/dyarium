@@ -13,6 +13,8 @@ import {
 } from "./api";
 import { useEvents } from "./useEvents";
 import { confirmAction } from "./lib/confirm";
+import { renewWithRetry } from "./lib/renewal";
+import { vaultStatus } from "./lib/vaultStatus";
 import { EpubError, epubTitleFromFilename, parseEpub } from "./lib/epub";
 import { importEpubAsBook } from "./lib/epubImport";
 
@@ -225,8 +227,18 @@ export function App() {
   /** Erro do login que volta pelo redirect, mostrado na primeira tela. */
   const [driveLoginError, setDriveLoginError] = useState("");
   /** Renovacao silenciosa pelo Worker em curso (sem tela do Google). */
-  const [renewingSession, setRenewingSession] = useState(false);
+  const [renewingSession, setRenewingSession] = useState(
+    () =>
+      !localOnly &&
+      driveMarked() &&
+      driveSessionState() !== "connected" &&
+      !readOfflineMode() &&
+      !readDriveScopeDenied() &&
+      authSessionId() !== "",
+  );
   const renewingRef = useRef(false);
+  /** Um laco de renovacao por vez; o Worker pode estar acordando. */
+  const renewalLoopRef = useRef(false);
   /** A abertura automatica do cofre (restaurar antes de sincronizar) roda uma vez. */
   const autoOpenRef = useRef(false);
   // "Ja tenho uma instalacao propria" troca a apresentacao pelo portao do token.
@@ -641,13 +653,36 @@ export function App() {
     }
   }, []);
 
+  /**
+   * Renova com algumas tentativas. O Worker pode estar acordando ou a rede
+   * piscar; uma unica falha deixava "reconectar" no rodape a sessao inteira.
+   * A sessao definitivamente vencida (o Worker apagou o id) nao e insistida:
+   * a reconexao passa a ser acao explicita do usuario.
+   */
+  const renovarComRetry = useCallback(async (): Promise<boolean> => {
+    if (readOfflineMode() || driveScopeDenied) return false;
+    if (!driveMarked() || !authSessionId()) return false;
+    if (renewalLoopRef.current) return false;
+    renewalLoopRef.current = true;
+    setRenewingSession(true);
+    try {
+      return await renewWithRetry(renovarSessao, {
+        connected: () => driveSessionState() === "connected",
+        sessionGone: () => !authSessionId(),
+      });
+    } finally {
+      renewalLoopRef.current = false;
+      setRenewingSession(false);
+    }
+  }, [driveScopeDenied, renovarSessao]);
+
   // Token venceu no meio da sessao: o Worker emite outro em silencio.
   useEffect(
     () =>
       onDriveSessionChange(() => {
-        if (driveSessionState() === "expired") void renovarSessao();
+        if (driveSessionState() === "expired") void renovarComRetry();
       }),
-    [renovarSessao],
+    [renovarComRetry],
   );
 
   // A abertura automatica so vale quando este navegador ja tem um id de sessao:
@@ -657,9 +692,28 @@ export function App() {
     if (authReturnPending) return;
     if (driveSessionState() === "connected") return;
     if (!driveMarked() || readOfflineMode() || driveScopeDenied || !authSessionId()) return;
-    setRenewingSession(true);
-    void renovarSessao().finally(() => setRenewingSession(false));
-  }, [serverChecked, localOnly, authReturnPending, driveScopeDenied, renovarSessao]);
+    void renovarComRetry();
+  }, [serverChecked, localOnly, authReturnPending, driveScopeDenied, renovarComRetry]);
+
+  // Rede de volta ou aba visivel de novo: o worker pode responder agora mesmo
+  // que antes estava offline. Sem isto, uma falha passageira ficava congelada.
+  useEffect(() => {
+    if (!serverChecked || localOnly) return;
+    const tentar = () => {
+      if (driveSessionState() === "connected") return;
+      if (!driveMarked() || readOfflineMode() || driveScopeDenied || !authSessionId()) return;
+      void renovarComRetry();
+    };
+    const onVisible = () => {
+      if (document.visibilityState === "visible") tentar();
+    };
+    window.addEventListener("online", tentar);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.removeEventListener("online", tentar);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [serverChecked, localOnly, driveScopeDenied, renovarComRetry]);
 
   useEffect(() => onAccountChange((p) => setAccount(p ?? driveProfile())), []);
 
@@ -1534,13 +1588,22 @@ export function App() {
   // dentro da propria tela, sem aba.
   const showTabs = view === "notes" && !isBook && !isMcp && tabsState.tabs.length > 1;
 
-  // O icone de nuvem so pede atencao quando ha o que reconectar ou um envio
-  // que falhou. Trabalho em curso aparece na propria pagina do cofre.
-  const vaultNeedsYou =
-    driveScopeDenied ||
-    (driveMarked() &&
-      driveConfigured() &&
-      (driveLive !== "connected" || vaultWork.error !== ""));
+  // Estado do cofre no rodape e no icone de nuvem. "reconectar" so aparece
+  // depois que a renovacao silenciosa falha: durante o Worker o rotulo e
+  // "conectando" e nada pisca pedindo acao.
+  const vault = vaultStatus({
+    configured: driveConfigured(),
+    marked: driveMarked(),
+    offline: readOfflineMode(),
+    scopeDenied: driveScopeDenied,
+    session: driveLive,
+    renewing: renewingSession || authReturnPending,
+    running: vaultWork.running,
+    error: vaultWork.error,
+  });
+  const vaultNeedsYou = vault.needsYou;
+  const syncLabel = vault.label;
+  const syncState = vault.state;
 
   // Escopo da pagina de workspace: tag, recentes ou o caderno aberto. Livro e
   // projetos continuam nas superficies proprias (BookView/ProjectsView).
@@ -1635,32 +1698,6 @@ export function App() {
     };
     crumb.push({ label: names[view] ?? "", bold: true });
   }
-
-  // Estado do cofre no pe da sidebar: trabalho em curso, falha ou o modo atual.
-  // Sem token (aba nova, sessao vencida) o cofre continua aberto no cache e o
-  // envio pausa. "Reconectar" e o caminho explicito: so ali o login e pedido.
-  const precisaReconectar =
-    !readOfflineMode() && driveMarked() && driveLive !== "connected";
-  const syncLabel = vaultWork.running
-    ? "sincronizando"
-    : vaultWork.error
-      ? "falhou"
-      : driveLive === "connected"
-        ? "Drive"
-        : precisaReconectar
-          ? "reconectar"
-          : "local";
-  const syncState = driveScopeDenied
-    ? "warn"
-    : vaultWork.error
-    ? "warn"
-    : vaultWork.running
-      ? "busy"
-      : driveLive === "connected"
-        ? "ok"
-        : precisaReconectar
-          ? "warn"
-          : "local";
 
   return (
     <div className={`app app--workspace${navOpen ? "" : " app--collapsed"}`}>
