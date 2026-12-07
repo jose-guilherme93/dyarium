@@ -12,6 +12,7 @@ export type VaultErrorKind =
   | 'mismatch'
   | 'corrupt'
   | 'limit'
+  | 'local'
   | 'network'
   | 'http';
 
@@ -30,6 +31,7 @@ const TEXT: Record<VaultErrorKind, string> = {
   mismatch: 'Este Drive tem outro cofre.',
   corrupt: 'O cofre do Drive não abriu.',
   limit: 'Arquivo grande demais para o app.',
+  local: 'Uma mídia local não está no aparelho.',
   network: 'Sem conexão com o Drive.',
   http: 'O Drive recusou a operação.',
 };

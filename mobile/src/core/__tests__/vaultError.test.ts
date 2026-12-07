@@ -5,6 +5,7 @@ describe('texto das falhas do cofre', () => {
     expect(vaultErrorText('auth')).toMatch(/entrar de novo/i);
     expect(vaultErrorText('mismatch')).toMatch(/outro cofre/i);
     expect(vaultErrorText('corrupt')).toMatch(/não abriu/i);
+    expect(vaultErrorText('local')).toMatch(/mídia local/i);
     expect(vaultErrorText('network')).toMatch(/conexão/i);
     expect(vaultErrorText(null)).toBe('');
   });

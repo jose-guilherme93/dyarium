@@ -82,7 +82,7 @@ import {
 import { DriveClient, DriveError } from './driveClient';
 import { getDriveAccessToken } from './driveAuth';
 import { cachedAttachmentUri, saveCachedAttachment } from './attachments';
-import { readFileBytes, sessionFiles } from './files';
+import { fileHasBytes, readFileBytes, sessionFiles } from './files';
 import { listNotebooks, mergeNotebookFromDrive, restoreLocalNotebook } from './notebooks';
 
 export const VAULT_FOLDER = 'Dyarium';
@@ -192,6 +192,14 @@ function asVaultError(error: unknown): VaultSyncError {
   }
   if (error instanceof Error && /Drive nao conectado/.test(error.message)) {
     return new VaultSyncError('auth', 'sessao do Google vencida');
+  }
+  if (
+    error instanceof Error &&
+    /FileNotFound|FileSystemFile\.open|ENOENT/i.test(error.message)
+  ) {
+    // Arquivo restaurado de um backup antigo que nao existe neste aparelho.
+    // Nao e cofre corrompido; a nota em si continua valida.
+    return new VaultSyncError('local', 'midia local indisponivel');
   }
   // Erro inesperado: guarda o motivo real (curto) em vez de esconder atras de
   // um texto generico. E o que permite dizer o que aconteceu na tela.
@@ -722,19 +730,19 @@ export function planVaultMedia(
   const media = new Map<string, PlannedVaultMedia>();
   const markdownById: Record<string, string> = {};
 
+  // Um arquivo restaurado de backup antigo pode nao existir mais no aparelho.
+  // A nota continua valendo e sobe mesmo assim: a midia ausente fica de fora,
+  // nunca derruba o envio inteiro nem perde o texto.
   const add = (
     entryId: string,
     id: string,
     uri: string | null | undefined,
     contentType: string | null,
-    required: boolean,
-  ): void => {
-    if (media.has(id)) return;
-    if (!uri || !contentType) {
-      if (required) throw new VaultSyncError('corrupt', 'midia local ausente no aparelho');
-      return;
-    }
-    media.set(id, { id, entryId, uri, contentType });
+  ): boolean => {
+    if (media.has(id)) return true;
+    if (!contentType || !fileHasBytes(uri)) return false;
+    media.set(id, { id, entryId, uri: uri as string, contentType });
+    return true;
   };
 
   for (const recording of recordings) {
@@ -753,14 +761,15 @@ export function planVaultMedia(
     }
     for (const name of localNames) {
       const id = idFor(name);
-      add(
+      const added = add(
         recording.id,
         id,
         files.get(name) ?? cachedAttachmentUri(id),
         mediaContentType(name),
-        true,
       );
-      markdown = markdown.split(`local:${name}`).join(`attachment:${id}`);
+      // Sem o arquivo, a referencia `local:` fica como esta: trocar por um id
+      // de anexo que nao subiu criaria um link quebrado no web.
+      if (added) markdown = markdown.split(`local:${name}`).join(`attachment:${id}`);
     }
 
     // Anexos que ja tem id no corpo mas continuam no cache local tambem precisam
@@ -771,7 +780,7 @@ export function planVaultMedia(
       const name = Object.entries(attachments).find(([, value]) => value === id)?.[0];
       const uri = (name ? files.get(name) : undefined) ?? cachedAttachmentUri(id);
       const contentType = name ? mediaContentType(name) : uri ? mediaContentType(uri) : null;
-      add(recording.id, id, uri, contentType, false);
+      add(recording.id, id, uri, contentType);
     }
 
     // O audio principal pode viver fora do corpo (nota antiga). O byte ainda e
@@ -782,13 +791,7 @@ export function planVaultMedia(
         recording.serverAttachmentId ??
         attachments[primaryName] ??
         stableAttachmentId(recording.id, primaryName);
-      add(
-        recording.id,
-        id,
-        recording.filePath,
-        mediaContentType(primaryName),
-        true,
-      );
+      add(recording.id, id, recording.filePath, mediaContentType(primaryName));
     }
 
     markdownById[recording.id] = markdown;
@@ -815,10 +818,15 @@ async function uploadVaultMedia(
   for (const item of media) {
     // O anexo e imutavel: um id que ja esta no manifest nao precisa ser reenviado.
     if (existing.has(item.id)) continue;
-    const bytes = await readFileBytes(item.uri);
-    if (bytes.length === 0) {
-      throw new VaultSyncError('corrupt', 'anexo local vazio no aparelho');
+    let bytes: Uint8Array;
+    try {
+      bytes = await readFileBytes(item.uri);
+    } catch {
+      // O arquivo sumiu entre o planejamento e a leitura. A nota ainda sobe;
+      // a midia fica para a proxima se o arquivo voltar.
+      continue;
     }
+    if (bytes.length === 0) continue;
     const extension = extensionForContentType(item.contentType);
     const path = `attachments/${item.id}.${extension}`;
     await client.put(folderId, `${item.id}.${extension}`, bytes, item.contentType);

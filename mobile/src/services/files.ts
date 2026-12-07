@@ -237,6 +237,17 @@ export function existingSessionDirectory(sessionId: string): Directory | null {
   return dir.exists ? dir : null;
 }
 
+/** O arquivo existe e tem bytes? Caminho ausente/invalido conta como nao. */
+export function fileHasBytes(uri: string | null | undefined): boolean {
+  if (!uri) return false;
+  try {
+    const file = new File(uri);
+    return file.exists && file.size > 0;
+  } catch {
+    return false;
+  }
+}
+
 /** Arquivos da pasta da nota, sem criar nada quando a pasta nao existe. */
 export function sessionFiles(sessionId: string): File[] {
   const dir = existingSessionDirectory(sessionId);
