@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.15.2](https://github.com/jose-guilherme93/dyarium/compare/v0.15.1...v0.15.2) (2026-12-07)
+
+
+### Bug Fixes
+
+* **mobile:** mostrar status e motivo nas falhas do Drive ([50e7fab](https://github.com/jose-guilherme93/dyarium/commit/50e7fabdf51396b9c6924471f7a1f6ebdd6b22fd))
+* **mobile:** mostrar status e motivo nas falhas do Drive ([bd5b7a5](https://github.com/jose-guilherme93/dyarium/commit/bd5b7a5bca0367b5d56683ec0d81db02ba2e6973))
+
 ## [0.15.1](https://github.com/jose-guilherme93/dyarium/compare/v0.15.0...v0.15.1) (2026-12-07)
 
 
