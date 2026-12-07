@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.16.0](https://github.com/jose-guilherme93/dyarium/compare/v0.15.4...v0.16.0) (2026-12-07)
+
+
+### Features
+
+* **mobile:** integrar Expo Observe e subir o runtime nativo ([7d9698a](https://github.com/jose-guilherme93/dyarium/commit/7d9698af699f2b130880c89f1a70ade03a2c0f8e))
+* workspace no web e Expo Observe no app ([d0a39d2](https://github.com/jose-guilherme93/dyarium/commit/d0a39d21fdba4e4bce01f7a63a857b833d5432cb))
+
 ## [0.15.4](https://github.com/jose-guilherme93/dyarium/compare/v0.15.3...v0.15.4) (2026-12-07)
 
 
