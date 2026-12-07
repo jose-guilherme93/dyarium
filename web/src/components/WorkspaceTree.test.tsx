@@ -132,7 +132,6 @@ function setup(overrides: Partial<Parameters<typeof WorkspaceTree>[0]> = {}) {
     onNewNote: vi.fn(),
     onNewNotebook: vi.fn(),
     onNewBook: vi.fn(),
-    onNewProject: vi.fn(),
     onRenameNotebook: vi.fn(),
     onDeleteNotebook: vi.fn(),
     ...overrides,
@@ -188,6 +187,16 @@ describe("WorkspaceTree", () => {
     expect(screen.queryByRole("button", { name: "Abrir nota Mapa de entidades" })).not.toBeInTheDocument();
   });
 
+  it("a busca do workspace encontra a nota pelo titulo", () => {
+    setup();
+    fireEvent.change(screen.getByRole("searchbox", { name: "Buscar no workspace" }), {
+      target: { value: "sabado" },
+    });
+
+    expect(screen.getByRole("button", { name: "Abrir nota Sábado de manhã" })).toBeInTheDocument();
+    expect(screen.queryByText("Nada aqui")).not.toBeInTheDocument();
+  });
+
   it("abre a nota recente pelo titulo e a tag pela linha", () => {
     const props = setup();
     fireEvent.click(screen.getByRole("button", { name: "Abrir nota Por que o caderno vira livro" }));
@@ -203,9 +212,11 @@ describe("WorkspaceTree", () => {
     fireEvent.click(screen.getByRole("button", { name: "Novo" }));
 
     const menu = screen.getByRole("menu", { name: "Novo" });
-    for (const nome of ["Nota", "Caderno", "Livro", "Projeto"]) {
+    for (const nome of ["Nota", "Caderno", "Livro"]) {
       expect(within(menu).getByRole("menuitem", { name: nome })).toBeInTheDocument();
     }
+    expect(within(menu).queryByRole("menuitem", { name: "Projeto" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Novo projeto" })).not.toBeInTheDocument();
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
 
     fireEvent.click(within(menu).getByRole("menuitem", { name: "Caderno" }));

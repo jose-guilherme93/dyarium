@@ -383,7 +383,6 @@ export function BookView({
       <main className="book-main">
         <div className="book-home">
           <div className="book-topbar">
-            <span className="book-crumb">Livros / {book.name}</span>
             <span className="spacer" />
             {pending.length > 0 ? (
               <button type="button" className="pending-link" onClick={() => setPendingOpen(true)}>

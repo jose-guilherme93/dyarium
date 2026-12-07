@@ -417,6 +417,11 @@
   color: var(--dy-text-muted);
 }
 
+.ws-search-note {
+  width: 100%;
+  text-align: left;
+}
+
 .ws-row--note .ws-label {
   color: var(--dy-text);
   font-size: 12px;
@@ -504,6 +509,18 @@
   display: flex;
   align-items: center;
   gap: var(--dy-space-2);
+}
+
+/* A arvore recorta o que passa da coluna, e o popover do sino nasce fora do
+   fluxo: sem prender a janela ele abria abaixo da dobra e o clique nao mostrava
+   nada. Aqui ele abre acima do rodape, como no layout antigo. */
+.ws-foot .notifications-popover {
+  position: fixed;
+  top: auto;
+  right: auto;
+  bottom: calc(80px + env(safe-area-inset-bottom, 0px));
+  left: 12px;
+  width: min(300px, calc(100vw - 24px));
 }
 
 @media (max-width: 900px) {
