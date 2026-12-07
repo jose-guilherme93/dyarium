@@ -2,6 +2,7 @@ import { AppState } from 'react-native';
 
 import type { Recording } from '@/core/types';
 
+import * as activity from '../activity';
 import {
   maybeTranscribeLocally,
   releaseTranscriptionContexts,
@@ -250,6 +251,20 @@ describe('transcribeLocally', () => {
     const first = mockUpsertRecording.mock.calls[0]?.[0];
     expect(first?.transcript).toBe('texto antigo');
     // O timer de ociosidade do contexto nao deve segurar a suite aberta.
+    await releaseTranscriptionContexts();
+  });
+
+  it('diz que o formato do audio importado nao e suportado', async () => {
+    mockLoadWhisper.mockReturnValue({});
+    mockDecode.mockRejectedValueOnce(new Error('nenhum frame AAC encontrado'));
+
+    const outcome = await transcribeLocally('loc');
+
+    expect(outcome).toEqual({ status: 'pending', reason: 'decode' });
+    expect(activity.failActivity as jest.Mock).toHaveBeenCalledWith(
+      expect.any(String),
+      'Formato de áudio não suportado',
+    );
     await releaseTranscriptionContexts();
   });
 });
