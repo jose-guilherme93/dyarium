@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { api } from "../api";
 import { WritingView } from "./WritingView";
 import type { MetricsSnapshot, MetricsWindow } from "../types";
@@ -233,6 +233,17 @@ describe("WritingView", () => {
     fireEvent.click(screen.getByRole("button", { name: "7 dias" }));
     await waitFor(() => expect(screen.getByText("70")).toBeInTheDocument());
     expect(screen.getByText("Resumo 70.")).toBeInTheDocument();
+  });
+
+  it("nomeia a ultima barra da serie no eixo", async () => {
+    vi.spyOn(api, "getMetrics").mockResolvedValue({ snapshots: [V2_SNAPSHOT], schema: 2 });
+    render(<WritingView refreshKey={0} />);
+
+    await waitFor(() => expect(screen.getByText("200")).toBeInTheDocument());
+
+    const card = screen.getByText("Palavras por semana").closest(".chart-card");
+    expect(card).not.toBeNull();
+    expect(within(card as HTMLElement).getByText("12/10")).toBeInTheDocument();
   });
 
   it("calcula as métricas no navegador a partir das entradas do servidor", async () => {
