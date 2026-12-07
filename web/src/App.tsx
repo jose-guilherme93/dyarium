@@ -61,7 +61,7 @@ import { SetupGate } from "./components/SetupGate";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { trackView } from "./lib/telemetry";
 import { NoteEditor } from "./components/NoteEditor";
-import { Icon } from "./ui";
+import { Icon, type IconName } from "./ui";
 import { DeleteNotebookDialog } from "./components/DeleteNotebookDialog";
 import { NotebookDialog } from "./components/NotebookDialog";
 import { BookDialog, type BookForm } from "./components/BookDialog";
@@ -364,6 +364,8 @@ export function App() {
     return () => document.removeEventListener("mousedown", onPointer);
   }, [importMenuOpen]);
   useEscape(importMenuOpen, () => setImportMenuOpen(false));
+  // Na gaveta estreita, Esc fecha a navegacao como o fundo escurecido.
+  useEscape(compact && navOpen, () => setNavOpen(false));
   // A nota aberta tem o seu proprio contador: um evento de outra entrada não
   // pode obrigar a nota visivel a recarregar tudo.
   const [noteRefreshKey, setNoteRefreshKey] = useState(0);
@@ -1699,6 +1701,31 @@ export function App() {
     crumb.push({ label: names[view] ?? "", bold: true });
   }
 
+  // O icone da pagina acompanha o que esta aberto: caderno, livro, projeto,
+  // tag, nota ou uma das visoes. Ele mora no topo, antes da trilha.
+  const pageIcon: IconName =
+    view === "notes"
+      ? tagPage
+        ? "tag"
+        : isBook
+          ? "book"
+          : isMcp
+            ? "tree"
+            : openEntryId || activeNotebook
+              ? "doc"
+              : "clock"
+      : view === "map"
+        ? "network"
+        : view === "calendar"
+          ? "calendar"
+          : view === "writing"
+            ? "chart"
+            : view === "vault"
+              ? "cloud"
+              : view === "settings"
+                ? "gear"
+                : "grid";
+
   return (
     <div className={`app app--workspace${navOpen ? "" : " app--collapsed"}`}>
       {WorkerKeepAlive && (
@@ -1751,7 +1778,7 @@ export function App() {
       )}
       <OfflineBanner />
 
-      {(navOpen || !compact) && (
+      {(navOpen) && (
         <aside className="sidebar sidebar--workspace" aria-label="Navegação principal">
           <WorkspaceTree
             notebooks={notebooks}
@@ -1766,7 +1793,7 @@ export function App() {
             refreshKey={refreshKey}
             syncLabel={syncLabel}
             syncState={syncState}
-            collapsed={!compact && !navOpen}
+            account={account}
             onToggleCollapsed={() => setNavOpen((open) => !open)}
             focusSearchKey={focusSearchKey}
             notifications={<NotificationsMenu refreshKey={refreshKey} onOpen={(id) => openNote(id)} />}
@@ -1807,6 +1834,20 @@ export function App() {
       <main className="workspace" aria-label="Conteúdo">
         {!compact && (
           <header className="app-bar" aria-label="Ações globais">
+            {!navOpen ? (
+              <button
+                type="button"
+                className="app-bar-open"
+                onClick={() => setNavOpen(true)}
+                aria-label="Abrir menu"
+                title="Abrir menu"
+              >
+                <Icon name="panel" size={16} />
+              </button>
+            ) : null}
+            <span className="app-bar-page-icon" aria-hidden="true">
+              <Icon name={pageIcon} size={14} />
+            </span>
             <nav className="ws-crumb" aria-label="Trilha">
               {crumb.map((item, index) => (
                 <span key={`${item.label}-${index}`} className="ws-crumb-item">

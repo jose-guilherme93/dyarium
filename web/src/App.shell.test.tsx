@@ -138,4 +138,73 @@ describe("App casca nova", () => {
       expect(screen.getByRole("searchbox", { name: "Buscar no workspace" })).toHaveFocus(),
     );
   });
+
+  it("recolher no desktop esconde a navegacao e deixa o abridor na barra", async () => {
+    const sidebar = await abrirApp();
+
+    fireEvent.click(within(sidebar).getByRole("button", { name: "Recolher menu" }));
+
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("complementary", { name: /Navegação principal/ }),
+      ).not.toBeInTheDocument(),
+    );
+
+    const barra = screen.getByLabelText("Ações globais");
+    fireEvent.click(within(barra).getByRole("button", { name: "Abrir menu" }));
+
+    expect(
+      await screen.findByRole("complementary", { name: /Navegação principal/ }),
+    ).toBeInTheDocument();
+  });
+
+  it("no celular a gaveta abre, fecha no fundo e fecha ao escolher", async () => {
+    const original = window.innerWidth;
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 700 });
+    try {
+      localStorage.setItem("dyarium.mode", "offline");
+      render(<App />);
+
+      const barra = await waitFor(() => {
+        const node = document.querySelector(".mobile-bar");
+        expect(node).not.toBeNull();
+        return node as HTMLElement;
+      });
+      fireEvent.click(within(barra).getByRole("button", { name: "Abrir menu" }));
+
+      await screen.findByRole("complementary", {
+        name: /Navegação principal/,
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Fechar menu" }));
+      await waitFor(() =>
+        expect(
+          screen.queryByRole("complementary", { name: /Navegação principal/ }),
+        ).not.toBeInTheDocument(),
+      );
+
+      fireEvent.click(within(barra).getByRole("button", { name: "Abrir menu" }));
+      await screen.findByRole("complementary", {
+        name: /Navegação principal/,
+      });
+      fireEvent.keyDown(document, { key: "Escape" });
+      await waitFor(() =>
+        expect(
+          screen.queryByRole("complementary", { name: /Navegação principal/ }),
+        ).not.toBeInTheDocument(),
+      );
+
+      fireEvent.click(within(barra).getByRole("button", { name: "Abrir menu" }));
+      const reaberta = await screen.findByRole("complementary", {
+        name: /Navegação principal/,
+      });
+      fireEvent.click(within(reaberta).getByRole("button", { name: /^Recentes/ }));
+      await waitFor(() =>
+        expect(
+          screen.queryByRole("complementary", { name: /Navegação principal/ }),
+        ).not.toBeInTheDocument(),
+      );
+    } finally {
+      Object.defineProperty(window, "innerWidth", { configurable: true, value: original });
+    }
+  });
 });

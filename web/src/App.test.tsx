@@ -212,17 +212,18 @@ describe("App", () => {
       expect(within(sidebar).getAllByRole("button", { name: nome })[0]).toBeInTheDocument();
     }
 
-    // Recolher deixa a arvore no trilho; o mesmo icone expande de volta.
+    // Recolher some com a arvore; o abridor da barra do app a traz de volta.
     fireEvent.click(within(sidebar).getByRole("button", { name: "Recolher menu" }));
     await waitFor(() =>
-      expect(within(sidebar).getByRole("button", { name: "Expandir menu" })).toBeInTheDocument(),
+      expect(
+        screen.queryByRole("complementary", { name: /Navegação principal/ }),
+      ).not.toBeInTheDocument(),
     );
-    expect(within(sidebar).queryByRole("button", { name: /^Recentes,/ })).not.toBeInTheDocument();
     expect(screen.getByLabelText("Ações globais")).toBeInTheDocument();
 
-    fireEvent.click(within(sidebar).getByRole("button", { name: "Expandir menu" }));
+    fireEvent.click(within(screen.getByLabelText("Ações globais")).getByRole("button", { name: "Abrir menu" }));
     expect(
-      await within(sidebar).findByRole("button", { name: /^Recentes,/ }),
+      await screen.findByRole("complementary", { name: /Navegação principal/ }),
     ).toBeInTheDocument();
     vi.unstubAllGlobals();
   });
