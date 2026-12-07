@@ -1030,6 +1030,11 @@ const localApi: Partial<typeof remoteApi> = {
   },
   listRevisions: async () => ({ revisions: [] }),
   listTags: async () => ({ tags: await local.listTags() }),
+  updateTag: async (id, patch) => {
+    if (patch.name !== undefined) await local.renameTag(id, patch.name);
+    return { id, name: patch.name ?? id, color: patch.color ?? "", merged: false };
+  },
+  deleteTag: (id) => local.deleteTag(id),
   listEntryTags: async (entryId) => ({
     tags: (await local.entryTags(entryId)).map((name) => ({
       id: name,
@@ -1080,6 +1085,11 @@ const localApi: Partial<typeof remoteApi> = {
     return transcript;
   },
   listSegments: async (id) => ({ segments: await transcriptSegmentsOf(id) }),
+  updateTranscriptSegment: async (entryId, _attachmentId, idx, text) => {
+    const modulo = await import("./local/transcribe");
+    await modulo.updateTranscriptSegment(entryId, idx, text);
+    return { status: "ok" };
+  },
   // Transcricao no cofre local: sempre pelo provedor com a chave salva em
   // Configuracoes. O motor no navegador ficou desligado no site (o runtime do
   // ONNX passa do limite de asset do Cloudflare).

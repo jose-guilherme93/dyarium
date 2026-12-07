@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 import { AdminView } from "./AdminView";
 
@@ -90,9 +90,8 @@ describe("AdminView", () => {
     expect(screen.getByLabelText("Chave")).toBeInTheDocument();
   });
 
-  it("remover com confirm true faz DELETE urlencoded e tira a linha", async () => {
+  it("remover confirmado faz DELETE urlencoded e tira a linha", async () => {
     sessionStorage.setItem("dyarium.admin", "segredo");
-    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(true);
     let removido = false;
     mockFetch((url, init) => {
       if (String(url).includes("/admin-api/account")) {
@@ -114,8 +113,9 @@ describe("AdminView", () => {
     render(<AdminView />);
     await waitFor(() => expect(screen.getByText("a@b.com")).toBeInTheDocument());
     fireEvent.click(screen.getByRole("button", { name: "remover" }));
+    const dialogo = await screen.findByRole("dialog", { name: "Remover conta" });
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Remover" }));
     await waitFor(() => expect(screen.queryByText("a@b.com")).not.toBeInTheDocument());
-    confirmSpy.mockRestore();
   });
 
   it("vazio mostra Sem dados ainda.", async () => {

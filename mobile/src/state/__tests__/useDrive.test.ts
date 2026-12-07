@@ -127,6 +127,42 @@ describe('estado do Drive', () => {
     expect(mockScheduleSync).not.toHaveBeenCalled();
   });
 
+  it('token sem escopo do Drive vira instrucao para marcar no Google', async () => {
+    mockConnectDrive.mockRejectedValueOnce(new Error('google nao autorizou o Drive'));
+    const { result } = await mount();
+
+    await act(async () => {
+      await result.current.connect();
+    });
+
+    expect(result.current.error).toBe('Marque o Drive na tela do Google.');
+    expect(result.current.errorDetail).toBe('');
+  });
+
+  it('outro cofre oferece adotar o do Drive e une o local', async () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { VaultSyncError } = require('@/services/driveVault') as {
+      VaultSyncError: new (kind: string, message: string) => Error;
+    };
+    mockOpenVault.mockRejectedValueOnce(new VaultSyncError('mismatch', 'outro cofre'));
+    const { result } = await mount();
+
+    await act(async () => {
+      await result.current.sync();
+    });
+    expect(result.current.mismatch).toBe(true);
+    expect(result.current.error).toBe('Este Drive tem outro cofre.');
+
+    mockOpenVault.mockResolvedValueOnce(opened());
+    await act(async () => {
+      await result.current.adopt();
+    });
+
+    const options = mockOpenVault.mock.calls[mockOpenVault.mock.calls.length - 1][0];
+    expect(options).toMatchObject({ adoptRemote: true });
+    expect(result.current.mismatch).toBe(false);
+  });
+
   it('sessao vencida vira mensagem curta e libera a tela', async () => {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { VaultSyncError } = require('@/services/driveVault') as {

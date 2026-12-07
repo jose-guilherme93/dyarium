@@ -284,13 +284,19 @@ async function resolveVaultFolder(client: DriveClient): Promise<string> {
   return chosen;
 }
 
-async function readFiles(client: DriveClient, rootId: string, options: VaultOptions): Promise<VaultFiles> {
+async function readFiles(
+  client: DriveClient,
+  rootId: string,
+  options: VaultOptions,
+  adoptRemote = false,
+): Promise<VaultFiles> {
   const { code, key, created } = await readKey(client, rootId);
   const vaultId = vaultIdFromCode(code);
   const known = await getAppFlag(VAULT_ID_FLAG);
-  if (known && known !== vaultId) {
+  if (known && known !== vaultId && !adoptRemote) {
     // O aparelho ja pertence a outro cofre. Misturar os dois mandaria notas
-    // deste diario para o Drive de outra conta.
+    // deste diario para o Drive de outra conta; a tela oferece "usar este
+    // cofre" quando o usuario confirma que a conta e a certa.
     throw new VaultSyncError('mismatch', 'este Drive tem outro cofre');
   }
   if (created && known) {
@@ -1138,6 +1144,12 @@ export interface VaultOpenOptions extends VaultOptions {
    * abre com as notas e o envio (com o resumo novo) segue no auto-sync.
    */
   push?: boolean;
+  /**
+   * O aparelho tinha outro cofre (conta/troca de chave) e o usuario confirmou
+   * que este Drive e o certo. A uniao local entra neste cofre e a marca antiga
+   * e trocada no fim da abertura.
+   */
+  adoptRemote?: boolean;
 }
 
 /**
@@ -1228,7 +1240,7 @@ async function openDriveVaultLocked(options: VaultOpenOptions): Promise<VaultOpe
     notifyStage(tracked, 'reading');
     notifyProgress(tracked, { stage: 'reading', done: 0, total: 0 });
     const rootId = await resolveVaultFolder(client);
-    const files = await readFiles(client, rootId, tracked);
+    const files = await readFiles(client, rootId, tracked, options.adoptRemote === true);
 
     let restored: VaultRestoreCounts = {
       notes: 0,

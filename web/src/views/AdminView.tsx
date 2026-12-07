@@ -4,6 +4,7 @@ import "./admin.css";
 import "./settings.css";
 import { formatBytes } from "../lib/format";
 import { adminApiUrl } from "../lib/apiBase";
+import { confirmAction } from "../lib/confirm";
 
 const ADMIN_KEY = "dyarium.admin";
 
@@ -178,7 +179,14 @@ export function AdminView() {
 
   const remover = async (email: string) => {
     if (!key) return;
-    if (!window.confirm(`Remover ${email}? O historico anonimo fica.`)) return;
+    const ok = await confirmAction({
+      title: "Remover conta",
+      message: `Remover ${email}?`,
+      detail: "O histórico anônimo fica.",
+      confirmLabel: "Remover",
+      danger: true,
+    });
+    if (!ok) return;
     setRemoving(email);
     try {
       const res = await fetch(adminApiUrl(`/admin-api/account?email=${encodeURIComponent(email)}`), {

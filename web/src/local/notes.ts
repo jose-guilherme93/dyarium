@@ -314,6 +314,40 @@ export async function setEntryTags(entryId: string, tags: string[]): Promise<voi
   await upsertRecording({ ...recording, tags, updatedAt: new Date().toISOString() });
 }
 
+/** Renomeia a tag em todas as notas do cofre local. Nomes iguais viram um so. */
+export async function renameTag(from: string, to: string): Promise<void> {
+  const origem = from.trim();
+  const destino = to.trim();
+  if (!origem || !destino || origem === destino) return;
+  const todas = await listRecordings(false);
+  for (const recording of todas) {
+    const tags = recording.tags ?? [];
+    if (!tags.includes(origem)) continue;
+    const proximas = [...new Set(tags.map((tag) => (tag === origem ? destino : tag)))];
+    await upsertRecording({
+      ...recording,
+      tags: proximas,
+      updatedAt: new Date().toISOString(),
+    });
+  }
+}
+
+/** Exclui a tag de todas as notas; o texto e o resto da nota nao mudam. */
+export async function deleteTag(name: string): Promise<void> {
+  const alvo = name.trim();
+  if (!alvo) return;
+  const todas = await listRecordings(false);
+  for (const recording of todas) {
+    const tags = recording.tags ?? [];
+    if (!tags.includes(alvo)) continue;
+    await upsertRecording({
+      ...recording,
+      tags: tags.filter((tag) => tag !== alvo),
+      updatedAt: new Date().toISOString(),
+    });
+  }
+}
+
 function notebook(id: string, name: string): Notebook {
   const agora = new Date().toISOString();
   return {

@@ -17,7 +17,13 @@ import * as SecureStore from 'expo-secure-store';
 import * as WebBrowser from 'expo-web-browser';
 import { Platform } from 'react-native';
 
-import { GOOGLE_SCOPES, driveConfigured, driveRedirectUri, googleClientId } from './driveConfig';
+import {
+  DRIVE_SCOPE,
+  GOOGLE_SCOPES,
+  driveConfigured,
+  driveRedirectUri,
+  googleClientId,
+} from './driveConfig';
 
 export type DriveSessionState = 'off' | 'connected' | 'expired' | 'unsupported';
 
@@ -43,12 +49,15 @@ interface TokenGrant {
   accessToken: string;
   refreshToken: string | null;
   expiresIn: number;
+  /** Escopos concedidos; vazio quando o Google nao devolve o campo. */
+  scopes: string[];
 }
 
 interface TokenPayload {
   access_token?: unknown;
   refresh_token?: unknown;
   expires_in?: unknown;
+  scope?: unknown;
   error?: unknown;
 }
 
@@ -257,7 +266,21 @@ async function requestToken(fields: Record<string, string>): Promise<TokenGrant>
       typeof payload.expires_in === 'number' && payload.expires_in > 0
         ? payload.expires_in
         : 3600,
+    scopes:
+      typeof payload.scope === 'string'
+        ? payload.scope.split(/\s+/).filter((scope) => scope.length > 0)
+        : [],
   };
+}
+
+/**
+ * O Google pode devolver um token valido sem o escopo do Drive (a pessoa
+ * desmarcou a permissao na tela de consentimento). Sem esta conferencia o app
+ * guardava o refresh, tomava 403 na primeira leitura e ficava em "sessao
+ * vencida" para sempre.
+ */
+function hasDriveScope(grant: TokenGrant): boolean {
+  return grant.scopes.length === 0 || grant.scopes.includes(DRIVE_SCOPE);
 }
 
 function applyAccess(grant: TokenGrant): void {
@@ -318,7 +341,9 @@ export async function connectDrive(): Promise<void> {
     response_type: 'code',
     scope: GOOGLE_SCOPES,
     access_type: 'offline',
-    prompt: 'consent',
+    // A conta certa precisa ser escolhida: o navegador pode estar logado em
+    // mais de uma conta Google, e a errada nao tem o cofre.
+    prompt: 'select_account consent',
     include_granted_scopes: 'true',
     state,
     code_challenge: challenge,
@@ -352,6 +377,10 @@ export async function connectDrive(): Promise<void> {
 
   // Sem refresh token a conexao morreria em uma hora; nao vale guardar.
   if (!grant.refreshToken) throw new Error('o Google nao devolveu acesso permanente');
+  if (!hasDriveScope(grant)) {
+    await clearSession();
+    throw new Error('google nao autorizou o Drive');
+  }
 
   refresh = grant.refreshToken;
   applyAccess(grant);
@@ -408,6 +437,13 @@ export async function getDriveAccessToken(forceRefresh = false): Promise<string>
       refresh_token: stored,
       grant_type: 'refresh_token',
     });
+    if (!hasDriveScope(grant)) {
+      await clearSession();
+      expired = true;
+      await writeSecret(EXPIRED_KEY, '1');
+      notify();
+      throw new Error('google nao autorizou o Drive');
+    }
     applyAccess(grant);
     expired = false;
     if (grant.refreshToken && grant.refreshToken !== stored) {

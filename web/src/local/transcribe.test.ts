@@ -46,7 +46,7 @@ vi.mock("../lib/audioDecode", () => ({
   toMono16k: mocks.toMono16k,
 }));
 
-import { getRecording } from "../../../mobile/src/core/repo";
+import { getRecording, upsertRecording } from "../../../mobile/src/core/repo";
 
 import { planForTier } from "../lib/browserModels";
 import type { Transcription } from "../worker/engine";
@@ -54,7 +54,11 @@ import type { Transcription } from "../worker/engine";
 import { registerNodeDatabase } from "./__fixtures__/nodeDb";
 
 import { saveLocalAttachment } from "./attachments";
-import { transcribeEntryLocally, type LocalTranscribePlan } from "./transcribe";
+import {
+  transcribeEntryLocally,
+  updateTranscriptSegment,
+  type LocalTranscribePlan,
+} from "./transcribe";
 import * as local from "./notes";
 
 let urls = 0;
@@ -147,6 +151,31 @@ describe("transcricao local", () => {
     // O resto da nota fica como estava.
     expect(gravacao?.title).toBe("Ideia de domingo");
     expect(gravacao?.text).toBe("");
+  });
+
+  it("edita um trecho e o texto do usuario vence a revisao", async () => {
+    const nota = await notaComAudio("Trecho editado");
+    await transcribeEntryLocally(nota.id, {
+      engineFactory: () => motorFalso(),
+      planFactory: async () => planoFalso(),
+    });
+    const base = await getRecording(nota.id);
+    await upsertRecording({
+      ...base!,
+      transcriptSegments: (base?.transcriptSegments ?? []).map((segment, index) =>
+        index === 1 ? { ...segment, revised: "revisao antiga" } : segment,
+      ),
+    });
+
+    await updateTranscriptSegment(nota.id, 1, "  e depois chegou  ");
+
+    const depois = await getRecording(nota.id);
+    expect(depois?.transcriptSegments?.[1]).toMatchObject({
+      text: "e depois chegou",
+      edited: true,
+    });
+    expect(depois?.transcriptSegments?.[1]?.revised).toBeUndefined();
+    expect(depois?.transcript).toBe("falei cedo\ne depois chegou");
   });
 
   it("devolve o Transcript da web com idx e a duracao real", async () => {

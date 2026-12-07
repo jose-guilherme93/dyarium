@@ -203,19 +203,24 @@ export function VaultView({
   };
 
 
+  const marcado = driveMarked();
   const driveStateWord = !configured
     ? "sem Google"
     : working || atividade.running
       ? "sincronizando"
       : fresh
         ? "conectado"
-        : "sessão vencida";
+        : marcado
+          ? "sessão vencida"
+          : "sem conexão";
 
   const driveMarkState = !configured
     ? "off"
     : fresh
       ? "on"
-      : "warn";
+      : marcado
+        ? "warn"
+        : "off";
 
   useEffect(() => {
     if (!logoutConfirm) return;

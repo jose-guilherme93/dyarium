@@ -7,6 +7,7 @@ import { Icon } from "../ui";
 import { noteTitle } from "../lib/noteTitle";
 import { noteDate } from "../lib/noteOrder";
 import { ListSkeleton } from "../components/Skeleton";
+import { confirmAction } from "../lib/confirm";
 import { normalizeSearch } from "../lib/search";
 import { formatShortDate } from "../lib/format";
 import type { Entry, Notebook, Tag } from "../types";
@@ -312,11 +313,17 @@ export function WorkspacePage({
 
   const deleteEntries = async (targets: Entry[]) => {
     if (targets.length === 0) return;
-    const question =
-      targets.length === 1
-        ? "Apagar esta nota? Ela vai para a Lixeira e pode ser restaurada em Configurações > Lixeira."
-        : `Apagar ${targets.length} notas? Elas vão para a Lixeira e podem ser restauradas em Configurações > Lixeira.`;
-    if (!window.confirm(question)) return;
+    const uma = targets.length === 1;
+    const ok = await confirmAction({
+      title: uma ? "Apagar nota" : `Apagar ${targets.length} notas`,
+      message: uma
+        ? "A nota vai para a Lixeira."
+        : `${targets.length} notas vão para a Lixeira.`,
+      detail: "Dá para restaurar em Configurações > Lixeira.",
+      confirmLabel: uma ? "Apagar nota" : "Apagar notas",
+      danger: true,
+    });
+    if (!ok) return;
     setBusy(true);
     const removed: string[] = [];
     for (const entry of targets) {

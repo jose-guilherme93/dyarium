@@ -49,11 +49,14 @@ export interface DriveValue {
   restored: VaultRestoreCounts | null;
   /** O Drive nao tinha `key.txt` e o cofre foi criado neste login. */
   created: boolean;
+  /** O Drive tem outro cofre; a tela oferece usar o do Drive. */
+  mismatch: boolean;
   error: string;
   /** Motivo tecnico da ultima falha do cofre (etapa + causa), para "detalhes". */
   errorDetail: string;
   connect(): Promise<void>;
   sync(): Promise<void>;
+  adopt(): Promise<void>;
   disconnect(): Promise<void>;
   clearError(): void;
 }
@@ -61,6 +64,7 @@ export interface DriveValue {
 function describe(error: unknown): string {
   if (error instanceof VaultSyncError) return vaultErrorText(error.kind);
   const message = error instanceof Error ? error.message : '';
+  if (/autorizou o Drive/i.test(message)) return 'Marque o Drive na tela do Google.';
   if (/cancelad|recusad/i.test(message)) return 'Login cancelado.';
   if (/janela|popup|respondeu/i.test(message)) return 'A janela do Google não abriu.';
   return 'Não foi possível conectar ao Drive.';
@@ -88,6 +92,7 @@ export function useDrive(): DriveValue {
   const [profile, setProfile] = useState<GoogleProfile | null>(null);
   const [restored, setRestored] = useState<VaultRestoreCounts | null>(null);
   const [created, setCreated] = useState(false);
+  const [mismatch, setMismatch] = useState(false);
   const [error, setError] = useState('');
   const [errorDetail, setErrorDetail] = useState('');
   const alive = useRef(true);
@@ -150,12 +155,13 @@ export function useDrive(): DriveValue {
   );
 
   const run = useCallback(
-    async (login: boolean) => {
+    async (login: boolean, adoptRemote = false) => {
       if (busy || running.current) return;
       running.current = true;
       setBusy(true);
       setError('');
       setErrorDetail('');
+      setMismatch(false);
       setRestored(null);
       setProgress(null);
       setStage(login ? 'auth' : 'reading');
@@ -165,6 +171,7 @@ export function useDrive(): DriveValue {
           // O login nao espera anexo nem o retrato subir: le, aplica os
           // metadados e volta. O envio automatico faz o resto em segundo plano.
           ...(login ? { push: false } : {}),
+          ...(adoptRemote ? { adoptRemote: true } : {}),
           onStage: (next) => {
             if (alive.current) setStage(next);
           },
@@ -176,6 +183,7 @@ export function useDrive(): DriveValue {
           setSummary(opened.summary);
           setRestored(opened.restored);
           setCreated(opened.created);
+          setMismatch(false);
           setStatus(driveSessionState());
           setProfile(driveProfile());
         }
@@ -193,8 +201,11 @@ export function useDrive(): DriveValue {
           await expireDriveSession().catch(() => undefined);
         }
         if (alive.current) {
+          const vaultError = caught instanceof VaultSyncError ? caught : null;
+          setMismatch(vaultError?.kind === 'mismatch');
           setError(describe(caught));
-          setErrorDetail(vaultErrorDetail(lastVaultFailure()));
+          // Um erro de login nao herda o detalhe tecnico da ultima falha do cofre.
+          setErrorDetail(vaultError ? vaultErrorDetail(lastVaultFailure()) : '');
           setStatus(driveSessionState());
           setProfile(driveProfile());
         }
@@ -222,6 +233,11 @@ export function useDrive(): DriveValue {
     await run(false);
   }, [run]);
 
+  /** Confirmado pelo usuario: une o aparelho ao cofre que ja esta no Drive. */
+  const adopt = useCallback(async () => {
+    await run(false, true);
+  }, [run]);
+
   const disconnect = useCallback(async () => {
     if (busy || running.current) return;
     running.current = true;
@@ -236,6 +252,7 @@ export function useDrive(): DriveValue {
       setProfile(null);
       setRestored(null);
       setCreated(false);
+      setMismatch(false);
       // A conta saiu: a biblioteca local foi apagada. Reler o banco (agora
       // vazio) e o que deixa o app no modo local-first, sem tela de login.
       await refresh().catch(() => undefined);
@@ -254,6 +271,7 @@ export function useDrive(): DriveValue {
   const clearError = useCallback(() => {
     setError('');
     setErrorDetail('');
+    setMismatch(false);
   }, []);
 
   return {
@@ -266,10 +284,12 @@ export function useDrive(): DriveValue {
     profile,
     restored,
     created,
+    mismatch,
     error,
     errorDetail,
     connect,
     sync,
+    adopt,
     disconnect,
     clearError,
   };
