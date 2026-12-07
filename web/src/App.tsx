@@ -12,6 +12,7 @@ import {
   verifyToken,
 } from "./api";
 import { useEvents } from "./useEvents";
+import { confirmAction } from "./lib/confirm";
 import { EpubError, epubTitleFromFilename, parseEpub } from "./lib/epub";
 import { importEpubAsBook } from "./lib/epubImport";
 
@@ -1464,9 +1465,15 @@ export function App() {
   const deactivateBook = async (notebook: Notebook) => {
     const chapters = notebook.chapter_count ?? 0;
     if (chapters > 0) {
-      const ok = window.confirm(
-        `Converter “${notebook.name}” em caderno comum? Os ${chapters} capítulos continuam como notas; só a estrutura do livro é descartada.`,
-      );
+      const ok = await confirmAction({
+        title: "Converter em caderno",
+        message: `“${notebook.name}” vira um caderno comum.`,
+        detail:
+          chapters === 1
+            ? "O capítulo continua como nota; só a estrutura do livro é descartada."
+            : `Os ${chapters} capítulos continuam como notas; só a estrutura do livro é descartada.`,
+        confirmLabel: "Converter",
+      });
       if (!ok) return;
     }
     try {

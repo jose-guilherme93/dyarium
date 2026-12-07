@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { NoteEditor } from "./NoteEditor";
 import { api } from "../api";
 
@@ -95,7 +95,6 @@ vi.mock("../api", () => ({
 }));
 
 const noop = () => {};
-let confirmSpy: ReturnType<typeof vi.spyOn>;
 
 function entry(overrides: Record<string, unknown> = {}) {
   return {
@@ -141,15 +140,12 @@ function deferred<T>() {
 beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
-  // Um unico spy para o arquivo inteiro: criar/restaurar por teste deixava a
-  // resposta do teste anterior valendo quando um caso terminava no meio.
-  confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(false);
 });
 
 afterEach(() => {
   vi.useRealTimers();
   workerState.current = null;
-  confirmSpy?.mockRestore();
+  document.querySelector(".confirm-backdrop")?.remove();
 });
 
 describe("NoteEditor autosave", () => {
@@ -354,7 +350,6 @@ describe("NoteEditor apagar audio", () => {
         },
       ],
     });
-    confirmSpy.mockReturnValue(true);
     const onChanged = vi.fn();
 
     render(
@@ -371,6 +366,8 @@ describe("NoteEditor apagar audio", () => {
 
     fireEvent.click(await screen.findByLabelText("Opções do áudio"));
     fireEvent.click(screen.getByText("Apagar áudio"));
+    const dialogo = await screen.findByRole("dialog", { name: "Apagar áudio" });
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Apagar áudio" }));
 
     await waitFor(() => expect(api.deleteAttachment).toHaveBeenCalledWith("a1"));
     expect(onChanged).toHaveBeenCalled();
@@ -392,8 +389,6 @@ describe("NoteEditor apagar audio", () => {
         },
       ],
     });
-    confirmSpy.mockReturnValue(false);
-
     render(
       <NoteEditor
         entryId="e1"
@@ -408,6 +403,8 @@ describe("NoteEditor apagar audio", () => {
 
     fireEvent.click(await screen.findByLabelText("Opções do áudio"));
     fireEvent.click(screen.getByText("Apagar áudio"));
+    const dialogo = await screen.findByRole("dialog", { name: "Apagar áudio" });
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Cancelar" }));
 
     expect(api.deleteAttachment).not.toHaveBeenCalled();
   });

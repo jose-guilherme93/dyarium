@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
+import { confirmAction } from "../lib/confirm";
 import { tagColor } from "../lib/tags";
 import { ListSkeleton } from "./Skeleton";
 import { useEscape } from "../lib/useEscape";
@@ -58,7 +59,7 @@ export function TagManager({ open, onClose, onChanged }: TagManagerProps) {
     }
   };
 
-  const requestSave = () => {
+  const requestSave = async () => {
     if (!editing) return;
     const next = name.trim();
     if (!next) return;
@@ -66,9 +67,12 @@ export function TagManager({ open, onClose, onChanged }: TagManagerProps) {
       (tag) => tag.id !== editing.id && tag.name.toLowerCase() === next.toLowerCase(),
     );
     if (duplicate) {
-      const ok = window.confirm(
-        `“${duplicate.name}” já existe. Mesclar as duas? As notas serão movidas para ela.`,
-      );
+      const ok = await confirmAction({
+        title: "Mesclar tags",
+        message: `“${duplicate.name}” já existe.`,
+        detail: "As notas das duas vão para ela.",
+        confirmLabel: "Mesclar",
+      });
       if (!ok) return;
       void save(true);
       return;
@@ -77,7 +81,13 @@ export function TagManager({ open, onClose, onChanged }: TagManagerProps) {
   };
 
   const remove = async (tag: Tag) => {
-    if (!window.confirm(`Excluir “${tag.name}”? Ela sai de ${tag.entry_count} nota(s).`)) return;
+    const ok = await confirmAction({
+      title: "Excluir tag",
+      message: `“${tag.name}” sai de ${tag.entry_count} ${tag.entry_count === 1 ? "nota" : "notas"}.`,
+      confirmLabel: "Excluir",
+      danger: true,
+    });
+    if (!ok) return;
     try {
       await api.deleteTag(tag.id);
       await load();

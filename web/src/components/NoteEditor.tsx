@@ -6,6 +6,7 @@ import { NotesEditor, type NotesEditorHandle } from "../editor/NotesEditor";
 import { markdownToPlain, noteBlocksToMarkdown, normalizeLegacyAttachmentImages, audioAttachmentIds } from "../editor/blocknoteMarkdown";
 import { markdownToNoteBlocks } from "../editor/markdownBlocks";
 import { createAutosave, type Autosave } from "../lib/autosave";
+import { confirmAction } from "../lib/confirm";
 import { modelShortLabel } from "../lib/browserModels";
 import { formatBytes, formatDateTime, formatDuration } from "../lib/format";
 import { clientId } from "../lib/id";
@@ -842,13 +843,14 @@ export function NoteEditor({
    */
   const deleteAudio = useCallback(
     async (audioId: string) => {
-      if (
-        !window.confirm(
-          "Apagar este áudio? O áudio e a transcrição saem da nota e do servidor. Não dá para desfazer.",
-        )
-      ) {
-        return;
-      }
+      const ok = await confirmAction({
+        title: "Apagar áudio",
+        message: "O áudio e a transcrição saem da nota e do servidor.",
+        detail: "Não dá para desfazer.",
+        confirmLabel: "Apagar áudio",
+        danger: true,
+      });
+      if (!ok) return;
       try {
         // O corpo pode ter edicao pendente: grava antes de apagar o anexo.
         await autosaveRef.current?.flush();
@@ -1028,13 +1030,14 @@ export function NoteEditor({
     if (!entry) {
       return;
     }
-    if (
-      !window.confirm(
-        "Apagar esta nota? Ela vai para a Lixeira e pode ser restaurada em Configurações > Lixeira.",
-      )
-    ) {
-      return;
-    }
+    const ok = await confirmAction({
+      title: "Apagar nota",
+      message: "A nota vai para a Lixeira.",
+      detail: "Dá para restaurar em Configurações > Lixeira.",
+      confirmLabel: "Apagar nota",
+      danger: true,
+    });
+    if (!ok) return;
     try {
       await api.deleteEntry(entry.id);
       notify("Nota apagada", "success");

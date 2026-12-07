@@ -15164,3 +15164,107 @@ button.save-glyph:focus-visible {
   background: var(--dy-surface-alt);
   color: var(--dy-text);
 }
+
+/* ---------- confirmacao do sistema ---------- */
+
+/* O mesmo cartao em todo lugar, desenhado so com os tokens --dy-*: antes de
+   apagar uma nota, tag ou caderno o navegador abria o confirm nativo, que nao
+   segue tema, densidade nem foco do app. */
+.confirm-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 140;
+  display: grid;
+  place-items: center;
+  padding: var(--dy-space-24);
+  background: var(--dy-overlay);
+}
+
+.confirm-card {
+  width: min(420px, 100%);
+  padding: var(--dy-space-24);
+  border: 1px solid var(--dy-line);
+  border-radius: var(--dy-radius-surface);
+  background: var(--dy-surface);
+  color: var(--dy-text);
+  font-family: var(--dy-font-sans);
+}
+
+.confirm-title {
+  margin: 0;
+  font-family: var(--dy-font-sans);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+
+.confirm-message {
+  margin: var(--dy-space-8) 0 0;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.confirm-detail {
+  margin: var(--dy-space-6) 0 0;
+  color: var(--dy-text-muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--dy-space-8);
+  margin-top: var(--dy-space-24);
+}
+
+.confirm-button {
+  min-width: 96px;
+  height: var(--dy-control-lg);
+  padding: 0 var(--dy-control-pad-lg);
+  border: 1px solid var(--dy-line);
+  border-radius: var(--dy-radius-control);
+  background: transparent;
+  color: var(--dy-text);
+  font: 500 12px/1 var(--dy-font-sans);
+  cursor: pointer;
+}
+
+.confirm-button:hover {
+  background: var(--dy-surface-alt);
+}
+
+.confirm-button--quiet {
+  border-color: transparent;
+  color: var(--dy-text-muted);
+}
+
+.confirm-button--quiet:hover {
+  color: var(--dy-text);
+}
+
+.confirm-button--primary {
+  border-color: var(--dy-primary);
+  background: var(--dy-primary);
+  color: var(--dy-on-primary);
+}
+
+.confirm-button--primary:hover {
+  background: var(--dy-primary);
+  opacity: 0.9;
+}
+
+.confirm-button--danger {
+  border-color: var(--dy-danger);
+  color: var(--dy-danger);
+}
+
+.confirm-button--danger:hover {
+  background: var(--dy-surface-alt);
+}
+
+.confirm-button:focus-visible {
+  outline: var(--dy-focus-width) solid var(--dy-primary);
+  outline-offset: var(--dy-focus-offset);
+}

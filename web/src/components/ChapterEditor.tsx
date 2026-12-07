@@ -3,6 +3,7 @@ import type { CSSProperties } from "react";
 import type { PartialBlock } from "@blocknote/core";
 import { api, isConflict } from "../api";
 import { createAutosave, type Autosave } from "../lib/autosave";
+import { confirmAction } from "../lib/confirm";
 import {
   backupConflict,
   clearDraft,
@@ -1245,7 +1246,14 @@ export function ChapterEditor({
               type="button"
               className="button button--ghost chapter-delete"
               onClick={async () => {
-                if (!window.confirm("Excluir este capítulo? Ele vai para a Lixeira.")) return;
+                const ok = await confirmAction({
+                  title: "Excluir capítulo",
+                  message: "O capítulo vai para a Lixeira.",
+                  detail: "Dá para restaurar em Configurações > Lixeira.",
+                  confirmLabel: "Excluir capítulo",
+                  danger: true,
+                });
+                if (!ok) return;
                 try {
                   await api.deleteEntry(entry.id);
                   await clearDraft(entry.id);

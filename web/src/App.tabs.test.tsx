@@ -100,10 +100,16 @@ async function abrirEmNovaAba(_sidebar: HTMLElement, titulo: string) {
   fireEvent.click(await screen.findByRole("menuitem", { name: "Abrir em nova aba" }));
 }
 
+async function confirmarApagarNota() {
+  const dialogo = await screen.findByRole("dialog", { name: "Apagar nota" });
+  fireEvent.click(within(dialogo).getByRole("button", { name: "Apagar nota" }));
+}
+
 async function apagarPelaLista(_sidebar: HTMLElement, titulo: string) {
   await voltarParaPagina();
   fireEvent.click(screen.getByRole("button", { name: `Ações de ${titulo}` }));
   fireEvent.click(await screen.findByRole("menuitem", { name: "Apagar" }));
+  await confirmarApagarNota();
 }
 
 function tituloAberto(): string {
@@ -249,7 +255,6 @@ describe("App abas de notas", () => {
     await criarNota("Primeira");
     await criarNota("Segunda");
     const { sidebar } = await abrirApp();
-    vi.spyOn(window, "confirm").mockReturnValue(true);
 
     abrirPelaLista(sidebar, "Primeira");
     await waitFor(() => expect(tituloAberto()).toBe("Primeira"));
@@ -259,11 +264,13 @@ describe("App abas de notas", () => {
     // Apagar a nota ativa fecha a aba e a vizinha assume o editor.
     fireEvent.click(screen.getByRole("button", { name: "Mais opções da nota" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Apagar nota" }));
+    await confirmarApagarNota();
     await waitFor(() => expect(barra()).toBeNull());
     await waitFor(() => expect(tituloAberto()).toBe("Primeira"));
 
     fireEvent.click(screen.getByRole("button", { name: "Mais opções da nota" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Apagar nota" }));
+    await confirmarApagarNota();
 
     await waitFor(() => expect(screen.queryByLabelText("Título da nota")).not.toBeInTheDocument());
     expect(screen.getByRole("textbox", { name: "Recentes" })).toBeInTheDocument();
@@ -275,7 +282,6 @@ describe("App abas de notas", () => {
     await criarNota("Segunda");
     await criarNota("Terceira");
     const { sidebar } = await abrirApp();
-    vi.spyOn(window, "confirm").mockReturnValue(true);
 
     abrirPelaLista(sidebar, "Primeira");
     await waitFor(() => expect(tituloAberto()).toBe("Primeira"));

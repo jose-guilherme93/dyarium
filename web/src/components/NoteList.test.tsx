@@ -317,7 +317,6 @@ describe("NoteList", () => {
 
   it("seleciona todas as notas visiveis e apaga em lote", async () => {
     vi.mocked(api.deleteEntry).mockClear();
-    vi.spyOn(window, "confirm").mockReturnValue(true);
     const mutated = vi.fn();
     render(
       <NoteList
@@ -339,6 +338,8 @@ describe("NoteList", () => {
 
     expect(await screen.findByText("2 notas")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Apagar" }));
+    const dialogo = await screen.findByRole("dialog", { name: "Apagar 2 notas" });
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Apagar notas" }));
 
     await waitFor(() => expect(api.deleteEntry).toHaveBeenCalledTimes(2));
     expect(api.deleteEntry).toHaveBeenCalledWith("e1");
@@ -428,7 +429,6 @@ describe("NoteList", () => {
 
   it("apaga duas notas selecionadas e sai do modo", async () => {
     vi.mocked(api.deleteEntry).mockClear();
-    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(true);
     const onMutated = vi.fn();
     render(
       <NoteList
@@ -447,6 +447,8 @@ describe("NoteList", () => {
     fireEvent.click(screen.getByText("Reunião de segunda"));
     fireEvent.click(screen.getByText("Viagem de fim de ano"));
     fireEvent.click(screen.getByRole("button", { name: "Apagar" }));
+    const dialogo = await screen.findByRole("dialog", { name: "Apagar 2 notas" });
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Apagar notas" }));
 
     await waitFor(() => expect(api.deleteEntry).toHaveBeenCalledTimes(2));
     expect(api.deleteEntry).toHaveBeenCalledWith("e1");
@@ -456,7 +458,6 @@ describe("NoteList", () => {
       expect(screen.queryByRole("button", { name: "Apagar" })).not.toBeInTheDocument(),
     );
     expect(screen.getByRole("button", { name: "Selecionar notas" })).toBeInTheDocument();
-    confirmSpy.mockRestore();
   });
 
   it("Escape sai do modo e limpa a selecao", async () => {
