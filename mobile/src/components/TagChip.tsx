@@ -3,7 +3,7 @@ import { Text } from '@/components/AppText';
 import { Press } from '@/components/Press';
 
 import { tagColor } from '@/core/tags';
-import { designRadius, designSpace, designType } from '@/theme/design';
+import { designChip, designRadius, designSpace, designType } from '@/theme/design';
 
 import { Icon } from '@/ui/icons';
 import { useDesign } from '@/ui/useDesign';
@@ -15,14 +15,15 @@ interface TagChipProps {
   /** Mostra o "x" para remover (tela da nota). */
   onRemove?: () => void;
   onPress?: () => void;
-  size?: 'sm' | 'md';
+  size?: 'xs' | 'sm' | 'md';
   storedColor?: string;
 }
 
 /**
  * Chip de tag. A cor da tag e dado do usuario, nao decoracao: ela vive num
- * ponto de 4px ao lado do nome. O estado vem do contorno e do degrau tonal,
- * como em todo chip do sistema.
+ * ponto ao lado do nome. O estado vem do contorno e do degrau tonal, como em
+ * todo chip do sistema. A variante `xs` e a tag da lista de notas: micro, no
+ * canto do cartao, e tambem o filtro da lista.
  */
 export function TagChip({
   name,
@@ -36,23 +37,26 @@ export function TagChip({
   const colors = useDesign();
   const color = tagColor(name, storedColor);
   const small = size === 'sm';
+  const xs = size === 'xs';
 
   const body = (
     <View
       style={[
         styles.chip,
         small ? styles.chipSm : null,
+        xs ? styles.chipXs : null,
         {
           borderColor: selected ? colors.primary : colors.line,
           backgroundColor: selected ? colors.primarySoft : 'transparent',
         },
       ]}
     >
-      <View style={[styles.dot, { backgroundColor: color }]} />
+      <View style={[styles.dot, xs ? styles.dotXs : null, { backgroundColor: color }]} />
       <Text
         style={[
           styles.label,
           small ? styles.labelSm : null,
+          xs ? styles.labelXs : null,
           { color: selected ? colors.text : colors.textMuted },
         ]}
         numberOfLines={1}
@@ -109,7 +113,19 @@ const styles = StyleSheet.create({
     gap: designSpace.s4,
     paddingHorizontal: designSpace.s6,
   },
+  chipXs: {
+    height: designChip.tiny,
+    gap: designSpace.s2,
+    paddingHorizontal: 3,
+    borderRadius: designChip.radius,
+    maxWidth: 120,
+  },
   dot: { width: 4, height: 4, borderRadius: 2 },
+  dotXs: {
+    width: designChip.tinyDot,
+    height: designChip.tinyDot,
+    borderRadius: designChip.tinyDot / 2,
+  },
   label: {
     fontSize: designType.label.size,
     fontWeight: '500',
@@ -117,6 +133,12 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
   },
   labelSm: { fontSize: 9 },
+  labelXs: {
+    fontSize: designChip.tinyFont,
+    fontWeight: '400',
+    letterSpacing: 0,
+    textTransform: 'none',
+  },
   count: {
     fontSize: designType.label.size,
     fontVariant: ['tabular-nums'],

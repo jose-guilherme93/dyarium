@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import type { Notebook } from '@/core/notebooks';
 import type { Recording } from '@/core/types';
@@ -86,6 +87,7 @@ jest.mock('@/dev/perf', () => ({
 }));
 
 jest.mock('expo-haptics', () => ({
+  ImpactFeedbackStyle: { Medium: 'Medium' },
   impactAsync: jest.fn(() => Promise.resolve()),
 }));
 
@@ -183,13 +185,24 @@ async function drain() {
 }
 
 async function renderScreen() {
-  render(<HomeScreen />);
+  render(
+    <SafeAreaProvider
+      initialMetrics={{
+        frame: { x: 0, y: 0, width: 390, height: 844 },
+        insets: { top: 0, left: 0, right: 0, bottom: 34 },
+      }}
+    >
+      <HomeScreen />
+    </SafeAreaProvider>,
+  );
   await drain();
 }
 
 beforeEach(() => {
   mockPush.mockClear();
   mockReload.mockClear();
+  mockCreateDraftNote.mockClear();
+  mockStartRecording.mockClear();
   mockRecordings = [];
   mockLoadError = false;
 });
@@ -252,25 +265,64 @@ describe('home misturada (Recentes)', () => {
     });
   });
 
-  it('usa o FAB circular de 44 e mantem o menu de nova nota', async () => {
+  it('usa a pilula de captura 77x29 acima da barra e cria audio e texto', async () => {
     await renderScreen();
 
-    const fab = screen.getByLabelText('Nova nota');
-    const fabStyle = StyleSheet.flatten(fab.props.style) as {
+    const pill = screen.getByTestId('home-capture-pill');
+    const pillStyle = StyleSheet.flatten(pill.props.style) as {
       width: number;
       height: number;
-      borderRadius: number;
+      bottom: number;
     };
-    expect(fabStyle.width).toBe(44);
-    expect(fabStyle.height).toBe(44);
-    expect(fabStyle.borderRadius).toBe(22);
+    expect(pillStyle.width).toBe(77);
+    expect(pillStyle.height).toBe(29);
+    // 12 acima da barra de 34 do safe area.
+    expect(pillStyle.bottom).toBe(46);
 
-    fireEvent.press(fab);
+    fireEvent.press(screen.getByLabelText('Nova nota de áudio'));
+    await drain();
+    expect(mockStartRecording).toHaveBeenCalledTimes(1);
+    expect(mockPush).toHaveBeenLastCalledWith({
+      pathname: '/record',
+      params: { noteId: 'draft', from: 'home' },
+    });
 
-    expect(screen.getByLabelText('Link')).toBeTruthy();
-    expect(screen.getByLabelText('Imagem')).toBeTruthy();
-    expect(screen.getByLabelText('Áudio')).toBeTruthy();
-    expect(screen.getByLabelText('Texto')).toBeTruthy();
+    fireEvent.press(screen.getByLabelText('Nova nota de texto'));
+    await drain();
+    expect(mockCreateDraftNote).toHaveBeenCalledTimes(2);
+    expect(mockPush).toHaveBeenLastCalledWith({
+      pathname: '/note/[id]',
+      params: { id: 'draft', action: 'text' },
+    });
+
+    expect(screen.queryByLabelText('Link')).toBeNull();
+    expect(screen.queryByLabelText('Imagem')).toBeNull();
+  });
+
+  it('mostra a tag no canto, filtra ao tocar e nao repete o caderno', async () => {
+    mockRecordings = [
+      rec('com-tag', {
+        notebookId: 'notas-ao-acaso',
+        text: 'com prazo',
+        tags: ['Notas ao acaso', 'prazo'],
+        recordedAt: '2026-11-09T14:00:00.000Z',
+      }),
+      rec('sem-tag', {
+        notebookId: 'notas-ao-acaso',
+        text: 'sem prazo',
+        recordedAt: '2026-11-08T14:00:00.000Z',
+      }),
+    ];
+    await renderScreen();
+
+    expect(screen.queryByLabelText('Tag Notas ao acaso')).toBeNull();
+    expect(screen.getByLabelText('Tag prazo')).toBeTruthy();
+
+    fireEvent.press(screen.getByLabelText('Tag prazo'));
+    await drain();
+
+    expect(screen.getByText('com-tag')).toBeTruthy();
+    expect(screen.queryByText('sem-tag')).toBeNull();
   });
 
   it('mostra erro de leitura e tenta de novo em vez de "biblioteca vazia"', async () => {
