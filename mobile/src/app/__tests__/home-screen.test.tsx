@@ -17,6 +17,11 @@ const mockRemove = jest.fn();
 const mockStartRecording = jest.fn();
 const mockSetLastNotebookId = jest.fn(async () => undefined);
 const mockSetNoteOrder = jest.fn(async () => undefined);
+const mockMarkInteractive = jest.fn();
+
+jest.mock('expo-observe', () => ({
+  useObserve: () => ({ markInteractive: mockMarkInteractive }),
+}));
 
 jest.mock('expo-router', () => ({
   useLocalSearchParams: jest.fn(() => ({})),
@@ -190,11 +195,18 @@ async function renderScreen() {
 beforeEach(() => {
   mockPush.mockClear();
   mockReload.mockClear();
+  mockMarkInteractive.mockClear();
   mockRecordings = [];
   mockLoadError = false;
 });
 
 describe('home misturada (Recentes)', () => {
+  it('marca a home como interativa quando a biblioteca esta pronta', async () => {
+    await renderScreen();
+
+    expect(mockMarkInteractive).toHaveBeenCalled();
+  });
+
   it('mostra nota, livro e projeto na mesma lista', async () => {
     mockRecordings = fullSet();
     await renderScreen();

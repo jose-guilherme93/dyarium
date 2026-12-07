@@ -53,6 +53,7 @@
     },
     "production": {
       "autoIncrement": true,
+      "uploadSourceMaps": true,
       "env": {
         "EXPO_PUBLIC_LOCAL_ANALYSIS": "1",
         "ORG_GRADLE_PROJECT_rnllamaVariants": "rnllama_v8,rnllama_v8_2,rnllama_v8_2_dotprod_i8mm",
