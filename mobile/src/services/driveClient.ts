@@ -16,7 +16,10 @@ export interface DriveFile {
   modifiedTime?: string;
   createdTime?: string;
   size?: string;
-  /** Versao do arquivo no Drive; usada como If-Match ao substituir. */
+  /**
+   * ETag lido do cabecalho HTTP. O Drive v3 nao tem `etag` no recurso File:
+   * pedir esse campo em `fields` faz a API devolver 400 invalidParameter.
+   */
   etag?: string;
 }
 
@@ -49,7 +52,7 @@ interface FileList {
 const API = 'https://www.googleapis.com/drive/v3';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3';
 const FOLDER_MIME = 'application/vnd.google-apps.folder';
-const FILE_FIELDS = 'id,name,mimeType,modifiedTime,createdTime,size,etag';
+const FILE_FIELDS = 'id,name,mimeType,modifiedTime,createdTime,size';
 
 const LIST_PAGE_SIZE = 1000;
 /** Teto de seguranca: 100 mil arquivos cobrem qualquer cofre real. */
@@ -279,6 +282,19 @@ export class DriveClient {
   }
 
   /**
+   * ETag de um arquivo existente. Vem no cabecalho da resposta de metadata,
+   * nao no JSON. Uma leitura extra so quando o arquivo sera substituido.
+   */
+  private async fileEtag(fileId: string): Promise<string | null> {
+    const res = await this.request(
+      `${API}/files/${encodeURIComponent(fileId)}?fields=id`,
+      { method: 'GET' },
+    );
+    if (!res.ok) throw await this.failureFor(res);
+    return res.headers.get('etag');
+  }
+
+  /**
    * Cria ou substitui o arquivo de mesmo nome na pasta. O nome do arquivo e o
    * conteudo nunca aparecem em mensagem de erro.
    */
@@ -304,6 +320,7 @@ export class DriveClient {
       fileId = created.id;
     }
 
+    const etag = existing ? await this.fileEtag(existing.id) : null;
     return this.json<DriveFile>(
       `${UPLOAD}/files/${encodeURIComponent(fileId)}?uploadType=media&fields=${FILE_FIELDS}`,
       {
@@ -312,7 +329,7 @@ export class DriveClient {
           'Content-Type': mimeType,
           // Se outro cliente gravou depois da leitura, o Drive responde 412 e
           // a uniao calculada aqui nao apaga o trabalho dele.
-          ...(existing?.etag ? { 'If-Match': existing.etag } : {}),
+          ...(etag ? { 'If-Match': etag } : {}),
         },
         body: bytes as unknown as BodyInit,
       },
