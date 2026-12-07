@@ -159,6 +159,9 @@
   --dy-row-list: 40px;
   --dy-chip-height: 20px;
   --dy-chip-small: 18px;
+  --dy-chip-tiny: 10px;
+  --dy-chip-tiny-font: 6.5px;
+  --dy-chip-tiny-dot: 2px;
   --dy-chip-radius: 999px;
   --dy-tree-cell: 14px;
   --dy-tree-rail: 6px;

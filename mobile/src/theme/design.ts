@@ -167,6 +167,9 @@ export const designRow = {
 export const designChip = {
   height: 20,
   small: 18,
+  tiny: 10,
+  tinyFont: 6.5,
+  tinyDot: 2,
   radius: 999,
 } as const;
 
