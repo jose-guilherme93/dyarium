@@ -1,6 +1,7 @@
 import { Stack } from 'expo-router';
 import { setAudioModeAsync } from 'expo-audio';
 import { useFonts } from 'expo-font';
+import { Observe, ObserveRoot } from 'expo-observe';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import * as SystemUI from 'expo-system-ui';
@@ -25,6 +26,15 @@ import { initDiagnostics } from '@/services/diagnostics';
 import { useTheme, ThemeProvider } from '@/theme/ThemeContext';
 
 SplashScreen.preventAutoHideAsync().catch(() => undefined);
+
+// Expo Observe: a integracao com o Expo Router precisa ser configurada antes
+// de qualquer tela montar e nao pode ser alternada depois. Uma unica chamada,
+// porque cada `configure` substitui a configuracao inteira.
+Observe.configure({
+  // `path` e `machine` identificam a pasta e a maquina do dono; ficam fora das
+  // metricas (o evento passa a mandar `urlHidden` em vez da URL resolvida).
+  integrations: { 'expo-router': { filteredParams: ['path', 'machine'] } },
+});
 
 // Antes do primeiro render: sem DSN ou com a opcao desligada ele nao faz nada.
 void initDiagnostics();
@@ -109,7 +119,7 @@ function ThemedRoot() {
   );
 }
 
-export default function RootLayout() {
+function RootLayout() {
   useRenderCount('RootLayout');
   const [fontsLoaded, fontError] = useFonts(FONT_SOURCES);
   useEffect(() => {
@@ -170,3 +180,6 @@ export default function RootLayout() {
     </SafeAreaProvider>
   );
 }
+
+// Mede o tempo ate o primeiro render (TTR) de forma automatica.
+export default ObserveRoot.wrap(RootLayout);

@@ -223,13 +223,59 @@ describe("WorkspaceTree", () => {
     expect(props.onNewNotebook).toHaveBeenCalled();
   });
 
+  it("os atalhos da linha Recentes abrem mapa e calendario", () => {
+    const props = setup();
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Mapa" })[0]);
+    expect(props.onOpenView).toHaveBeenCalledWith("map");
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Calendário" })[0]);
+    expect(props.onOpenView).toHaveBeenCalledWith("calendar");
+  });
+
+  it("os + das secoes criam caderno, livro e importam EPUB", () => {
+    const props = setup({ onImportEpub: vi.fn() });
+
+    fireEvent.click(screen.getByRole("button", { name: "Novo caderno" }));
+    expect(props.onNewNotebook).toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Novo livro" }));
+    expect(props.onNewBook).toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Importar EPUB" }));
+    expect(props.onImportEpub).toHaveBeenCalled();
+  });
+
+  it("sem conta o pe mostra Voce e o estado local sem repetir o nome", () => {
+    setup({ syncLabel: "local", syncState: "local" });
+
+    expect(screen.getByText("Você")).toBeInTheDocument();
+    expect(screen.getByText("local")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Cofre: local" })).toBeInTheDocument();
+  });
+
+  it("mostra a conta e o estado do cofre no pe", () => {
+    const props = setup({
+      account: { name: "Ana Prado", email: "ana@example.com" },
+      syncLabel: "Drive",
+      syncState: "ok",
+    });
+
+    expect(screen.getByText("Ana Prado")).toBeInTheDocument();
+    expect(screen.getByText("Drive")).toBeInTheDocument();
+    const cofre = screen.getByRole("button", { name: /Cofre: Drive/ });
+    fireEvent.click(cofre);
+    expect(props.onOpenVault).toHaveBeenCalled();
+  });
+
   it("leva as visoes e o rodape para as telas existentes", () => {
     const props = setup({ activeNotebookId: "", view: "map" });
 
     fireEvent.click(screen.getByRole("button", { name: /^Recentes/ }));
     expect(props.onOpenRecents).toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole("button", { name: "Mapa" }));
+    // O Mapa aparece no atalho da linha Recentes e na secao Visoes.
+    fireEvent.click(screen.getAllByRole("button", { name: "Mapa" })[0]);
     expect(props.onOpenView).toHaveBeenCalledWith("map");
 
     fireEvent.click(screen.getByRole("button", { name: "Lixeira" }));

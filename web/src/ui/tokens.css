@@ -156,7 +156,7 @@
   --dy-meter-compose: 44px;
   --dy-row-touch: 44px;
   --dy-row-dense: 26px;
-  --dy-row-list: 44px;
+  --dy-row-list: 40px;
   --dy-chip-height: 20px;
   --dy-chip-small: 18px;
   --dy-chip-radius: 999px;
@@ -190,7 +190,7 @@
   --dy-page-max: 420px;
   --dy-measure: 58ch;
   --dy-gutter: 24px;
-  --dy-sidebar: 238px;
+  --dy-sidebar: 292px;
   --dy-rail: 34px;
   --dy-toolbar: 34px;
   --dy-appbar: 44px;

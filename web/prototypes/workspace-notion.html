@@ -1,0 +1,1372 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>dyarium — workspace no ritmo do Notion (protótipo)</title>
+<!--
+  Protótipo descartável de aprovação. Não faz parte do bundle de produção.
+  Tokens de docs/design/tokens.json, ícones de web/src/ui/iconGlyphs.ts e dados
+  reais do cofre de teste. Nenhum arquivo de web/src é tocado.
+-->
+<style>
+@font-face {
+  font-family: "Schibsted Grotesk";
+  src: url("/fonts/schibsted-grotesk.woff2") format("woff2");
+  font-weight: 400 700;
+  font-display: swap;
+}
+
+:root {
+  --font-sans: "Schibsted Grotesk", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+
+  --space-2: 2px;
+  --space-4: 4px;
+  --space-6: 6px;
+  --space-8: 8px;
+  --space-12: 12px;
+  --space-16: 16px;
+  --space-24: 24px;
+  --space-32: 32px;
+
+  --radius-control: 3px;
+  --radius-surface: 7px;
+  --control-sm: 20px;
+  --control-md: 26px;
+  --control-lg: 30px;
+  --row-dense: 30px;
+  --row-list: 40px;
+  --sidebar: 292px;
+  --appbar: 44px;
+
+  --focus-width: 1px;
+  --focus-offset: 2px;
+}
+
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+  --surface: #eceee9;
+  --surface-alt: #e3e6e0;
+  --surface-raised: #dadfd7;
+  --line: #d2d6cf;
+  --text: #232622;
+  --text-muted: #5c625b;
+  --primary: #3f5a4e;
+  --primary-soft: #dce3e0;
+  --on-primary: #fbfaf7;
+  --danger: #9c6259;
+  --success: #5c7a63;
+  --warning: #8b7444;
+  --info: #5a6f80;
+  --overlay: rgba(0,0,0,0.18);
+  --hover: #d8ddd5;
+  --subtle: #e7eae4;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --surface: #171a18;
+  --surface-alt: #1f2320;
+  --surface-raised: #272c28;
+  --line: #2f3431;
+  --text: #e4e8e3;
+  --text-muted: #a1a8a2;
+  --primary: #7fd3a8;
+  --primary-soft: #14251d;
+  --on-primary: #07120c;
+  --danger: #c78f85;
+  --success: #94b09a;
+  --warning: #c6ab77;
+  --info: #9ab3c4;
+  --overlay: rgba(0,0,0,0.45);
+  --hover: #2a2f2b;
+  --subtle: #1b1f1c;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.32;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+input { font: inherit; }
+::selection { background: var(--primary); color: var(--on-primary); }
+
+.ico {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ico--12 { width: 12px; height: 12px; flex-basis: 12px; }
+.ico--14 { width: 14px; height: 14px; flex-basis: 14px; }
+.ico--fill { fill: currentColor; stroke: none; }
+
+/* ---------- casca ---------- */
+
+.workspace {
+  display: flex;
+  width: min(1180px, 100%);
+  height: 860px;
+  margin: 0 auto;
+  background: var(--surface);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  transition: width 180ms cubic-bezier(0.2, 0, 0, 1);
+}
+.workspace.is-collapsed { width: 100%; }
+
+.sidebar {
+  width: min(var(--sidebar), 40%);
+  min-width: 236px;
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--surface-alt);
+  overflow: hidden;
+  transition: margin-left 180ms cubic-bezier(0.2, 0, 0, 1);
+}
+.workspace.is-collapsed .sidebar { margin-left: calc(-1 * min(var(--sidebar), 40%)); }
+.nav-backdrop { display: none; }
+
+.side-head {
+  display: flex;
+  align-items: center;
+  flex: 0 0 46px;
+  height: 46px;
+  padding: 0 10px 0 12px;
+  gap: 2px;
+}
+.side-head .grow { flex: 1; }
+.side-brand {
+  display: none;
+}
+.side-search { padding: 0 10px 8px; }
+.search-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-surface);
+  background: var(--subtle);
+  color: var(--text-muted);
+}
+[data-theme="dark"] .search-field { background: #171a17; }
+.search-field:focus-within { border-color: var(--line); color: var(--text); }
+.search-field input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  outline: none;
+  font-size: 12px;
+}
+.search-field input::placeholder { color: var(--text-muted); opacity: 0.9; }
+.search-kbd {
+  flex: none;
+  padding: 1px 4px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  color: var(--text-muted);
+  font: 9px var(--font-mono);
+  letter-spacing: 0.02em;
+}
+
+.side-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 2px 8px 12px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+.side-scroll::-webkit-scrollbar { width: 8px; }
+.side-scroll::-webkit-scrollbar-thumb { background: var(--line); border-radius: 99px; border: 2px solid var(--surface-alt); }
+
+.home-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  padding: 2px 6px 2px 8px;
+  margin: 0 0 2px;
+  border-radius: var(--radius-surface);
+}
+.home-row.is-active,
+.home-row:hover { background: var(--surface-raised); }
+.home-row .quick { display: inline-flex; margin-left: auto; gap: 2px; }
+.home-row .quick button {
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-control);
+  color: var(--text-muted);
+}
+.home-row .quick button:hover { background: var(--hover); color: var(--text); }
+.home-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+  padding: 0;
+  text-align: left;
+  font-size: 13px;
+  font-weight: 500;
+}
+.home-label .ico { color: var(--text); }
+
+.section {
+  margin-top: 16px;
+}
+.section-head {
+  display: flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 6px 0 8px;
+  gap: 4px;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+.section-head h2 {
+  margin: 0;
+  font: inherit;
+  letter-spacing: 0;
+  flex: 1;
+}
+.section-head .section-add { opacity: 0; transition: opacity 120ms ease; }
+.section:hover .section-add,
+.section-head:focus-within .section-add { opacity: 1; }
+@media (hover: none) { .section-head .section-add { opacity: 1; } }
+.add-btn {
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-control);
+  color: var(--text-muted);
+}
+.add-btn:hover { background: var(--hover); color: var(--text); }
+
+.tree-item { min-width: 0; }
+.tree-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 2px 6px 2px 6px;
+  border-radius: var(--radius-surface);
+  color: var(--text);
+  cursor: pointer;
+  position: relative;
+  text-align: left;
+  width: 100%;
+}
+.tree-row:hover { background: var(--hover); }
+.tree-row.is-active { background: var(--surface-raised); }
+.tree-row.is-active::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 6px;
+  bottom: 6px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--primary);
+}
+.tree-chev {
+  width: 18px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  color: var(--text-muted);
+  flex: none;
+  border-radius: var(--radius-control);
+}
+.tree-chev .ico { transition: transform 120ms cubic-bezier(0.2,0,0,1); }
+.tree-item.is-open > .tree-row .tree-chev .ico { transform: rotate(0deg); }
+.tree-item:not(.is-open) > .tree-row .tree-chev .ico { transform: rotate(-90deg); }
+.tree-chev.is-empty { visibility: hidden; }
+.tree-ico {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  color: var(--text-muted);
+}
+.tree-row:hover .tree-ico,
+.tree-row.is-active .tree-ico { color: var(--text); }
+.tree-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 500;
+}
+.tree-count {
+  flex: none;
+  color: var(--text-muted);
+  font: 10px/1 var(--font-mono);
+  letter-spacing: 0.02em;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+.tree-row:hover .tree-count,
+.tree-row.is-active .tree-count { opacity: 1; }
+.tree-row .row-more {
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-control);
+  color: var(--text-muted);
+  opacity: 0;
+  flex: none;
+}
+.tree-row:hover .row-more,
+.tree-row.is-active .row-more,
+.tree-row:focus-within .row-more { opacity: 1; }
+.row-more:hover { background: var(--surface-raised); color: var(--text); }
+@media (hover: none) { .tree-row .row-more { opacity: 1; } }
+
+.children { padding-left: 18px; }
+.children .tree-row { padding-left: 4px; }
+.children .tree-ico { width: 14px; flex-basis: 14px; color: var(--text-muted); }
+.children .tree-label { font-size: 12.5px; color: var(--text-muted); }
+.children .tree-row:hover .tree-label,
+.children .tree-row.is-active .tree-label { color: var(--text); }
+.note-dot {
+  width: 4px;
+  height: 4px;
+  margin: 0 5px;
+  border-radius: 50%;
+  background: var(--text-muted);
+  flex: none;
+  opacity: 0.7;
+}
+
+.side-empty {
+  margin: 4px 8px 0;
+  padding: 16px 8px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.side-foot {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 8px;
+  border-top: 1px solid var(--line);
+}
+.sync-row {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  min-width: 0;
+  padding: 0 4px;
+  border-radius: var(--radius-control);
+  color: var(--text-muted);
+  font-size: 11px;
+  text-align: left;
+}
+.sync-row:hover { background: var(--hover); color: var(--text); }
+.sync-dot {
+  width: 6px;
+  height: 6px;
+  flex: 0 0 6px;
+  border-radius: 50%;
+  background: var(--success);
+}
+.avatar {
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  flex: 0 0 20px;
+  border-radius: 50%;
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-size: 10px;
+  font-weight: 600;
+}
+.account-name { flex: 1; min-width: 0; text-align: left; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.foot-actions { display: flex; gap: 2px; flex: none; }
+
+/* ---------- conteúdo ---------- */
+
+.main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--surface);
+}
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: var(--appbar);
+  flex: 0 0 var(--appbar);
+  padding: 0 10px 0 12px;
+  border-bottom: 1px solid var(--line);
+}
+.topbar .grow { flex: 1; }
+.topbar-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.topbar-title .ico { color: var(--text-muted); }
+.topbar-title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.top-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: var(--radius-control);
+  color: var(--text-muted);
+  font-size: 11px;
+}
+.top-action:hover { background: var(--hover); color: var(--text); }
+.top-action.is-on { background: var(--primary-soft); color: var(--primary); }
+
+.page {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 26px 32px 40px;
+}
+.page-inner { max-width: 860px; }
+.page-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.page-icon {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  flex: 0 0 34px;
+  margin-top: 2px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-surface);
+  color: var(--text-muted);
+}
+.page-head-main { flex: 1; min-width: 0; }
+.page-title {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.012em;
+}
+.page-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.meta-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 20px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--text-muted);
+  font-size: 10px;
+}
+.meta-chip b { font: 10px var(--font-mono); color: var(--text); font-weight: 500; }
+.meta-chip.is-quiet { border-color: transparent; }
+.page-actions { display: flex; align-items: center; gap: 4px; margin-left: auto; }
+
+.viewbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 24px 0 6px;
+}
+.seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-surface);
+  background: var(--surface-alt);
+}
+.seg button {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 5px;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+.seg button:hover { color: var(--text); }
+.seg button.is-on { background: var(--surface-raised); color: var(--text); }
+.viewbar .grow { flex: 1; }
+.chip-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--text-muted);
+  font-size: 11px;
+  background: transparent;
+}
+.chip-btn:hover { background: var(--hover); color: var(--text); }
+.chip-btn.is-on { background: var(--primary-soft); border-color: transparent; color: var(--primary); }
+.view-search {
+  width: 168px;
+  height: 28px;
+  padding: 0 9px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text);
+  outline: none;
+  font-size: 11px;
+}
+.view-search::placeholder { color: var(--text-muted); }
+.view-search:focus { border-color: var(--primary); }
+.primary-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--primary);
+  border-radius: var(--radius-control);
+  background: var(--primary);
+  color: var(--on-primary);
+  font-size: 11px;
+  font-weight: 500;
+}
+.primary-btn:hover { opacity: 0.9; }
+.primary-btn .ico { width: 12px; height: 12px; }
+
+.list { border-top: 1px solid var(--line); margin-top: 12px; }
+.note-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--row-list);
+  padding: 5px 4px 5px 6px;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+}
+.note-row:hover { background: var(--subtle); }
+.note-row.is-active { background: var(--surface-raised); }
+.note-status {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 8px;
+  border-radius: 50%;
+  border: 1.5px solid var(--text-muted);
+  background: transparent;
+}
+.note-status.is-done { background: var(--success); border-color: var(--success); }
+.note-status.is-warn { border-color: var(--warning); }
+.note-open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  padding: 0;
+}
+.note-title {
+  flex: 0 1 auto;
+  max-width: 52%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 600;
+}
+.note-preview {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.note-tags { display: flex; gap: 4px; flex: none; }
+.note-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--subtle);
+  color: var(--text-muted);
+  font-size: 9.5px;
+}
+.note-date { flex: none; color: var(--text-muted); font: 10px var(--font-mono); letter-spacing: 0.02em; }
+.note-words { flex: none; width: 36px; text-align: right; color: var(--text-muted); font: 10px var(--font-mono); }
+.note-more {
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  border-radius: var(--radius-control);
+  color: var(--text-muted);
+  opacity: 0;
+}
+.note-row:hover .note-more,
+.note-row.is-active .note-more { opacity: 1; }
+.note-more:hover { background: var(--hover); color: var(--text); }
+
+/* tabela */
+.table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 12px; }
+.table th {
+  height: 30px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--line);
+  color: var(--text-muted);
+  font: 500 9.5px var(--font-sans);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  text-align: left;
+}
+.table td { height: 36px; padding: 0 10px; border-bottom: 1px solid var(--line); }
+.table td.num { font: 10px var(--font-mono); color: var(--text-muted); }
+
+/* quadro */
+.board { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 12px; margin-top: 12px; }
+.col { border: 1px solid var(--line); border-radius: var(--radius-surface); background: var(--surface-alt); min-height: 260px; padding: 8px; }
+.col-head { display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 4px; color: var(--text-muted); font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; }
+.col-head b { margin-left: auto; font: 10px var(--font-mono); font-weight: 500; }
+.card { display: flex; flex-direction: column; gap: 5px; margin-top: 4px; padding: 8px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); }
+.card:hover { border-color: var(--text-muted); }
+.card .t { font-size: 12px; font-weight: 600; }
+.card .m { display: flex; align-items: center; gap: 6px; color: var(--text-muted); font: 9.5px var(--font-mono); }
+
+/* calendario */
+.cal { display: grid; grid-template-columns: 1fr 220px; gap: 16px; margin-top: 12px; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0,1fr)); border: 1px solid var(--line); border-radius: var(--radius-surface); overflow: hidden; }
+.cal-grid .dow { height: 28px; display: grid; place-items: center; color: var(--text-muted); font-size: 9px; border-bottom: 1px solid var(--line); }
+.cal-grid .day { min-height: 42px; padding: 4px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); font: 10px var(--font-mono); color: var(--text-muted); }
+.cal-grid .day:nth-child(7n) { border-right: 0; }
+.cal-grid .day.is-today { background: var(--primary-soft); color: var(--primary); }
+.cal-side { border-left: 1px solid var(--line); padding-left: 16px; }
+.cal-side h3 { margin: 0; font-size: 12px; font-weight: 600; }
+.cal-side .m { margin-top: 6px; color: var(--text-muted); font-size: 10px; }
+.cal-note { display: flex; align-items: center; gap: 7px; margin-top: 8px; font-size: 11px; }
+.cal-note .dot { width: 4px; height: 4px; border-radius: 50%; background: var(--text-muted); }
+
+/* mapa/estatisticas */
+.placeholder-grid { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 8px; margin-top: 12px; }
+.stat { border: 1px solid var(--line); border-radius: var(--radius-surface); padding: 12px; }
+.stat b { display: block; font: 600 20px/1.1 var(--font-sans); }
+.stat span { display: block; margin-top: 4px; color: var(--text-muted); font-size: 10px; }
+.map { margin-top: 12px; height: 300px; border: 1px solid var(--line); border-radius: var(--radius-surface); position: relative; overflow: hidden; }
+.map:before { content: ""; position: absolute; inset: 0; background-image: radial-gradient(var(--line) 1px, transparent 1px); background-size: 18px 18px; opacity: 0.55; }
+.map .node { position: absolute; width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--text-muted); background: var(--surface); display: grid; place-items: center; font-size: 10px; }
+.map .node.center { width: 56px; height: 56px; border-color: var(--primary); color: var(--primary); background: var(--primary-soft); }
+.map .node.n1 { left: 24%; top: 24%; }
+.map .node.n2 { right: 22%; top: 30%; }
+.map .node.n3 { left: 40%; bottom: 20%; }
+
+.empty { margin-top: 18px; padding: 40px 0; color: var(--text-muted); font-size: 12px; }
+
+/* menus e toast */
+.menu {
+  position: fixed;
+  z-index: 20;
+  min-width: 180px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-surface);
+  background: var(--surface-raised);
+}
+.menu button { display: flex; width: 100%; align-items: center; gap: 8px; height: 28px; padding: 0 8px; border-radius: var(--radius-control); text-align: left; font-size: 12px; }
+.menu button:hover { background: var(--hover); }
+.menu button.danger { color: var(--danger); }
+.menu-sep { height: 1px; margin: 3px 6px; background: var(--line); }
+.toast {
+  position: fixed;
+  z-index: 30;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-surface);
+  background: var(--surface-raised);
+  color: var(--text);
+  font-size: 11px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 140ms ease;
+}
+.toast.is-on { opacity: 1; }
+
+@media (max-width: 900px) {
+  .viewbar .seg { width: 100%; }
+  .seg button { flex: 1; text-align: center; }
+  .viewbar .view-search { order: 10; width: 100%; }
+  .primary-btn { margin-left: auto; }
+}
+@media (max-width: 820px) {
+  .note-preview, .note-words { display: none; }
+  .note-title { max-width: 100%; }
+}
+@media (max-width: 640px) {
+  .workspace { height: 640px; border: 0; border-radius: 0; position: relative; }
+  .sidebar {
+    position: absolute;
+    inset: 0 auto 0 0;
+    z-index: 501;
+    width: min(84vw, 300px);
+    min-width: 0;
+    margin-left: 0 !important;
+    transform: translateX(-102%);
+    transition: transform 180ms cubic-bezier(0.2, 0, 0, 1);
+    border-right: 1px solid var(--line);
+  }
+  .workspace.nav-open .sidebar { transform: translateX(0); }
+  .workspace.is-collapsed .sidebar { margin-left: 0; }
+  .nav-backdrop { display: none; position: absolute; inset: 0; z-index: 500; background: var(--overlay); }
+  .workspace.nav-open .nav-backdrop { display: block; }
+  .main { width: 100%; }
+  #open-side { display: inline-flex !important; }
+  .page { padding: 20px 16px 32px; }
+  .page-title { font-size: 21px; }
+  .note-words, .note-preview { display: none; }
+  .note-title { max-width: 65%; }
+  .cal { grid-template-columns: 1fr; }
+  .cal-side { border-left: 0; border-top: 1px solid var(--line); padding-left: 0; padding-top: 12px; }
+  .top-action span { display: none; }
+  .viewbar .view-search { width: 100%; order: 10; }
+}
+@media (max-width: 480px) {
+  .workspace { height: 660px; }
+  .page { padding: 16px 12px 28px; }
+  .page-head { gap: 8px; }
+  .page-icon { width: 30px; height: 30px; flex-basis: 30px; }
+  .viewbar { gap: 6px; }
+  .viewbar .seg { width: 100%; }
+  .seg button { flex: 1; padding: 0 4px; font-size: 10.5px; }
+  .chip-btn { padding: 0 7px; height: 26px; font-size: 10.5px; }
+  .primary-btn { margin-left: auto; height: 28px; padding: 0 10px; }
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-panel" viewBox="0 0 14 14"><path d="M1.5 2h11v10h-11zM9 2v10"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 14 14"><path d="M7 2v10M2 7h10"/></symbol>
+    <symbol id="i-search" viewBox="0 0 14 14"><path d="M6 2.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7ZM8.6 8.6 12 12"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 14 14"><path d="M7 1.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11ZM7 4.5V7l2 1.5"/></symbol>
+    <symbol id="i-doc" viewBox="0 0 14 14"><path d="M3.5 1.5h5l3 3v8h-11zM8.5 1.5v3h3M5.5 8h5M5.5 10.5h5"/></symbol>
+    <symbol id="i-book" viewBox="0 0 14 14"><path d="M2 3c2-1 3.5-1 5 0 1.5-1 3-1 5 0v8c-2-1-3.5-1-5 0-1.5-1-3-1-5 0zM7 3v8"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 14 14"><path d="M1.5 1.5h4.5v4.5h-4.5zM8 1.5h4.5v4.5h-4.5zM1.5 8h4.5v4.5h-4.5zM8 8h4.5v4.5h-4.5z"/></symbol>
+    <symbol id="i-tag" viewBox="0 0 14 14"><path d="M1.5 2.5h5l6 6-4.5 4.5-6-6zM4.5 4.5v.5"/></symbol>
+    <symbol id="i-network" viewBox="0 0 14 14"><path d="M7 1.5a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6ZM2.5 9.4a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6ZM11.5 9.4a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6ZM7 5.1v2.6M7 7.7 3.6 9.8M7 7.7l3.4 2.1"/></symbol>
+    <symbol id="i-chart" viewBox="0 0 14 14"><path d="M2 12V7M6 12V3M10 12V9M1 12h12"/></symbol>
+    <symbol id="i-calendar" viewBox="0 0 14 14"><path d="M1.5 3h11v9h-11zM1.5 6h11M4 1.5V4M10 1.5V4"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 14 14"><path d="M2.5 4h9M5.5 4V2.5h3V4M4 4l.5 8.5h5L10 4"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 14 14"><path d="M4 5.5 7 8.5l3-3"/></symbol>
+    <symbol id="i-more" viewBox="0 0 14 14"><path d="M2.5 7a1 1 0 1 0 2 0 1 1 0 1 0-2 0M6 7a1 1 0 1 0 2 0 1 1 0 1 0-2 0M9.5 7a1 1 0 1 0 2 0 1 1 0 1 0-2 0" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 14 14"><path d="M3 11h8l-1-2.5V6.5a3 3 0 0 0-6 0V8.5zM6 12.5h2"/></symbol>
+    <symbol id="i-compose" viewBox="0 0 14 14"><path d="M2 2.5h6.5M2 2.5v9h9V7M8.5 2.2l3.3 3.3L7 10.3H3.7V7z"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 14 14"><path d="M7 5.2a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6ZM7 1.5v2M7 10.5v2M1.5 7h2M10.5 7h2M3.1 3.1l1.4 1.4M9.5 9.5l1.4 1.4M10.9 3.1 9.5 4.5M4.5 9.5 3.1 10.9"/></symbol>
+    <symbol id="i-theme" viewBox="0 0 14 14"><path d="M7 2a5 5 0 1 0 0 10 5 5 0 0 0 0-10ZM7 2v10"/></symbol>
+    <symbol id="i-cloud" viewBox="0 0 14 14"><path d="M4 11.5h6.5a2.2 2.2 0 0 0 .3-4.4A3.6 3.6 0 0 0 4 6.6 2.4 2.4 0 0 0 4 11.5z"/></symbol>
+    <symbol id="i-back" viewBox="0 0 14 14"><path d="M9 2 4 7l5 5"/></symbol>
+  </defs>
+</svg>
+
+<div class="workspace" id="workspace">
+  <div class="nav-backdrop" id="nav-backdrop"></div>
+  <aside class="sidebar" aria-label="Navegação principal">
+    <div class="side-head">
+      <button class="add-btn" id="collapse" type="button" title="Recolher menu" aria-label="Recolher menu">
+        <svg class="ico ico--14"><use href="#i-panel"/></svg>
+      </button>
+      <span class="grow"></span>
+      <button class="add-btn" type="button" title="Notificações" aria-label="Notificações" style="position:relative">
+        <svg class="ico ico--14"><use href="#i-bell"/></svg>
+        <span style="position:absolute;top:3px;right:3px;width:5px;height:5px;border-radius:50%;background:var(--danger)"></span>
+      </button>
+      <button class="add-btn" id="compose" type="button" title="Novo" aria-label="Novo">
+        <svg class="ico ico--14"><use href="#i-compose"/></svg>
+      </button>
+    </div>
+
+    <div class="side-search">
+      <label class="search-field">
+        <svg class="ico ico--14"><use href="#i-search"/></svg>
+        <input id="tree-search" type="search" placeholder="Buscar no workspace" aria-label="Buscar no workspace" autocomplete="off">
+        <span class="search-kbd">⌘K</span>
+      </label>
+    </div>
+
+    <div class="side-scroll" id="tree">
+      <div class="home-row is-active" data-home>
+        <button class="home-label" type="button" data-open="recents">
+          <svg class="ico ico--14"><use href="#i-clock"/></svg>
+          <span>Recentes</span>
+        </button>
+        <span class="quick">
+          <button type="button" title="Mapa" aria-label="Mapa" data-open="map"><svg class="ico ico--14"><use href="#i-network"/></svg></button>
+          <button type="button" title="Calendário" aria-label="Calendário" data-open="calendar"><svg class="ico ico--14"><use href="#i-calendar"/></svg></button>
+        </span>
+      </div>
+
+      <section class="section" data-section="cadernos">
+        <div class="section-head">
+          <h2>Cadernos</h2>
+          <button class="add-btn" type="button" title="Novo caderno" aria-label="Novo caderno" data-new="notebook"><svg class="ico ico--12"><use href="#i-plus"/></svg></button>
+        </div>
+        <div class="tree-item is-open" data-notebook="avulso">
+          <div class="tree-row" data-open="avulso">
+            <button class="tree-chev" type="button" aria-label="Recolher Notas ao acaso"><svg class="ico ico--14"><use href="#i-chevron"/></svg></button>
+            <span class="tree-ico"><svg class="ico ico--14"><use href="#i-doc"/></svg></span>
+            <span class="tree-label">Notas ao acaso</span>
+            <span class="tree-count">3</span>
+            <button class="row-more" type="button" title="Ações" aria-label="Ações do item"><svg class="ico ico--14"><use href="#i-more"/></svg></button>
+          </div>
+          <div class="children">
+            <div class="tree-item"><button class="tree-row" type="button" data-open="n-sem"><span class="note-dot"></span><span class="tree-label">Sem título</span></button></div>
+            <div class="tree-item"><button class="tree-row" type="button" data-open="n-reuniao"><span class="note-dot"></span><span class="tree-label">Reunião com a Ana</span></button></div>
+            <div class="tree-item"><button class="tree-row" type="button" data-open="n-planejamento"><span class="note-dot"></span><span class="tree-label">Planejamento do trimestre</span></button></div>
+          </div>
+        </div>
+        <div class="tree-item" data-notebook="trabalho">
+          <div class="tree-row" data-open="trabalho">
+            <button class="tree-chev" type="button" aria-label="Expandir Trabalho"><svg class="ico ico--14"><use href="#i-chevron"/></svg></button>
+            <span class="tree-ico"><svg class="ico ico--14"><use href="#i-doc"/></svg></span>
+            <span class="tree-label">Trabalho</span>
+            <span class="tree-count">1</span>
+            <button class="row-more" type="button" title="Ações" aria-label="Ações do item"><svg class="ico ico--14"><use href="#i-more"/></svg></button>
+          </div>
+          <div class="children" hidden>
+            <div class="tree-item"><button class="tree-row" type="button" data-open="n-planejamento"><span class="note-dot"></span><span class="tree-label">Planejamento do trimestre</span></button></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" data-section="livros">
+        <div class="section-head">
+          <h2>Livros</h2>
+          <button class="add-btn" type="button" title="Novo livro" aria-label="Novo livro" data-new="book"><svg class="ico ico--12"><use href="#i-plus"/></svg></button>
+        </div>
+        <div class="tree-item"><button class="tree-row" type="button" data-open="livro"><span class="tree-ico"><svg class="ico ico--14"><use href="#i-book"/></svg></span><span class="tree-label">O Rio das Pedras</span><span class="tree-count">1</span></button></div>
+      </section>
+
+      <section class="section" data-section="epubs">
+        <div class="section-head">
+          <h2>Epubs</h2>
+          <button class="add-btn" type="button" title="Importar EPUB" aria-label="Importar EPUB" data-new="epub"><svg class="ico ico--12"><use href="#i-plus"/></svg></button>
+        </div>
+        <div class="tree-item"><button class="tree-row" type="button" data-open="epub"><span class="tree-ico"><svg class="ico ico--14"><use href="#i-book"/></svg></span><span class="tree-label">A cidade importada</span></button></div>
+      </section>
+
+      <section class="section" data-section="projetos">
+        <div class="section-head"><h2>Projetos</h2></div>
+        <div class="tree-item"><button class="tree-row" type="button" data-open="projeto"><span class="tree-ico"><svg class="ico ico--14"><use href="#i-grid"/></svg></span><span class="tree-label">dyarium</span><span class="tree-count">12</span></button></div>
+      </section>
+
+      <section class="section" data-section="tags">
+        <div class="section-head"><h2>Tags</h2></div>
+        <div class="tree-item"><button class="tree-row" type="button" data-open="tag-ideia"><span class="tree-ico"><svg class="ico ico--14"><use href="#i-tag"/></svg></span><span class="tree-label">ideia</span><span class="tree-count">1</span></button></div>
+        <div class="tree-item"><button class="tree-row" type="button" data-open="tag-produto"><span class="tree-ico"><svg class="ico ico--14"><use href="#i-tag"/></svg></span><span class="tree-label">produto</span><span class="tree-count">2</span></button></div>
+      </section>
+
+      <section class="section" data-section="visoes">
+        <div class="section-head"><h2>Visões</h2></div>
+        <div class="tree-item"><button class="tree-row" type="button" data-open="map"><span class="tree-ico"><svg class="ico ico--14"><use href="#i-network"/></svg></span><span class="tree-label">Mapa</span></button></div>
+        <div class="tree-item"><button class="tree-row" type="button" data-open="writing"><span class="tree-ico"><svg class="ico ico--14"><use href="#i-chart"/></svg></span><span class="tree-label">Estatísticas</span></button></div>
+        <div class="tree-item"><button class="tree-row" type="button" data-open="calendar"><span class="tree-ico"><svg class="ico ico--14"><use href="#i-calendar"/></svg></span><span class="tree-label">Calendário</span></button></div>
+        <div class="tree-item"><button class="tree-row" type="button" data-open="trash"><span class="tree-ico"><svg class="ico ico--14"><use href="#i-trash"/></svg></span><span class="tree-label">Lixeira</span></button></div>
+      </section>
+
+      <p class="side-empty" id="side-empty" hidden>Nada aqui</p>
+    </div>
+
+    <div class="side-foot">
+      <button class="sync-row" type="button" title="Google Drive">
+        <span class="avatar">A</span>
+        <span class="account-name">Ada</span>
+        <span class="sync-dot"></span>
+        <span>Drive</span>
+      </button>
+      <span class="foot-actions">
+        <button class="add-btn" type="button" title="Configurações" aria-label="Configurações"><svg class="ico ico--14"><use href="#i-gear"/></svg></button>
+        <button class="add-btn" type="button" title="Notificações" aria-label="Notificações"><svg class="ico ico--14"><use href="#i-bell"/></svg></button>
+      </span>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <button class="add-btn" id="open-side" type="button" title="Abrir menu" aria-label="Abrir menu" hidden><svg class="ico ico--14"><use href="#i-panel"/></svg></button>
+      <span class="topbar-title"><svg class="ico ico--14"><use href="#i-doc"/></svg><span id="topbar-title">Recentes</span></span>
+      <span class="grow"></span>
+      <button class="top-action" type="button"><svg class="ico ico--14"><use href="#i-cloud"/></svg><span>Importar</span></button>
+      <button class="top-action" type="button"><svg class="ico ico--14"><use href="#i-search"/></svg><span>Buscar</span></button>
+      <button class="top-action is-on" id="theme" type="button" title="Alternar tema" aria-label="Alternar tema"><svg class="ico ico--14"><use href="#i-theme"/></svg></button>
+      <button class="top-action" type="button">?</button>
+    </header>
+
+    <div class="page">
+      <div class="page-inner" id="page"></div>
+    </div>
+  </main>
+</div>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+const notes = {
+  "n-sem": { title: "Sem título", body: "", notebook: "Notas ao acaso", tags: ["ideia"], date: "07 dez", words: 0, status: "done" },
+  "n-reuniao": { title: "Reunião com a Ana", body: "Hoje falei com a Ana sobre o projeto novo. Ela gostou da ideia e vamos começar semana que vem em São Paulo.", notebook: "Notas ao acaso", tags: [], date: "06 dez", words: 22, status: "done" },
+  "n-planejamento": { title: "Planejamento do trimestre", body: "Vamos definir as metas do trimestre e revisar o orçamento com o time. A Ana ficou responsável pelo cronograma e eu pela comunicação.", notebook: "Trabalho", tags: [], date: "06 dez", words: 23, status: "done" }
+};
+
+const notebooks = {
+  avulso: { title: "Notas ao acaso", count: 3, notes: ["n-sem", "n-reuniao", "n-planejamento"] },
+  trabalho: { title: "Trabalho", count: 1, notes: ["n-planejamento"] }
+};
+
+const views = {
+  map: { title: "Mapa", icon: "i-network" },
+  writing: { title: "Estatísticas", icon: "i-chart" },
+  calendar: { title: "Calendário", icon: "i-calendar" },
+  trash: { title: "Lixeira", icon: "i-trash" },
+  livro: { title: "O Rio das Pedras", icon: "i-book" },
+  epub: { title: "A cidade importada", icon: "i-book" },
+  projeto: { title: "dyarium", icon: "i-grid" },
+  "tag-ideia": { title: "#ideia", icon: "i-tag" },
+  "tag-produto": { title: "#produto", icon: "i-tag" }
+};
+
+const state = { view: "recents", mode: "lista", query: "", activeNote: null };
+
+const page = document.getElementById("page");
+const topbarTitle = document.getElementById("topbar-title");
+const tree = document.getElementById("tree");
+const sideEmpty = document.getElementById("side-empty");
+const toast = document.getElementById("toast");
+const workspace = document.getElementById("workspace");
+const openSide = document.getElementById("open-side");
+
+function icon(name, cls = "ico ico--14") {
+  return `<svg class="${cls}"><use href="#${name}"/></svg>`;
+}
+
+function chip(text, value, quiet = false) {
+  return `<span class="meta-chip${quiet ? " is-quiet" : ""}">${value !== undefined ? `<b>${value}</b>` : ""}${text}</span>`;
+}
+
+function noteList(ids) {
+  return `<div class="list">${ids.map((id) => {
+    const note = notes[id];
+    if (!note) return "";
+    const active = state.activeNote === id ? " is-active" : "";
+    return `<div class="note-row${active}" data-note-row="${id}">
+      <span class="note-status is-${note.status}"></span>
+      <button class="note-open" type="button" data-open="${id}">
+        <span class="note-title">${note.title}</span>
+        <span class="note-preview">${note.body || ""}</span>
+      </button>
+      <span class="note-tags">${note.tags.map((tag) => `<span class="note-tag">${tag}</span>`).join("")}</span>
+      <span class="note-date">${note.date}</span>
+      <span class="note-words">${note.words ? note.words + "p" : "0p"}</span>
+      <button class="note-more" type="button" title="Ações" aria-label="Ações de ${note.title}" data-more="${id}">${icon("i-more")}</button>
+    </div>`;
+  }).join("")}</div>`;
+}
+
+function tableView(ids) {
+  return `<table class="table">
+    <thead><tr><th>Nome</th><th>Estado</th><th>Tags</th><th>Data</th><th>Palavras</th></tr></thead>
+    <tbody>${ids.map((id) => {
+      const n = notes[id];
+      return `<tr><td>${n.title}</td><td>Pronta</td><td>${n.tags.join(", ")}</td><td>${n.date}</td><td class="num">${n.words}</td></tr>`;
+    }).join("")}</tbody>
+  </table>`;
+}
+
+function boardView(ids) {
+  const groups = ["Rascunho", "Pronta", "Arquivada"];
+  return `<div class="board">${groups.map((group, index) => {
+    const groupIds = index === 1 ? ids : [];
+    return `<div class="col"><div class="col-head"><span>${group}</span><b>${groupIds.length}</b></div>
+      ${groupIds.map((id) => { const n = notes[id]; return `<div class="card"><span class="t">${n.title}</span><span class="m">${n.date} <span style="margin-left:auto">${n.words || 0}p</span></span></div>`; }).join("")}
+    </div>`;
+  }).join("")}</div>`;
+}
+
+function calendarView(ids) {
+  const days = Array.from({ length: 31 }, (_, i) => i + 1);
+  return `<div class="cal">
+    <div class="cal-grid">
+      ${["D","S","T","Q","Q","S","S"].map((d) => `<div class="dow">${d}</div>`).join("")}
+      ${Array.from({ length: 1 }, () => `<div class="day"></div>`).join("")}
+      ${days.map((d) => `<div class="day${d === 6 ? " is-today" : ""}">${d === 6 ? "6" : d}</div>`).join("")}
+    </div>
+    <div class="cal-side">
+      <h3>dezembro de 2026</h3>
+      <div class="m">06 dezembro · ${ids.length} notas</div>
+      ${ids.map((id) => `<div class="cal-note"><span class="dot"></span>${notes[id].title}</div>`).join("")}
+    </div>
+  </div>`;
+}
+
+function header(title, iconName, count, extra = "") {
+  return `<div class="page-head">
+    <span class="page-icon">${icon(iconName, "ico")}</span>
+    <div class="page-head-main">
+      <h1 class="page-title">${title}</h1>
+      <div class="page-meta">${count !== null ? chip("notas", count) : ""}${extra}</div>
+    </div>
+    <div class="page-actions">
+      <button class="add-btn" type="button" title="Mais" aria-label="Ações da página">${icon("i-more")}</button>
+    </div>
+  </div>`;
+}
+
+function viewbar() {
+  return `<div class="viewbar">
+    <div class="seg" role="group" aria-label="Visão">
+      ${["lista","tabela","quadro","calendario"].map((mode) => `<button type="button" data-mode="${mode}" class="${state.mode === mode ? "is-on" : ""}">${mode === "calendario" ? "Calendário" : mode[0].toUpperCase() + mode.slice(1)}</button>`).join("")}
+    </div>
+    <span class="grow"></span>
+    <button class="chip-btn" type="button">Arquivadas</button>
+    <button class="chip-btn" type="button">Tags</button>
+    <input class="view-search" type="search" placeholder="Buscar nas notas" aria-label="Buscar nas notas">
+    <button class="chip-btn" type="button">Recentes</button>
+    <button class="primary-btn" type="button" data-new="note">${icon("i-plus", "ico ico--12")}Nova nota</button>
+  </div>`;
+}
+
+function listFor(view) {
+  if (view === "recents") return Object.keys(notes);
+  if (notebooks[view]) return notebooks[view].notes;
+  if (view === "tag-ideia") return Object.keys(notes).filter((id) => notes[id].tags.includes("ideia"));
+  if (view === "tag-produto") return Object.keys(notes).filter((id) => notes[id].tags.includes("produto"));
+  return [];
+}
+
+function render() {
+  const view = state.view;
+  document.querySelectorAll(".home-row").forEach((row) => row.classList.toggle("is-active", view === "recents"));
+  document.querySelectorAll(".tree-row").forEach((row) => row.classList.toggle("is-active", row.dataset.open === view));
+
+  if (notes[view]) {
+    const note = notes[view];
+    state.activeNote = view;
+    topbarTitle.textContent = note.title;
+    page.innerHTML = `<div class="page-head">
+      <span class="page-icon">${icon("i-doc", "ico")}</span>
+      <div class="page-head-main">
+        <h1 class="page-title">${note.title}</h1>
+        <div class="page-meta">${chip(note.date)}${chip(note.notebook)}${note.tags.map((tag) => chip(tag)).join("")}</div>
+      </div>
+      <div class="page-actions"><button class="add-btn" type="button" title="Mais" aria-label="Ações da nota">${icon("i-more")}</button></div>
+    </div>
+    <div style="margin-top:26px;max-width:58ch;font-size:15px;line-height:1.6;color:var(--text)">${note.body || '<span style="color:var(--text-muted)">Digite texto ou use / para comandos</span>'}</div>`;
+    return;
+  }
+
+  state.activeNote = null;
+  if (view === "recents") {
+    topbarTitle.textContent = "Recentes";
+    page.innerHTML = header("Recentes", "i-clock", 3, chip("última 06 dez")) + viewbar() +
+      (state.mode === "lista" ? noteList(listFor(view)) :
+       state.mode === "tabela" ? tableView(listFor(view)) :
+       state.mode === "quadro" ? boardView(listFor(view)) : calendarView(listFor(view)));
+    return;
+  }
+
+  if (notebooks[view]) {
+    const nb = notebooks[view];
+    topbarTitle.textContent = nb.title;
+    page.innerHTML = header(nb.title, "i-doc", nb.count, "") + viewbar() +
+      (state.mode === "lista" ? noteList(nb.notes) :
+       state.mode === "tabela" ? tableView(nb.notes) :
+       state.mode === "quadro" ? boardView(nb.notes) : calendarView(nb.notes));
+    return;
+  }
+
+  if (view === "map") {
+    topbarTitle.textContent = "Mapa";
+    page.innerHTML = header("Mapa", "i-network", null, chip("0 nós") + chip("0 relações")) +
+      `<div class="map"><span class="node center">Você</span><span class="node n1">Ana</span><span class="node n2">São Paulo</span><span class="node n3">Trimestre</span></div>`;
+    return;
+  }
+
+  if (view === "writing") {
+    topbarTitle.textContent = "Estatísticas";
+    page.innerHTML = header("Estatísticas", "i-chart", 3, chip("30 dias")) +
+      `<div class="placeholder-grid"><div class="stat"><b>45</b><span>Palavras</span></div><div class="stat"><b>4</b><span>Notas</span></div><div class="stat"><b>2</b><span>Com texto</span></div><div class="stat"><b>37</b><span>Vocabulário</span></div><div class="stat"><b>82%</b><span>Riqueza</span></div><div class="stat"><b>1</b><span>Dia com escrita</span></div></div>`;
+    return;
+  }
+
+  if (view === "calendar") {
+    topbarTitle.textContent = "Calendário";
+    page.innerHTML = header("Calendário", "i-calendar", 3, chip("dezembro de 2026")) + calendarView(Object.keys(notes));
+    return;
+  }
+
+  if (view === "trash") {
+    topbarTitle.textContent = "Lixeira";
+    page.innerHTML = header("Lixeira", "i-trash", 0) + `<p class="empty">Nenhuma nota apagada.</p>`;
+    return;
+  }
+
+  if (view === "livro") {
+    topbarTitle.textContent = "O Rio das Pedras";
+    page.innerHTML = header("O Rio das Pedras", "i-book", null, chip("romance") + chip("14 × 21 cm") + chip("0 palavras")) +
+      `<div class="placeholder-grid"><div class="stat"><b>1</b><span>Capítulo</span></div><div class="stat"><b>0</b><span>Palavras</span></div><div class="stat"><b>0</b><span>Páginas</span></div></div>`;
+    return;
+  }
+
+  const info = views[view] || { title: "Recentes", icon: "i-doc" };
+  topbarTitle.textContent = info.title;
+  page.innerHTML = header(info.title, info.icon, null) + `<p class="empty">Nada aqui.</p>`;
+}
+
+function toastShow(message) {
+  toast.textContent = message;
+  toast.classList.add("is-on");
+  clearTimeout(toastShow.timer);
+  toastShow.timer = setTimeout(() => toast.classList.remove("is-on"), 1800);
+}
+
+function closeMenu() {
+  document.querySelector(".menu")?.remove();
+}
+
+function openMenuAt(anchor, items) {
+  closeMenu();
+  const rect = anchor.getBoundingClientRect();
+  const menu = document.createElement("div");
+  menu.className = "menu";
+  items.forEach((item) => {
+    if (item.sep) { menu.insertAdjacentHTML("beforeend", '<div class="menu-sep"></div>'); return; }
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = item.danger ? "danger" : "";
+    button.innerHTML = `${item.icon ? icon(item.icon, "ico ico--14") : ""}<span>${item.label}</span>`;
+    button.addEventListener("click", () => { closeMenu(); item.run(); });
+    menu.append(button);
+  });
+  document.body.append(menu);
+  const top = Math.min(window.innerHeight - menu.offsetHeight - 8, rect.bottom + 4);
+  const left = Math.min(window.innerWidth - menu.offsetWidth - 8, rect.left);
+  menu.style.top = `${Math.max(8, top)}px`;
+  menu.style.left = `${Math.max(8, left)}px`;
+}
+
+function newAction(kind) {
+  if (kind === "note") {
+    const id = "n-" + Math.random().toString(36).slice(2, 7);
+    notes[id] = { title: "Sem título", body: "", notebook: "Notas ao acaso", tags: [], date: "07 dez", words: 0, status: "done" };
+    notebooks.avulso.notes.unshift(id);
+    notebooks.avulso.count += 1;
+    state.view = "recents";
+    state.mode = "lista";
+    render();
+    toastShow("Nova nota");
+    return;
+  }
+  if (kind === "notebook") {
+    const label = document.createElement("div");
+    label.className = "tree-item";
+    label.innerHTML = `<div class="tree-row"><button class="tree-chev is-empty"></button><span class="tree-ico">${icon("i-doc")}</span><input class="tree-label" style="border:0;background:none;outline:1px solid var(--primary);border-radius:3px;padding:1px 4px" value="Novo caderno" aria-label="Nome do caderno"></div>`;
+    const section = document.querySelector('[data-section="cadernos"]');
+    section.append(label);
+    const input = label.querySelector("input");
+    input.focus();
+    input.select();
+    const done = () => { input.blur(); toastShow("Caderno criado"); };
+    input.addEventListener("keydown", (event) => { if (event.key === "Enter") done(); if (event.key === "Escape") label.remove(); });
+    input.addEventListener("blur", done);
+    return;
+  }
+  if (kind === "book") {
+    toastShow("Novo livro");
+    return;
+  }
+  if (kind === "epub") {
+    toastShow("Importar EPUB");
+    return;
+  }
+}
+
+const drawer = window.matchMedia("(max-width: 640px)");
+function syncDrawer() {
+  openSide.hidden = !drawer.matches;
+  if (!drawer.matches) workspace.classList.remove("nav-open");
+}
+drawer.addEventListener("change", syncDrawer);
+syncDrawer();
+
+document.addEventListener("click", (event) => {
+  const target = event.target.closest("[data-open], [data-mode], [data-new], [data-more], [data-home]");
+  if (event.target.closest("#theme")) {
+    const root = document.documentElement;
+    root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark";
+    return;
+  }
+  if (event.target.closest("#collapse")) {
+    if (drawer.matches) {
+      workspace.classList.remove("nav-open");
+    } else {
+      workspace.classList.add("is-collapsed");
+      openSide.hidden = false;
+    }
+    return;
+  }
+  if (event.target.closest("#open-side")) {
+    if (drawer.matches) {
+      workspace.classList.add("nav-open");
+    } else {
+      workspace.classList.remove("is-collapsed");
+      openSide.hidden = true;
+    }
+    return;
+  }
+  if (event.target.closest("#nav-backdrop")) {
+    workspace.classList.remove("nav-open");
+    return;
+  }
+  if (event.target.closest("#compose")) {
+    openMenuAt(event.target.closest("#compose"), [
+      { label: "Nota", icon: "i-doc", run: () => newAction("note") },
+      { label: "Caderno", icon: "i-doc", run: () => newAction("notebook") },
+      { label: "Livro", icon: "i-book", run: () => newAction("book") }
+    ]);
+    return;
+  }
+  if (!target) { closeMenu(); return; }
+  if (target.dataset.mode) {
+    state.mode = target.dataset.mode;
+    state.view = state.view === "recents" ? "recents" : state.view;
+    render();
+    return;
+  }
+  if (target.dataset.new) {
+    event.stopPropagation();
+    newAction(target.dataset.new);
+    return;
+  }
+  if (target.dataset.more) {
+    const note = notes[target.dataset.more];
+    openMenuAt(target, [
+      { label: "Abrir", icon: "i-doc", run: () => { state.view = target.dataset.more; render(); } },
+      { label: "Renomear", icon: "i-more", run: () => toastShow("Renomear") },
+      { label: "Arquivar", icon: "i-cloud", run: () => toastShow("Arquivada") },
+      { sep: true },
+      { label: "Apagar", icon: "i-trash", danger: true, run: () => toastShow("Na Lixeira") }
+    ]);
+    return;
+  }
+  if (target.dataset.open) {
+    state.view = target.dataset.open;
+    state.mode = "lista";
+    render();
+    if (drawer.matches) workspace.classList.remove("nav-open");
+    return;
+  }
+  closeMenu();
+});
+
+document.getElementById("tree-search").addEventListener("input", (event) => {
+  const query = event.target.value.trim().toLowerCase();
+  let found = 0;
+  document.querySelectorAll(".section").forEach((section) => {
+    let sectionFound = 0;
+    section.querySelectorAll(".tree-item").forEach((item) => {
+      const text = item.textContent.toLowerCase();
+      const match = !query || text.includes(query);
+      item.hidden = !match;
+      if (match) sectionFound += 1;
+    });
+    section.hidden = sectionFound === 0;
+    found += sectionFound;
+  });
+  sideEmpty.hidden = found > 0 || !query;
+});
+
+document.querySelectorAll(".tree-chev").forEach((chev) => {
+  chev.addEventListener("click", (event) => {
+    event.stopPropagation();
+    const item = chev.closest(".tree-item");
+    item.classList.toggle("is-open");
+    const children = item.querySelector(":scope > .children");
+    if (children) children.hidden = !item.classList.contains("is-open");
+  });
+});
+
+document.addEventListener("keydown", (event) => {
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+    event.preventDefault();
+    document.getElementById("tree-search").focus();
+  }
+  if (event.key === "Escape") { closeMenu(); }
+});
+
+render();
+</script>
+</body>
+</html>

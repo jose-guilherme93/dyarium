@@ -24,6 +24,8 @@ interface WorkspaceTreeProps {
   refreshKey: number;
   syncLabel: string;
   syncState: "ok" | "warn" | "busy" | "local";
+  /** Conta conectada; sem conta o pe mostra "local". */
+  account?: { name?: string; email?: string } | null;
   /** Muda a cada Ctrl+K/botao Buscar: foca o campo da arvore. */
   focusSearchKey?: number;
   notifications?: ReactNode;
@@ -40,8 +42,7 @@ interface WorkspaceTreeProps {
   onNewNotebook: () => void;
   onNewBook: () => void;
   onImportEpub?: () => void;
-  /** No desktop, a arvore vira um trilho quando recolhida. */
-  collapsed?: boolean;
+  /** Recolhe a arvore: no desktop ela some por inteiro. */
   onToggleCollapsed?: () => void;
   onRenameNotebook: (notebook: Notebook) => void;
   onDeleteNotebook: (notebook: Notebook) => void;
@@ -64,6 +65,11 @@ function chapterDate(entry: Entry): string {
   return formatShortDate(noteDate(entry));
 }
 
+function accountInitial(name: string): string {
+  const first = name.trim().charAt(0);
+  return first ? first.toUpperCase() : "L";
+}
+
 /**
  * Arvore unica do workspace. Recentes, Cadernos (com as duas notas mais
  * recentes), Livros, Projetos, Tags e Visoes no mesmo lugar. As contagens dos
@@ -81,6 +87,7 @@ export function WorkspaceTree({
   refreshKey,
   syncLabel,
   syncState,
+  account,
   focusSearchKey = 0,
   notifications,
   onOpenRecents,
@@ -96,7 +103,6 @@ export function WorkspaceTree({
   onNewNotebook,
   onNewBook,
   onImportEpub,
-  collapsed = false,
   onToggleCollapsed,
   onRenameNotebook,
   onDeleteNotebook,
@@ -251,6 +257,22 @@ export function WorkspaceTree({
       )
       .slice(0, 20);
   }, [entries, term]);
+
+  const viewRows: {
+    key: WorkspaceView;
+    label: string;
+    icon: "network" | "chart" | "calendar" | "trash";
+    run: () => void;
+  }[] = [
+    { key: "map", label: "Mapa", icon: "network", run: () => onOpenView("map") },
+    { key: "writing", label: "Estatísticas", icon: "chart", run: () => onOpenView("writing") },
+    { key: "calendar", label: "Calendário", icon: "calendar", run: () => onOpenView("calendar") },
+    { key: "trash", label: "Lixeira", icon: "trash", run: onOpenTrash },
+  ];
+  const visibleViews = term
+    ? viewRows.filter((row) => normalizeSearch(row.label).includes(term))
+    : viewRows;
+
   const nothingMatches =
     Boolean(term) &&
     visibleNotebooks.length === 0 &&
@@ -258,6 +280,7 @@ export function WorkspaceTree({
     visibleEpubs.length === 0 &&
     visibleProjects.length === 0 &&
     visibleTags.length === 0 &&
+    visibleViews.length === 0 &&
     searchedNotes.length === 0;
 
   const openMenuAt = (
@@ -331,24 +354,27 @@ export function WorkspaceTree({
             </button>
           ) : null}
         </div>
-        {open
-          ? recent.map((entry) => (
+        {open && recent.length > 0 ? (
+          <div className="ws-children">
+            {recent.map((entry) => (
               <button
                 key={entry.id}
                 type="button"
                 className={
                   view === "notes" && !activeTag && activeNoteId === entry.id
-                    ? "ws-row ws-row--note ws-row--active ws-row--child"
-                    : "ws-row ws-row--note ws-row--child"
+                    ? "ws-row ws-row--child ws-row--active"
+                    : "ws-row ws-row--child"
                 }
                 onClick={() => onOpenNote(entry.id)}
                 aria-label={`Abrir nota ${noteTitle(entry)}`}
                 title={noteTitle(entry)}
               >
+                <span className="ws-note-dot" aria-hidden="true" />
                 <span className="ws-label">{noteTitle(entry)}</span>
               </button>
-            ))
-          : null}
+            ))}
+          </div>
+        ) : null}
       </div>
     );
   };
@@ -392,20 +418,23 @@ export function WorkspaceTree({
             <Icon name="more" size={14} />
           </button>
         </div>
-        {open
-          ? list.map((chapter) => (
+        {open && list.length > 0 ? (
+          <div className="ws-children">
+            {list.map((chapter) => (
               <button
                 key={chapter.id}
                 type="button"
-                className="ws-row ws-row--note ws-row--child"
+                className="ws-row ws-row--child"
                 onClick={() => onOpenChapter(notebook.id, chapter.id)}
                 aria-label={`Abrir capítulo ${noteTitle(chapter)}`}
                 title={`${chapterDate(chapter)} · ${noteTitle(chapter)}`}
               >
+                <span className="ws-note-dot" aria-hidden="true" />
                 <span className="ws-label">{noteTitle(chapter)}</span>
               </button>
-            ))
-          : null}
+            ))}
+          </div>
+        ) : null}
       </div>
     );
   };
@@ -443,33 +472,24 @@ export function WorkspaceTree({
     );
   };
 
-  const viewRows: { key: WorkspaceView; label: string; icon: "network" | "chart" | "calendar" | "trash" | "gear"; run: () => void }[] = [
-    { key: "map", label: "Mapa", icon: "network", run: () => onOpenView("map") },
-    { key: "writing", label: "Estatísticas", icon: "chart", run: () => onOpenView("writing") },
-    { key: "calendar", label: "Calendário", icon: "calendar", run: () => onOpenView("calendar") },
-    { key: "trash", label: "Lixeira", icon: "trash", run: onOpenTrash },
-  ];
+  const section = (
+    label: string,
+    visible: boolean,
+    action: ReactNode | null,
+    rows: ReactNode,
+  ) =>
+    visible ? (
+      <section className="ws-section" aria-label={label}>
+        <div className="ws-sechead">
+          <h3>{label}</h3>
+          {action}
+        </div>
+        {rows}
+      </section>
+    ) : null;
 
-  if (collapsed && onToggleCollapsed) {
-    return (
-      <div className="ws-tree ws-tree--rail">
-        <div className="ws-rail-head">
-          <button
-            type="button"
-            className="ws-brand-toggle"
-            onClick={onToggleCollapsed}
-            aria-label="Expandir menu"
-            title="Expandir menu"
-          >
-            <span className="ws-brand-mark" aria-hidden="true" />
-          </button>
-        </div>
-        <div className="ws-rail-foot">
-          <span className="ws-dot" data-state={syncState} title={syncLabel} aria-hidden="true" />
-        </div>
-      </div>
-    );
-  }
+  const accountName = account?.name?.trim() || account?.email?.trim() || "Você";
+  const homeActive = view === "notes" && !activeTag && !activeNotebookId;
 
   return (
     <div className="ws-tree">
@@ -477,82 +497,79 @@ export function WorkspaceTree({
         {onToggleCollapsed ? (
           <button
             type="button"
-            className="ws-brand-toggle"
+            className="ws-icon-btn"
             onClick={onToggleCollapsed}
             aria-label="Recolher menu"
             title="Recolher menu"
           >
-            <span className="ws-brand-mark" aria-hidden="true" />
+            <Icon name="panel" size={14} />
           </button>
-        ) : (
-          <span className="ws-brand-mark" aria-hidden="true" />
-        )}
-        <button
-          type="button"
-          className="ws-brand"
-          onClick={onOpenRecents}
-          aria-label="dyarium, ir para Recentes"
-        >
-          dyarium
-        </button>
-        <button
-          type="button"
-          className="ws-icon-btn"
-          onClick={() => searchRef.current?.focus()}
-          aria-label="Buscar"
-          title="Buscar"
-        >
-          <Icon name="search" size={14} />
-        </button>
+        ) : null}
+        <div className="ws-head-actions">
+          {notifications}
+          <button
+            ref={newRef}
+            type="button"
+            className="ws-icon-btn ws-compose"
+            onClick={(event) => openMenuAt(event, setNewMenu)}
+            aria-label="Novo"
+            title="Novo"
+            aria-haspopup="menu"
+            aria-expanded={newMenu !== null}
+          >
+            <Icon name="plus" size={14} />
+          </button>
+        </div>
       </div>
 
-      <label className="ws-search">
-        <Icon name="search" size={12} />
-        <input
-          ref={searchRef}
-          id="ws-tree-search"
-          type="search"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="Buscar"
-          aria-label="Buscar no workspace"
-        />
-        <kbd aria-hidden="true">⌘K</kbd>
-      </label>
-
-      <button
-        ref={newRef}
-        type="button"
-        className="ws-btn ws-btn--primary ws-new"
-        onClick={(event) => openMenuAt(event, setNewMenu)}
-        aria-haspopup="menu"
-        aria-expanded={newMenu !== null}
-      >
-        <Icon name="plus" size={12} />
-        <span>Novo</span>
-        <span className="ws-new-sp">
-          <Icon name="chevron" size={12} />
-        </span>
-      </button>
+      <div className="ws-search-wrap">
+        <label className="ws-search">
+          <Icon name="search" size={14} />
+          <input
+            ref={searchRef}
+            id="ws-tree-search"
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Buscar no workspace"
+            aria-label="Buscar no workspace"
+          />
+          <kbd aria-hidden="true">⌘K</kbd>
+        </label>
+      </div>
 
       <div className="ws-scroll">
-        <button
-          type="button"
-          className={
-            view === "notes" && !activeTag && !activeNotebookId
-              ? "ws-row ws-row--active ws-row--recents"
-              : "ws-row ws-row--recents"
-          }
-          onClick={onOpenRecents}
-          aria-current={view === "notes" && !activeTag && !activeNotebookId ? "page" : undefined}
-          aria-label={`Recentes, ${countLabel(entries.length, "nota", "notas")}`}
-        >
-          <span className="ws-ico">
-            <Icon name="clock" size={14} />
+        <div className={homeActive ? "ws-home ws-home--active" : "ws-home"}>
+          <button
+            type="button"
+            className="ws-home-label"
+            onClick={onOpenRecents}
+            aria-current={homeActive ? "page" : undefined}
+            aria-label={`Recentes, ${countLabel(entries.length, "nota", "notas")}`}
+          >
+            <Icon name="clock" size={16} />
+            <span className="ws-label">Recentes</span>
+            <span className="ws-count">{entries.length}</span>
+          </button>
+          <span className="ws-home-quick">
+            <button
+              type="button"
+              onClick={() => onOpenView("map")}
+              aria-label="Mapa"
+              title="Mapa"
+            >
+              <Icon name="network" size={14} />
+            </button>
+            <button
+              type="button"
+              onClick={() => onOpenView("calendar")}
+              aria-label="Calendário"
+              title="Calendário"
+            >
+              <Icon name="calendar" size={14} />
+            </button>
           </span>
-          <span className="ws-label">Recentes</span>
-          <span className="ws-count">{entries.length}</span>
-        </button>
+        </div>
 
         {searchedNotes.length > 0 ? (
           <section className="ws-section" aria-label="Notas">
@@ -566,13 +583,16 @@ export function WorkspaceTree({
                   type="button"
                   className={
                     view === "notes" && activeNoteId === entry.id
-                      ? "ws-row ws-row--note ws-search-note ws-row--active"
-                      : "ws-row ws-row--note ws-search-note"
+                      ? "ws-row ws-search-note ws-row--active"
+                      : "ws-row ws-search-note"
                   }
                   onClick={() => onOpenNote(entry.id)}
                   aria-label={`Abrir nota ${noteTitle(entry)}`}
                   title={noteTitle(entry)}
                 >
+                  <span className="ws-ico">
+                    <Icon name="doc" size={14} />
+                  </span>
                   <span className="ws-label">{noteTitle(entry)}</span>
                 </button>
               </div>
@@ -580,68 +600,65 @@ export function WorkspaceTree({
           </section>
         ) : null}
 
-        <section className="ws-section" aria-label="Cadernos">
-          <div className="ws-sechead">
-            <h3>Cadernos</h3>
+        {section(
+          "Cadernos",
+          visibleNotebooks.length > 0 || !term,
+          <button
+            type="button"
+            className="ws-add"
+            onClick={onNewNotebook}
+            aria-label="Novo caderno"
+            title="Novo caderno"
+          >
+            <Icon name="plus" size={12} />
+          </button>,
+          visibleNotebooks.map(notebookRow),
+        )}
+
+        {section(
+          "Livros",
+          visibleBooks.length > 0 || !term,
+          <button
+            type="button"
+            className="ws-add"
+            onClick={onNewBook}
+            aria-label="Novo livro"
+            title="Novo livro"
+          >
+            <Icon name="plus" size={12} />
+          </button>,
+          visibleBooks.map(bookRow),
+        )}
+
+        {section(
+          "Epubs",
+          visibleEpubs.length > 0 || !term,
+          onImportEpub ? (
             <button
               type="button"
-              className="ws-icon-btn ws-add"
-              onClick={onNewNotebook}
-              aria-label="Novo caderno"
-              title="Novo caderno"
+              className="ws-add"
+              onClick={onImportEpub}
+              aria-label="Importar EPUB"
+              title="Importar EPUB"
             >
               <Icon name="plus" size={12} />
             </button>
-          </div>
-          {visibleNotebooks.map(notebookRow)}
-        </section>
+          ) : null,
+          visibleEpubs.map(bookRow),
+        )}
 
-        <section className="ws-section" aria-label="Livros">
-          <div className="ws-sechead">
-            <h3>Livros</h3>
-            <button
-              type="button"
-              className="ws-icon-btn ws-add"
-              onClick={onNewBook}
-              aria-label="Novo livro"
-              title="Novo livro"
-            >
-              <Icon name="plus" size={12} />
-            </button>
-          </div>
-          {visibleBooks.map(bookRow)}
-        </section>
+        {section(
+          "Projetos",
+          visibleProjects.length > 0 || !term,
+          null,
+          visibleProjects.map(projectRow),
+        )}
 
-        <section className="ws-section" aria-label="Epubs">
-          <div className="ws-sechead">
-            <h3>Epubs</h3>
-            {onImportEpub ? (
-              <button
-                type="button"
-                className="ws-icon-btn ws-add"
-                onClick={onImportEpub}
-                aria-label="Importar EPUB"
-                title="Importar EPUB"
-              >
-                <Icon name="plus" size={12} />
-              </button>
-            ) : null}
-          </div>
-          {visibleEpubs.map(bookRow)}
-        </section>
-
-        <section className="ws-section" aria-label="Projetos">
-          <div className="ws-sechead">
-            <h3>Projetos</h3>
-          </div>
-          {visibleProjects.map(projectRow)}
-        </section>
-
-        <section className="ws-section" aria-label="Tags">
-          <div className="ws-sechead">
-            <h3>Tags</h3>
-          </div>
-          {visibleTags.map((tag) => {
+        {section(
+          "Tags",
+          visibleTags.length > 0 || !term,
+          null,
+          visibleTags.map((tag) => {
             const active = view === "notes" && !activeNotebookId && activeTag === tag.name;
             return (
               <div key={tag.id || tag.name} className="ws-item">
@@ -660,14 +677,14 @@ export function WorkspaceTree({
                 </button>
               </div>
             );
-          })}
-        </section>
+          }),
+        )}
 
-        <section className="ws-section" aria-label="Visões">
-          <div className="ws-sechead">
-            <h3>Visões</h3>
-          </div>
-          {viewRows.map((row) => {
+        {section(
+          "Visões",
+          visibleViews.length > 0 || !term,
+          null,
+          visibleViews.map((row) => {
             const active = view === row.key;
             return (
               <div key={row.key} className="ws-item">
@@ -684,8 +701,8 @@ export function WorkspaceTree({
                 </button>
               </div>
             );
-          })}
-        </section>
+          }),
+        )}
 
         {nothingMatches ? <p className="ws-tree-empty">Nada aqui</p> : null}
       </div>
@@ -699,8 +716,14 @@ export function WorkspaceTree({
           aria-label={`Cofre: ${syncLabel}`}
           title={syncLabel}
         >
+          <span className="ws-avatar" aria-hidden="true">
+            {accountInitial(accountName)}
+          </span>
+          <span className="ws-account">{accountName}</span>
           <span className="ws-dot" aria-hidden="true" />
-          <span>{syncLabel}</span>
+          {syncLabel && syncLabel !== accountName ? (
+            <span className="ws-sync-label">{syncLabel}</span>
+          ) : null}
         </button>
         <div className="ws-foot-actions">
           <button
@@ -712,7 +735,6 @@ export function WorkspaceTree({
           >
             <Icon name="gear" size={14} />
           </button>
-          {notifications}
         </div>
       </div>
 

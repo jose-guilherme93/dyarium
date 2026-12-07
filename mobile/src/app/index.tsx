@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useObserve } from 'expo-observe';
 import * as Haptics from 'expo-haptics';
 import { push } from '@/services/appNavigation';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -180,6 +181,12 @@ export default function NotebookScreen() {
     useSettings();
   const drive = useDrive();
   useRenderCount('NotebookScreen');
+  // Expo Observe: a home e a tela de entrada do app. O TTI so fecha quando o
+  // SQLite respondeu (ou falhou) e a lista deixou de ser esqueleto.
+  const { markInteractive } = useObserve();
+  useEffect(() => {
+    if (ready) markInteractive();
+  }, [ready, markInteractive]);
   // Trabalho pesado em andamento por nota: o card mostra icone e porcentagem.
   const activities = useActivities();
   const busyByNote = useMemo(() => {

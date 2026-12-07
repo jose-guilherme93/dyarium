@@ -494,6 +494,7 @@ export function WorkspacePage({
           {entryTags.length > 2 ? <span className="ws-chip">+{entryTags.length - 2}</span> : null}
         </span>
         <span className="ws-row-date ws-mono">{formatShortDate(noteDate(entry))}</span>
+        <span className="ws-row-words ws-mono">{entry.word_count ?? 0}</span>
         <button
           type="button"
           className="ws-row-more"

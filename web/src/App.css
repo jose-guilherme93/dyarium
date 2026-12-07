@@ -4312,10 +4312,10 @@
     height: var(--dy-control-md);
     padding: 0 var(--dy-control-pad-sm);
     gap: var(--dy-space-4);
-    font-size: 10px;
+    font-size: 11px;
     font-weight: 500;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
+    letter-spacing: 0;
+    text-transform: none;
   }
 
   .mobile-bar-title {
@@ -13433,6 +13433,41 @@ button.save-glyph:focus-visible {
   border-bottom: 1px solid var(--dy-line);
   background: var(--dy-surface);
   z-index: var(--dy-layer-toolbar);
+}
+
+/* Abridor da navegacao quando ela esta recolhida: a unica entrada de volta. */
+.app-bar-open {
+  width: 28px;
+  height: 28px;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: var(--dy-radius-control);
+  background: transparent;
+  color: var(--dy-text-muted);
+  cursor: pointer;
+}
+
+.app-bar-open:hover {
+  background: var(--dy-surface-raised);
+  color: var(--dy-text);
+}
+
+.app-bar-open:focus-visible {
+  outline: var(--dy-focus-width) solid var(--dy-primary);
+  outline-offset: var(--dy-focus-offset);
+}
+
+/* Icone da pagina antes da trilha, como no topo do prototipo. */
+.app-bar-page-icon {
+  width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: var(--dy-text-muted);
 }
 
 .app-bar-title {

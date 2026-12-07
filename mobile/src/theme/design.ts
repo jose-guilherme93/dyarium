@@ -161,7 +161,7 @@ export const designMeter = {
 export const designRow = {
   touch: 44,
   dense: 26,
-  list: 44,
+  list: 40,
 } as const;
 
 export const designChip = {
@@ -218,7 +218,7 @@ export const designLayout = {
   page: 420,
   measure: 58,
   gutter: 24,
-  sidebar: 238,
+  sidebar: 292,
   rail: 34,
   toolbar: 34,
   appbar: 44,

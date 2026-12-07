@@ -3,26 +3,30 @@
    dos tokens --dy-*. */
 
 .app.app--workspace {
-  grid-template-columns: var(--dy-sidebar) 1fr;
+  grid-template-columns: var(--dy-sidebar) minmax(0, 1fr);
 }
 
-.app.app--workspace.app--collapsed {
-  grid-template-columns: var(--dy-rail) 1fr;
-}
-
-.app.app--workspace.app--collapsed .workspace {
+.app.app--workspace .workspace {
   grid-column: 2;
 }
 
-.app.app--workspace.app--collapsed .sidebar {
-  width: var(--dy-rail);
+/* Recolher no desktop nao deixa trilho: a coluna some e a barra do app abre
+   de novo. */
+.app.app--workspace.app--collapsed {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.app.app--workspace.app--collapsed .workspace {
+  grid-column: 1;
 }
 
 @media (max-width: 900px) {
+  .app.app--workspace,
   .app.app--workspace.app--collapsed {
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .app.app--workspace .workspace,
   .app.app--workspace.app--collapsed .workspace {
     grid-column: 1;
   }
@@ -32,6 +36,7 @@
   padding: 0;
   gap: 0;
   background: var(--dy-surface-alt);
+  border-right: 1px solid var(--dy-line);
 }
 
 .ws-tree {
@@ -43,105 +48,30 @@
   font-size: 12px;
 }
 
+/* ---------- topo: recolher, notificacoes e composicao ---------- */
+
 .ws-head {
   height: var(--dy-appbar);
   flex: 0 0 var(--dy-appbar);
   display: flex;
   align-items: center;
-  gap: var(--dy-space-4);
-  padding: 0 var(--dy-space-6) 0 var(--dy-space-12);
-  border-bottom: 1px solid var(--dy-line);
+  gap: var(--dy-space-2);
+  padding: 0 var(--dy-space-8);
 }
 
-.ws-brand {
-  border: 0;
-  background: transparent;
-  color: var(--dy-text);
-  display: inline-flex;
-  align-items: center;
-  padding: 0;
-  font: 600 13px/1 var(--dy-font-sans);
-  letter-spacing: -0.01em;
-  cursor: pointer;
-}
-
-.ws-brand-toggle {
-  width: 24px;
-  height: 24px;
-  flex: 0 0 24px;
-  display: inline-grid;
-  place-items: center;
-  padding: 0;
-  border: 0;
-  border-radius: var(--dy-radius-control);
-  background: transparent;
-  color: var(--dy-text);
-  cursor: pointer;
-}
-
-.ws-brand-toggle:hover {
-  background: var(--dy-surface-raised);
-}
-
-.ws-tree--rail {
-  align-items: center;
-}
-
-.ws-rail-head {
-  width: 100%;
-  height: var(--dy-appbar);
-  flex: 0 0 var(--dy-appbar);
+.ws-head-actions {
   display: flex;
   align-items: center;
-  justify-content: center;
-  border-bottom: 1px solid var(--dy-line);
-}
-
-.ws-rail-foot {
-  width: 100%;
-  margin-top: auto;
-  padding: var(--dy-space-8) 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-top: 1px solid var(--dy-line);
-}
-
-.ws-rail-foot .ws-dot[data-state="warn"] {
-  background: var(--dy-warning);
-}
-
-.ws-rail-foot .ws-dot[data-state="busy"] {
-  background: var(--dy-info);
-}
-
-.ws-rail-foot .ws-dot[data-state="local"] {
-  background: var(--dy-text-muted);
-}
-
-.ws-brand-mark {
-  width: 14px;
-  height: 14px;
-  border: 1.5px solid currentColor;
-  border-radius: 2px;
-  position: relative;
-}
-
-.ws-brand-mark::after {
-  content: "";
-  position: absolute;
-  left: 3px;
-  top: 2px;
-  bottom: 2px;
-  width: 1px;
-  background: currentColor;
+  gap: var(--dy-space-2);
+  margin-left: auto;
 }
 
 .ws-icon-btn {
-  width: var(--dy-control-sm);
-  height: var(--dy-control-sm);
+  width: calc(var(--dy-control-sm) + var(--dy-space-4));
+  height: calc(var(--dy-control-sm) + var(--dy-space-4));
   display: inline-grid;
   place-items: center;
+  flex: 0 0 auto;
   padding: 0;
   border: 0;
   border-radius: var(--dy-radius-control);
@@ -155,27 +85,74 @@
   color: var(--dy-text);
 }
 
-.ws-head .ws-icon-btn {
-  margin-left: auto;
+.ws-icon-btn:focus-visible {
+  outline: var(--dy-focus-width) solid var(--dy-primary);
+  outline-offset: var(--dy-focus-offset);
+}
+
+/* O sino entra como item do topo; o popover nasce fora do fluxo e abre logo
+   abaixo da linha de icones. */
+.ws-head .notifications-root {
+  display: contents;
+}
+
+.ws-head .notifications-menu {
+  position: relative;
+  display: flex;
+}
+
+.ws-head .notifications-menu .icon-button {
+  width: calc(var(--dy-control-sm) + var(--dy-space-4));
+  height: calc(var(--dy-control-sm) + var(--dy-space-4));
+  padding: 0;
+  border: 0;
+  border-radius: var(--dy-radius-control);
+  background: transparent;
+  color: var(--dy-text-muted);
+}
+
+.ws-head .notifications-menu .icon-button:hover {
+  background: var(--dy-surface-raised);
+  color: var(--dy-text);
+}
+
+.ws-head .notifications-popover {
+  position: fixed;
+  top: calc(var(--dy-appbar) + var(--dy-space-4));
+  left: var(--dy-space-8);
+  right: auto;
+  bottom: auto;
+  width: min(276px, calc(100vw - var(--dy-space-16)));
+  z-index: var(--dy-layer-sheet);
+  background: var(--dy-surface-raised);
+  border: 1px solid var(--dy-line);
+  border-radius: var(--dy-radius-surface);
+  box-shadow: none;
+}
+
+/* ---------- busca ---------- */
+
+.ws-search-wrap {
+  flex: none;
+  padding: 0 var(--dy-space-8) var(--dy-space-8);
 }
 
 .ws-search {
-  margin: var(--dy-space-6) var(--dy-space-8);
-  height: var(--dy-control-md);
-  flex: 0 0 var(--dy-control-md);
+  height: var(--dy-control-lg);
   display: flex;
   align-items: center;
-  gap: var(--dy-space-6);
-  padding: 0 var(--dy-control-pad-sm);
-  border: 1px solid var(--dy-line);
-  border-radius: var(--dy-radius-control);
+  gap: var(--dy-space-8);
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: var(--dy-radius-surface);
   background: var(--dy-surface);
   color: var(--dy-text-muted);
   cursor: text;
 }
 
 .ws-search:focus-within {
-  border-color: var(--dy-primary);
+  border-color: var(--dy-line);
+  color: var(--dy-text);
 }
 
 .ws-search input {
@@ -185,7 +162,7 @@
   outline: 0;
   background: transparent;
   color: var(--dy-text);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .ws-search input::placeholder {
@@ -193,117 +170,131 @@
 }
 
 .ws-search kbd {
-  font: 10px var(--dy-font-mono);
-  border: 1px solid var(--dy-line);
-  border-radius: var(--dy-radius-control);
+  flex: none;
   padding: 1px 4px;
-  color: var(--dy-text-muted);
-}
-
-.ws-btn {
-  height: var(--dy-control-md);
-  padding: 0 var(--dy-control-pad-md);
   border: 1px solid var(--dy-line);
   border-radius: var(--dy-radius-control);
-  background: var(--dy-surface);
-  color: var(--dy-text);
-  font: 500 10px/1 var(--dy-font-sans);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--dy-space-4);
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.ws-btn:hover {
-  border-color: var(--dy-text-muted);
-}
-
-.ws-btn--primary {
-  background: var(--dy-primary);
-  border-color: var(--dy-primary);
-  color: var(--dy-on-primary);
-}
-
-.ws-btn--primary:hover {
-  filter: brightness(1.06);
-}
-
-.ws-btn--sm {
-  height: 24px;
-  padding: 0 var(--dy-control-pad-sm);
-}
-
-.ws-btn--danger {
-  color: var(--dy-danger);
-  border-color: var(--dy-danger);
-}
-
-.ws-btn--ghost {
-  border-color: transparent;
-  background: transparent;
   color: var(--dy-text-muted);
+  font: 9px var(--dy-font-mono);
+  letter-spacing: 0.02em;
 }
 
-.ws-btn--ghost:hover {
-  background: var(--dy-surface-raised);
-  color: var(--dy-text);
-}
-
-.ws-btn:disabled {
-  opacity: var(--dy-state-disabled);
-  cursor: default;
-}
-
-.ws-new {
-  width: calc(100% - var(--dy-space-16));
-  margin: 0 var(--dy-space-8) var(--dy-space-6);
-  justify-content: flex-start;
-}
-
-.ws-new-sp {
-  margin-left: auto;
-  display: inline-flex;
-}
+/* ---------- rolagem: inicio, secoes e linhas ---------- */
 
 .ws-scroll {
   flex: 1;
-  overflow: auto;
-  padding: var(--dy-space-2) var(--dy-space-6) var(--dy-space-6);
   min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: var(--dy-space-2) var(--dy-space-8) var(--dy-space-12);
+}
+
+.ws-home {
+  display: flex;
+  align-items: center;
+  gap: var(--dy-space-2);
+  min-height: var(--dy-control-lg);
+  margin-bottom: var(--dy-space-2);
+  padding: 2px 4px 2px 6px;
+  border-radius: var(--dy-radius-surface);
+}
+
+.ws-home:hover,
+.ws-home--active {
+  background: var(--dy-surface-raised);
+}
+
+.ws-home-label {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--dy-space-8);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--dy-text);
+  font: 500 13px/1.32 var(--dy-font-sans);
+  text-align: left;
+  cursor: pointer;
+}
+
+.ws-home-label .dy-icon {
+  color: var(--dy-text);
+}
+
+.ws-home-quick {
+  display: inline-flex;
+  flex: none;
+  gap: var(--dy-space-2);
+}
+
+.ws-home-quick button {
+  width: calc(var(--dy-control-sm) + var(--dy-space-4));
+  height: calc(var(--dy-control-sm) + var(--dy-space-4));
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--dy-radius-control);
+  background: transparent;
+  color: var(--dy-text-muted);
+  cursor: pointer;
+}
+
+.ws-home-quick button:hover {
+  background: var(--dy-surface-alt);
+  color: var(--dy-text);
 }
 
 .ws-section {
-  margin: 0;
+  margin: var(--dy-space-16) 0 0;
 }
 
 .ws-sechead {
   display: flex;
   align-items: center;
   gap: var(--dy-space-4);
-  height: var(--dy-control-md);
-  margin-top: var(--dy-space-2);
-  padding: 0 var(--dy-space-6) 0 var(--dy-space-8);
+  height: 28px;
+  padding: 0 6px 0 8px;
   color: var(--dy-text-muted);
+  font-size: 12px;
+  font-weight: 500;
 }
 
 .ws-sechead h3 {
+  flex: 1;
+  min-width: 0;
   margin: 0;
-  font: 500 10px/1 var(--dy-font-sans);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  font: inherit;
+  letter-spacing: 0;
+  text-transform: none;
 }
 
-.ws-sechead .ws-add {
-  margin-left: auto;
+.ws-add {
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: var(--dy-radius-control);
+  background: transparent;
+  color: var(--dy-text-muted);
   opacity: 0;
+  cursor: pointer;
+  transition: opacity var(--dy-motion-fast) var(--dy-motion-ease);
 }
 
-.ws-sechead:hover .ws-add,
+.ws-section:hover .ws-add,
 .ws-sechead:focus-within .ws-add {
   opacity: 1;
+}
+
+.ws-add:hover {
+  background: var(--dy-surface-raised);
+  color: var(--dy-text);
 }
 
 .ws-item {
@@ -311,13 +302,18 @@
 }
 
 .ws-row {
-  min-height: var(--dy-row-dense);
+  width: 100%;
+  min-height: var(--dy-control-lg);
   display: flex;
   align-items: center;
-  gap: var(--dy-space-4);
-  border-radius: var(--dy-radius-control);
-  padding-right: var(--dy-space-2);
+  gap: var(--dy-space-6);
+  padding: 2px 6px;
+  border: 0;
+  border-radius: var(--dy-radius-surface);
+  background: transparent;
   color: var(--dy-text);
+  font: inherit;
+  text-align: left;
   position: relative;
   cursor: pointer;
   user-select: none;
@@ -335,27 +331,29 @@
   content: "";
   position: absolute;
   left: 0;
-  top: 3px;
-  bottom: 3px;
+  top: 6px;
+  bottom: 6px;
   width: var(--dy-state-bar);
   border-radius: 1px;
   background: var(--dy-primary);
 }
 
 .ws-chev {
-  width: var(--dy-tree-cell);
-  height: var(--dy-control-md);
-  flex: 0 0 var(--dy-tree-cell);
-  display: inline-grid;
+  width: 18px;
+  height: 22px;
+  flex: 0 0 18px;
+  display: grid;
   place-items: center;
   padding: 0;
   border: 0;
+  border-radius: var(--dy-radius-control);
   background: transparent;
   color: var(--dy-text-muted);
   cursor: pointer;
 }
 
 .ws-chev--static {
+  visibility: hidden;
   cursor: default;
 }
 
@@ -371,23 +369,31 @@
 .ws-main {
   flex: 1;
   min-width: 0;
-  height: 100%;
   display: flex;
   align-items: center;
-  gap: var(--dy-space-4);
+  gap: var(--dy-space-8);
+  height: 100%;
   padding: 0;
   border: 0;
   background: transparent;
   color: inherit;
+  font: inherit;
   text-align: left;
   cursor: pointer;
-  font: inherit;
 }
 
 .ws-ico {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  display: grid;
+  place-items: center;
   color: var(--dy-text-muted);
-  display: inline-flex;
-  flex: 0 0 14px;
+}
+
+.ws-row:hover .ws-ico,
+.ws-row--active .ws-ico {
+  color: var(--dy-text);
 }
 
 .ws-label {
@@ -396,45 +402,26 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-size: 13px;
+  font-weight: 500;
 }
 
 .ws-count {
-  font: 10.5px var(--dy-font-mono);
-  font-variant-numeric: tabular-nums;
-  color: var(--dy-text-muted);
   flex: 0 0 auto;
-}
-
-.ws-row--recents {
-  padding-left: var(--dy-space-8);
-}
-
-.ws-row--child {
-  padding-left: 34px;
-}
-
-.ws-row--note {
   color: var(--dy-text-muted);
-}
-
-.ws-search-note {
-  width: 100%;
-  text-align: left;
-}
-
-.ws-row--note .ws-label {
-  color: var(--dy-text);
-  font-size: 12px;
+  font: 10px/1 var(--dy-font-mono);
+  letter-spacing: 0.02em;
 }
 
 .ws-act {
-  width: 18px;
-  height: var(--dy-control-sm);
-  flex: 0 0 18px;
-  display: inline-grid;
+  width: 22px;
+  height: 22px;
+  display: grid;
   place-items: center;
+  flex: 0 0 22px;
   padding: 0;
   border: 0;
+  border-radius: var(--dy-radius-control);
   background: transparent;
   color: var(--dy-text-muted);
   opacity: 0;
@@ -442,38 +429,81 @@
 }
 
 .ws-row:hover .ws-act,
+.ws-row--active .ws-act,
 .ws-row:focus-within .ws-act {
   opacity: 1;
 }
 
 .ws-act:hover {
+  background: var(--dy-surface-raised);
+  color: var(--dy-text);
+}
+
+/* Notas e capitulos abaixo do caderno: um degrau de recuo e um ponto. */
+.ws-children {
+  padding-left: 18px;
+}
+
+.ws-row--child {
+  min-height: var(--dy-control-lg);
+  padding: 2px 6px 2px 4px;
+}
+
+.ws-row--child .ws-label {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--dy-text-muted);
+}
+
+.ws-row--child:hover .ws-label,
+.ws-row--child.ws-row--active .ws-label {
+  color: var(--dy-text);
+}
+
+.ws-note-dot {
+  width: 4px;
+  height: 4px;
+  margin: 0 5px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--dy-text-muted);
+  opacity: 0.7;
+}
+
+.ws-search-note .ws-label {
+  font-size: 12.5px;
   color: var(--dy-text);
 }
 
 .ws-tree-empty {
   margin: 0;
-  padding: var(--dy-space-16) var(--dy-space-4);
+  padding: var(--dy-space-16) var(--dy-space-8);
   color: var(--dy-text-muted);
   font-size: 12px;
 }
 
+/* ---------- pe: conta, sincronizacao e configuracoes ---------- */
+
 .ws-foot {
-  border-top: 1px solid var(--dy-line);
-  padding: var(--dy-space-6) var(--dy-space-8);
   flex: 0 0 auto;
   display: flex;
-  flex-direction: column;
+  align-items: center;
   gap: var(--dy-space-2);
+  padding: var(--dy-space-6) var(--dy-space-8);
+  padding-bottom: calc(var(--dy-space-6) + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--dy-line);
 }
 
 .ws-sync {
+  flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
-  gap: var(--dy-space-6);
-  width: 100%;
-  height: 24px;
+  gap: 7px;
+  height: var(--dy-control-lg);
   padding: 0 var(--dy-space-4);
   border: 0;
+  border-radius: var(--dy-radius-control);
   background: transparent;
   color: var(--dy-text-muted);
   font-size: 11px;
@@ -482,7 +512,40 @@
 }
 
 .ws-sync:hover {
+  background: var(--dy-surface-raised);
   color: var(--dy-text);
+}
+
+.ws-avatar {
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  flex: 0 0 20px;
+  border-radius: 50%;
+  background: var(--dy-primary-soft);
+  color: var(--dy-primary);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.ws-account {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+}
+
+.ws-sync-label {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 96px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
 }
 
 .ws-dot {
@@ -509,18 +572,14 @@
   display: flex;
   align-items: center;
   gap: var(--dy-space-2);
+  flex: none;
 }
 
-/* A arvore recorta o que passa da coluna, e o popover do sino nasce fora do
-   fluxo: sem prender a janela ele abria abaixo da dobra e o clique nao mostrava
-   nada. Aqui ele abre acima do rodape, como no layout antigo. */
-.ws-foot .notifications-popover {
-  position: fixed;
-  top: auto;
-  right: auto;
-  bottom: calc(80px + env(safe-area-inset-bottom, 0px));
-  left: 12px;
-  width: min(300px, calc(100vw - 24px));
+@media (hover: none) {
+  .ws-add,
+  .ws-act {
+    opacity: 1;
+  }
 }
 
 @media (max-width: 900px) {
@@ -530,7 +589,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ws-chev .dy-icon {
+  .ws-chev .dy-icon,
+  .ws-add {
     transition: none;
   }
 }
