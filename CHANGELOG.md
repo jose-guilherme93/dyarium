@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.15.3](https://github.com/jose-guilherme93/dyarium/compare/v0.15.2...v0.15.3) (2026-12-07)
+
+
+### Bug Fixes
+
+* **mobile:** corrigir fields do Drive e sair da conta ([4246640](https://github.com/jose-guilherme93/dyarium/commit/4246640bd404e9d8a312b9c4e03a262bd1194f5e))
+* **mobile:** corrigir fields do Drive e sair da conta ([ac838be](https://github.com/jose-guilherme93/dyarium/commit/ac838be0093243229f461f430d5665eccbdf7837))
+
 ## [0.15.2](https://github.com/jose-guilherme93/dyarium/compare/v0.15.1...v0.15.2) (2026-12-07)
 
 
