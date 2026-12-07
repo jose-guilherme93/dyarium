@@ -28,8 +28,9 @@ export const MAX_NOTES = 50_000;
 export const MAX_NOTEBOOKS = 20_000;
 export const MAX_SEGMENTS = 20_000;
 export const MAX_ANALYSES = 50_000;
-export const MAX_TEXT = 2 * 1024 * 1024;
-export const MAX_TITLE = 512;
+/** O retrato inteiro ja e limitado a 64 MiB; o limite por texto acompanha. */
+export const MAX_TEXT = 16 * 1024 * 1024;
+export const MAX_TITLE = 4096;
 
 const ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
@@ -147,26 +148,31 @@ function bad(message = 'retrato do cofre invalido'): never {
   throw new SnapshotError(message);
 }
 
-function isoDate(value: unknown): string {
-  if (typeof value !== 'string' || value.length === 0 || value.length > 64) bad();
-  if (!Number.isFinite(Date.parse(value))) bad();
+function isoDate(value: unknown, field = 'data'): string {
+  if (typeof value !== 'string' || value.length === 0 || value.length > 64) {
+    bad(`retrato do cofre invalido: campo ${field}`);
+  }
+  if (!Number.isFinite(Date.parse(value))) bad(`retrato do cofre invalido: campo ${field}`);
   return value;
 }
 
+/** `null` no JSON do web significa "sem valor"; nao invalida o cofre inteiro. */
 function safeText(value: unknown, max: number): string | undefined {
-  if (value === undefined) return undefined;
+  if (value === undefined || value === null) return undefined;
   if (typeof value !== 'string' || value.length > max) bad();
   return value;
 }
 
 function safeOptionalString(value: unknown, max: number): string | undefined {
-  if (value === undefined) return undefined;
+  if (value === undefined || value === null) return undefined;
   if (typeof value !== 'string' || value.length > max || CONTROL.test(value)) bad();
   return value;
 }
 
-function safeId(value: unknown): string {
-  if (typeof value !== 'string' || !ID.test(value) || value.includes('..')) bad();
+function safeId(value: unknown, field = 'id'): string {
+  if (typeof value !== 'string' || !ID.test(value) || value.includes('..')) {
+    bad(`retrato do cofre invalido: campo ${field}`);
+  }
   return value;
 }
 
@@ -174,23 +180,29 @@ function parseNote(raw: unknown): VaultSnapshotNote {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) bad();
   const item = raw as Record<string, unknown>;
   const tags = item.tags;
-  if (tags !== undefined) {
+  if (tags !== undefined && tags !== null) {
     if (!Array.isArray(tags) || tags.length > 100) bad();
     for (const tag of tags) {
       if (typeof tag !== 'string' || tag.length === 0 || tag.length > 64 || CONTROL.test(tag)) bad();
     }
   }
-  if (item.archived !== undefined && typeof item.archived !== 'boolean') bad();
+  if (item.archived !== undefined && item.archived !== null && typeof item.archived !== 'boolean') {
+    bad();
+  }
   return {
     id: safeId(item.id),
     title: safeOptionalString(item.title, MAX_TITLE) ?? '',
-    recordedAt: isoDate(item.recordedAt),
-    updatedAt: isoDate(item.updatedAt),
-    ...(item.notebookId !== undefined ? { notebookId: safeId(item.notebookId) } : {}),
-    ...(tags !== undefined ? { tags: tags as string[] } : {}),
-    ...(item.archived !== undefined ? { archived: item.archived as boolean } : {}),
-    ...(item.icon !== undefined ? { icon: safeOptionalString(item.icon, 16) } : {}),
-    ...(item.author !== undefined ? { author: safeOptionalString(item.author, 32) } : {}),
+    recordedAt: isoDate(item.recordedAt, 'recordedAt'),
+    updatedAt: isoDate(item.updatedAt, 'updatedAt'),
+    ...(item.notebookId !== undefined && item.notebookId !== null
+      ? { notebookId: safeId(item.notebookId, 'notebookId') }
+      : {}),
+    ...(tags !== undefined && tags !== null ? { tags: tags as string[] } : {}),
+    ...(item.archived !== undefined && item.archived !== null
+      ? { archived: item.archived as boolean }
+      : {}),
+    ...(item.icon !== undefined ? { icon: safeOptionalString(item.icon, 64) } : {}),
+    ...(item.author !== undefined ? { author: safeOptionalString(item.author, 128) } : {}),
     ...(item.text !== undefined ? { text: safeText(item.text, MAX_TEXT) } : {}),
   };
 }
@@ -385,13 +397,13 @@ export function notebookFromState(notebook: VaultStateNotebook): Notebook {
 }
 
 function optionalNumber(value: unknown, max: number): number | undefined {
-  if (value === undefined) return undefined;
+  if (value === undefined || value === null) return undefined;
   if (typeof value !== 'number' || !Number.isFinite(value) || Math.abs(value) > max) bad();
   return value;
 }
 
 function parseSegments(raw: unknown): TranscriptSegment[] | undefined {
-  if (raw === undefined) return undefined;
+  if (raw === undefined || raw === null) return undefined;
   if (!Array.isArray(raw) || raw.length > MAX_SEGMENTS) bad();
   for (const item of raw) {
     if (typeof item !== 'object' || item === null || Array.isArray(item)) bad();
@@ -404,13 +416,13 @@ function parseSegments(raw: unknown): TranscriptSegment[] | undefined {
 }
 
 function transcriptStatus(value: unknown): TranscriptStatus | undefined {
-  if (value === undefined) return undefined;
+  if (value === undefined || value === null) return undefined;
   if (value === 'pending' || value === 'ready' || value === 'failed') return value;
   bad();
 }
 
 function transcriptOrigin(value: unknown): TranscriptOrigin | undefined {
-  if (value === undefined) return undefined;
+  if (value === undefined || value === null) return undefined;
   if (value === 'local' || value === 'server' || value === 'provider') return value;
   bad();
 }
@@ -418,7 +430,13 @@ function transcriptOrigin(value: unknown): TranscriptOrigin | undefined {
 function parseStateNote(raw: unknown): VaultStateNote {
   const base = parseNote(raw);
   const item = raw as Record<string, unknown>;
-  if (item.hasTranscript !== undefined && typeof item.hasTranscript !== 'boolean') bad();
+  if (
+    item.hasTranscript !== undefined &&
+    item.hasTranscript !== null &&
+    typeof item.hasTranscript !== 'boolean'
+  ) {
+    bad();
+  }
   return {
     ...base,
     ...(item.transcript !== undefined ? { transcript: safeText(item.transcript, MAX_TEXT) } : {}),
@@ -458,7 +476,9 @@ function parseStateNote(raw: unknown): VaultStateNote {
     ...(item.chapterNotes !== undefined
       ? { chapterNotes: safeText(item.chapterNotes, MAX_TEXT) }
       : {}),
-    ...(item.parentId !== undefined ? { parentId: safeId(item.parentId) } : {}),
+    ...(item.parentId !== undefined && item.parentId !== null
+      ? { parentId: safeId(item.parentId, 'parentId') }
+      : {}),
   };
 }
 
