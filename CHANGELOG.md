@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.16.1](https://github.com/jose-guilherme93/dyarium/compare/v0.16.0...v0.16.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* **mobile:** midia ausente nao bloqueia a nota e sync a cada 5 min ([f4ca2cd](https://github.com/jose-guilherme93/dyarium/commit/f4ca2cd3d9eacc87c9eed74e7f25cdbbc5383453))
+* **mobile:** nao perder nota quando a midia local sumiu ([4f0d18e](https://github.com/jose-guilherme93/dyarium/commit/4f0d18e2bde9a73c2789388ebb05240bf5f2c015))
+
 ## [0.16.0](https://github.com/jose-guilherme93/dyarium/compare/v0.15.4...v0.16.0) (2026-12-07)
 
 
