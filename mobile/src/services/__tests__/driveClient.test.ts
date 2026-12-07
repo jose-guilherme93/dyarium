@@ -399,4 +399,38 @@ describe('falha 403', () => {
       message: 'Drive HTTP 403 (accessNotConfigured)',
     });
   });
+
+  it('politica da conta aparece com o motivo', async () => {
+    const client = makeClient(jest.fn(async () => forbidden('domainPolicy')));
+    await expect(client.findChild('folder-1', 'Dyarium')).rejects.toMatchObject({
+      kind: 'http',
+      status: 403,
+      message: 'Drive HTTP 403 (domainPolicy)',
+    });
+  });
+});
+
+describe('falha HTTP sem 403', () => {
+  it('404 de pasta sumida aparece com o status', async () => {
+    const client = makeClient(jest.fn(async () => response({}, { status: 404 })));
+    await expect(client.findChild('folder-1', 'Dyarium')).rejects.toMatchObject({
+      kind: 'http',
+      status: 404,
+      message: 'Drive HTTP 404',
+    });
+  });
+
+  it('429 depois das tentativas aparece com o status', async () => {
+    const fetcher = jest.fn(async () => response({}, { status: 429 }));
+    const client = new DriveClient(jest.fn(async () => 'token-1'), {
+      fetchImpl: fetcher as unknown as typeof fetch,
+      sleep: async () => undefined,
+    });
+
+    await expect(client.findChild('folder-1', 'Dyarium')).rejects.toMatchObject({
+      kind: 'http',
+      status: 429,
+      message: 'Drive HTTP 429',
+    });
+  });
 });

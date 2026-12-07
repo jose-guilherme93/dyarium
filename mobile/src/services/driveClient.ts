@@ -105,24 +105,24 @@ export class DriveClient {
     this.sleepImpl = options.sleep ?? wait;
   }
 
-  private failure(status: number): DriveError {
-    if (status === 401) {
-      return new DriveError('auth', 'o Google recusou a sessao do Drive', status);
-    }
-    return new DriveError('http', 'o Drive respondeu com erro', status);
-  }
-
   /**
-   * Falha com o motivo do Drive. 403 por escopo vira `auth`: o token atual nao
-   * vale para esta operacao e o app precisa pedir autorizacao de novo.
+   * Falha com status e motivo do Drive. O status sempre entra na mensagem:
+   * "o Drive respondeu com erro" sozinho nao diz se e pasta sumida (404),
+   * limite (429), politica da conta (403) ou servidor (5xx).
    */
   private async failureFor(res: Response): Promise<DriveError> {
-    if (res.status !== 403) return this.failure(res.status);
     const reason = await readReason(res);
-    if (reason && SCOPE_REASONS.has(reason)) {
+    if (res.status === 401) {
+      return new DriveError('auth', 'o Google recusou a sessao do Drive', 401);
+    }
+    if (res.status === 403 && reason && SCOPE_REASONS.has(reason)) {
       return new DriveError('auth', 'o Google precisa de uma nova autorizacao', 403);
     }
-    return new DriveError('http', reason ? `Drive HTTP 403 (${reason})` : 'Drive HTTP 403', 403);
+    return new DriveError(
+      'http',
+      reason ? `Drive HTTP ${res.status} (${reason})` : `Drive HTTP ${res.status}`,
+      res.status,
+    );
   }
 
   /**
@@ -173,7 +173,7 @@ export class DriveClient {
     try {
       return (await res.json()) as T;
     } catch {
-      throw new DriveError('http', 'o Drive devolveu uma resposta inesperada', res.status);
+      throw new DriveError('http', `Drive HTTP ${res.status} (resposta inesperada)`, res.status);
     }
   }
 
