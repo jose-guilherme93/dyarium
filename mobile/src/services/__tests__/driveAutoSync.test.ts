@@ -81,6 +81,33 @@ describe('envio automatico do Drive', () => {
     stop();
   });
 
+  it('reenvia a cada cinco minutos enquanto o app esta ativo', async () => {
+    const stop = startDriveAutoSync();
+    mockAppListeners.forEach((listener) => listener('active'));
+    await jest.advanceTimersByTimeAsync(0);
+    mockOpenVault.mockClear();
+
+    await jest.advanceTimersByTimeAsync(5 * 60_000);
+    await jest.advanceTimersByTimeAsync(10);
+
+    expect(mockOpenVault).toHaveBeenCalledTimes(1);
+    expect(mockOpenVault).toHaveBeenCalledWith({ apply: true });
+    stop();
+  });
+
+  it('para o envio periodico quando o app vai para segundo plano', async () => {
+    const stop = startDriveAutoSync();
+    mockAppListeners.forEach((listener) => listener('active'));
+    await jest.advanceTimersByTimeAsync(0);
+    mockAppListeners.forEach((listener) => listener('background'));
+    mockOpenVault.mockClear();
+
+    await jest.advanceTimersByTimeAsync(5 * 60_000);
+
+    expect(mockOpenVault).not.toHaveBeenCalled();
+    stop();
+  });
+
   it('sem sessao conectada nao toca no Drive nem apaga nada', async () => {
     mockSessionState.mockReturnValue('expired');
     scheduleDriveSync(false);

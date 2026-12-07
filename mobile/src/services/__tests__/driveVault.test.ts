@@ -145,6 +145,7 @@ jest.mock('../files', () => ({
   sessionDirectory: jest.fn(() => ({})),
   sessionDirUri: jest.fn((id: string) => `file:///recordings/${id}`),
   sessionFiles: jest.fn((id: string) => mockSessionFiles.get(id) ?? []),
+  fileHasBytes: jest.fn((uri: string) => mockFileBytes.has(uri)),
   readFileBytes: jest.fn(async (uri: string) => {
     const bytes = mockFileBytes.get(uri);
     if (!bytes) throw new Error('arquivo ausente');
@@ -993,6 +994,32 @@ describe('retrato v2 no Drive', () => {
     expect(text).toContain('attachment:att_foto');
     expect(text).toContain(`attachment:${audioId}`);
     expect(text).not.toContain('local:');
+  });
+
+  it('envia a nota mesmo quando a midia restaurada nao existe no aparelho', async () => {
+    mockLocal.notes.set(
+      'n1',
+      recording({
+        title: 'restaurada',
+        text: 'antes ![foto](local:foto.jpg) depois',
+        filePath: 'file:///files/rec-antiga',
+      }),
+    );
+    // A pasta antiga foi restaurada, mas o arquivo em si nao veio junto.
+    mockSessionFiles.set('n1', [
+      { name: 'foto.jpg', uri: 'file:///recordings/n1/foto.jpg', size: 3 },
+    ]);
+    putVault([]);
+
+    await openDriveVault();
+
+    const written = readState(mockStore.files.get('state.enc')!);
+    const note = written.notes.find((item) => item.id === 'n1');
+    expect(note?.text).toContain('local:foto.jpg');
+    expect(note?.text).not.toContain('attachment:');
+    expect(mockStore.puts.map((put) => put.name).some((name) => name.endsWith('.jpg'))).toBe(
+      false,
+    );
   });
 
   it('recusa confirmar a saida quando o anexo sumiu do Drive', async () => {

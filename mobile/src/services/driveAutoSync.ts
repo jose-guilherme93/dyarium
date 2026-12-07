@@ -16,6 +16,16 @@ import { onLocalChange } from './localChange';
 /** Uma pausa curta para uma rajada de autosave virar um envio so. */
 const DEBOUNCE_MS = 2500;
 
+/**
+ * Rede de seguranca enquanto o app esta aberto. O envio por mudanca local ja
+ * cobre o caso normal; cinco minutos garantem que uma nota criada num caminho
+ * sem evento (retomada, banco restaurado) tambem chegue ao Drive.
+ *
+ * Sao poucas requisicoes por ciclo e o cofre so grava quando ha diferenca:
+ * cabe com folga na cota gratuita da API do Drive.
+ */
+const PERIODIC_MS = 5 * 60_000;
+
 type Listener = (result: VaultOpenResult) => void;
 
 const listeners = new Set<Listener>();
@@ -25,6 +35,7 @@ let pending = false;
 let pendingApply = false;
 let paused = false;
 let started = false;
+let periodic: ReturnType<typeof setInterval> | null = null;
 
 /** Avisa quem mostra o resumo do Drive que um envio automatico terminou. */
 export function onDriveAutoSync(listener: Listener): () => void {
@@ -110,13 +121,31 @@ export function startDriveAutoSync(): () => void {
   if (started) return () => undefined;
   started = true;
   const offLocal = onLocalChange(() => scheduleDriveSync(false));
+
+  const stopPeriodic = () => {
+    if (periodic) {
+      clearInterval(periodic);
+      periodic = null;
+    }
+  };
+  const startPeriodic = () => {
+    if (periodic) return;
+    periodic = setInterval(() => scheduleDriveSync(true, 0), PERIODIC_MS);
+  };
+  const activate = () => {
+    startPeriodic();
+    scheduleDriveSync(true, 0);
+  };
+
   const subscription = AppState.addEventListener('change', (state) => {
-    if (state === 'active') scheduleDriveSync(true, 0);
+    if (state === 'active') activate();
+    else stopPeriodic();
   });
-  if (AppState.currentState === 'active') scheduleDriveSync(true, 0);
+  if (AppState.currentState === 'active') activate();
   return () => {
     offLocal();
     subscription.remove();
+    stopPeriodic();
     cancelTimer();
     started = false;
   };
