@@ -55,6 +55,23 @@ describe("camada local da web", () => {
     expect(todas.map((tag) => tag.name)).toEqual(["familia", "viagem"]);
   });
 
+  it("renomeia e exclui uma tag em todas as notas", async () => {
+    const a = await local.createEntry({ title: "Tag A" });
+    const b = await local.createEntry({ title: "Tag B" });
+    await local.setEntryTags(a.id, ["mover", "outra"]);
+    await local.setEntryTags(b.id, ["mover"]);
+
+    await local.renameTag("mover", "movida");
+    expect(await local.entryTags(a.id)).toEqual(["movida", "outra"]);
+    expect(await local.entryTags(b.id)).toEqual(["movida"]);
+    expect((await local.listTags()).map((tag) => tag.name)).toContain("movida");
+
+    await local.deleteTag("movida");
+    expect(await local.entryTags(a.id)).toEqual(["outra"]);
+    expect(await local.entryTags(b.id)).toEqual([]);
+    expect((await local.listTags()).map((tag) => tag.name)).not.toContain("movida");
+  });
+
   it("apagar vai para a lixeira e restaurar traz de volta", async () => {
     const entry = await local.createEntry({ title: "Some e volta" });
     await local.deleteEntry(entry.id);

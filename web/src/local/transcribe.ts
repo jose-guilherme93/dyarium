@@ -11,6 +11,7 @@
  */
 
 import { getRecording, upsertRecording } from "../../../mobile/src/core/repo";
+import { visibleTranscript } from "../../../mobile/src/core/transcriptReview";
 import type { TranscriptSegment } from "../../../mobile/src/core/types";
 
 import type { BrowserPlan } from "../lib/browserModels";
@@ -168,6 +169,31 @@ export async function transcribeEntryLocally(
   } finally {
     if (ownEngine) engine.dispose?.();
   }
+}
+
+/**
+ * Edita um trecho da transcricao no cofre local. A escrita do usuario vence a
+ * revisao e nao pode ser revisada por cima, como no app.
+ */
+export async function updateTranscriptSegment(
+  entryId: string,
+  idx: number,
+  text: string,
+): Promise<void> {
+  const value = text.trim();
+  if (!value) return;
+  const recording = await getRecording(entryId);
+  if (!recording) throw new Error("nota local nao encontrada");
+  const segments = [...(recording.transcriptSegments ?? [])];
+  const atual = segments[idx];
+  if (!atual) throw new Error("trecho nao encontrado");
+  segments[idx] = { ...atual, text: value, revised: undefined, edited: true };
+  await upsertRecording({
+    ...recording,
+    transcriptSegments: segments,
+    transcript: visibleTranscript(segments),
+    updatedAt: new Date().toISOString(),
+  });
 }
 
 /** Transcricao ja gravada na nota, no formato que a web desenha. */
