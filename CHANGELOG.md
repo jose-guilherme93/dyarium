@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.15.4](https://github.com/jose-guilherme93/dyarium/compare/v0.15.3...v0.15.4) (2026-12-07)
+
+
+### Bug Fixes
+
+* **mobile:** aceitar retrato antigo do cofre com campos nulos ([2b9b4c2](https://github.com/jose-guilherme93/dyarium/commit/2b9b4c23210f2c3c617546e1aa3063855bffb4f4))
+* **mobile:** aceitar retrato antigo do cofre com campos nulos ([b9f968d](https://github.com/jose-guilherme93/dyarium/commit/b9f968de567dfcce4e63b8dcea94ebffb11b67d1))
+
 ## [0.15.3](https://github.com/jose-guilherme93/dyarium/compare/v0.15.2...v0.15.3) (2026-12-07)
 
 
