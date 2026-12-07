@@ -39,7 +39,6 @@ interface WorkspaceTreeProps {
   onNewNote: () => void;
   onNewNotebook: () => void;
   onNewBook: () => void;
-  onNewProject: () => void;
   onImportEpub?: () => void;
   /** No desktop, a arvore vira um trilho quando recolhida. */
   collapsed?: boolean;
@@ -96,7 +95,6 @@ export function WorkspaceTree({
   onNewNote,
   onNewNotebook,
   onNewBook,
-  onNewProject,
   onImportEpub,
   collapsed = false,
   onToggleCollapsed,
@@ -240,13 +238,27 @@ export function WorkspaceTree({
   const visibleTags = term
     ? tags.filter((tag) => normalizeSearch(tag.name).includes(term))
     : tags;
+  // A busca do workspace tambem acha notas pelo titulo, previa e tags: antes
+  // Ctrl+K so filtrava nomes de caderno/livro e uma nota existente dava
+  // "Nada aqui".
+  const searchedNotes = useMemo(() => {
+    if (!term) return [];
+    return entries
+      .filter((entry) =>
+        normalizeSearch(
+          `${noteTitle(entry)} ${entry.preview ?? ""} ${(entry.tags ?? []).join(" ")}`,
+        ).includes(term),
+      )
+      .slice(0, 20);
+  }, [entries, term]);
   const nothingMatches =
     Boolean(term) &&
     visibleNotebooks.length === 0 &&
     visibleBooks.length === 0 &&
     visibleEpubs.length === 0 &&
     visibleProjects.length === 0 &&
-    visibleTags.length === 0;
+    visibleTags.length === 0 &&
+    searchedNotes.length === 0;
 
   const openMenuAt = (
     event: ReactMouseEvent<HTMLElement>,
@@ -261,7 +273,6 @@ export function WorkspaceTree({
     { key: "note", label: "Nota", onSelect: onNewNote },
     { key: "notebook", label: "Caderno", onSelect: onNewNotebook },
     { key: "book", label: "Livro", onSelect: onNewBook },
-    { key: "project", label: "Projeto", onSelect: onNewProject },
   ];
 
   const itemItems = (notebook: Notebook): ContextMenuItem[] => [
@@ -543,6 +554,32 @@ export function WorkspaceTree({
           <span className="ws-count">{entries.length}</span>
         </button>
 
+        {searchedNotes.length > 0 ? (
+          <section className="ws-section" aria-label="Notas">
+            <div className="ws-sechead">
+              <h3>Notas</h3>
+              <span className="ws-count">{searchedNotes.length}</span>
+            </div>
+            {searchedNotes.map((entry) => (
+              <div className="ws-item" key={entry.id}>
+                <button
+                  type="button"
+                  className={
+                    view === "notes" && activeNoteId === entry.id
+                      ? "ws-row ws-row--note ws-search-note ws-row--active"
+                      : "ws-row ws-row--note ws-search-note"
+                  }
+                  onClick={() => onOpenNote(entry.id)}
+                  aria-label={`Abrir nota ${noteTitle(entry)}`}
+                  title={noteTitle(entry)}
+                >
+                  <span className="ws-label">{noteTitle(entry)}</span>
+                </button>
+              </div>
+            ))}
+          </section>
+        ) : null}
+
         <section className="ws-section" aria-label="Cadernos">
           <div className="ws-sechead">
             <h3>Cadernos</h3>
@@ -596,15 +633,6 @@ export function WorkspaceTree({
         <section className="ws-section" aria-label="Projetos">
           <div className="ws-sechead">
             <h3>Projetos</h3>
-            <button
-              type="button"
-              className="ws-icon-btn ws-add"
-              onClick={onNewProject}
-              aria-label="Novo projeto"
-              title="Novo projeto"
-            >
-              <Icon name="plus" size={12} />
-            </button>
           </div>
           {visibleProjects.map(projectRow)}
         </section>

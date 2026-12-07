@@ -127,7 +127,7 @@ describe("WorkspacePage", () => {
     expect(titulo).toHaveValue("Ideias");
     expect(screen.getByText("Caderno")).toBeInTheDocument();
     const chip = screen.getByText("notas").closest(".ws-chip");
-    expect(chip).toHaveTextContent("3 notas");
+    expect(chip).toHaveTextContent("2 notas");
     expect(screen.getByText("última 03 dez")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Lista" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: "Abrir Por que o caderno vira livro" })).toBeInTheDocument();
@@ -142,6 +142,24 @@ describe("WorkspacePage", () => {
     fireEvent.blur(titulo);
 
     await waitFor(() => expect(props.onRenameNotebook).toHaveBeenCalledWith(NOTEBOOK, "Caderno novo"));
+  });
+
+  it("conta so as notas que a tela mostra", () => {
+    setup();
+    expect(screen.getByText("notas").closest(".ws-chip")).toHaveTextContent("2 notas");
+
+    fireEvent.change(screen.getByRole("searchbox", { name: "Buscar no caderno" }), {
+      target: { value: "entidades" },
+    });
+    expect(screen.getByText("Nada aqui")).toBeInTheDocument();
+    expect(screen.getByText("notas").closest(".ws-chip")).toHaveTextContent("0 notas");
+  });
+
+  it("mostra esqueleto no formato da lista enquanto carrega", () => {
+    setup({ entries: [], loading: true });
+
+    expect(screen.getByRole("status", { name: "Carregando" })).toBeInTheDocument();
+    expect(screen.queryByText("Carregando…")).not.toBeInTheDocument();
   });
 
   it("filtra pela busca e pelas tags", () => {

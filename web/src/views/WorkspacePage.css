@@ -402,8 +402,10 @@ button.ws-chip:hover {
 }
 
 .ws-row-title {
-  flex: 1 1 auto;
-  max-width: 100%;
+  /* O titulo ocupa o que precisa e o preview fica com a sobra: dividir os dois
+     meio a meio truncava "Reuniao com a Ana" com metade da linha vazia. */
+  flex: 0 1 auto;
+  max-width: 60%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -412,12 +414,19 @@ button.ws-chip:hover {
 }
 
 .ws-row-preview {
-  flex: 1 1 auto;
+  flex: 1 1 0;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--dy-text-muted);
   font-size: 12px;
+}
+
+/* Sem preview (nota vazia), o chip do caderno segue encostado a direita. */
+.ws-row-main > .ws-chip {
+  flex: none;
+  margin-left: auto;
 }
 
 .ws-row-tags {
@@ -850,5 +859,11 @@ button.ws-chip:hover {
 @media (max-width: 900px) {
   .app.app--workspace .mobile-bar {
     height: var(--dy-appbar);
+  }
+
+  /* A barra do celular ja tem Nova nota; o segundo botao no cabecalho da lista
+     so brigava por espaco com os filtros. */
+  .ws-vb-right .ws-new-note {
+    display: none;
   }
 }

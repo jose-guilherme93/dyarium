@@ -6,6 +6,7 @@ import { useToast } from "../components/Toasts";
 import { Icon } from "../ui";
 import { noteTitle } from "../lib/noteTitle";
 import { noteDate } from "../lib/noteOrder";
+import { ListSkeleton } from "../components/Skeleton";
 import { normalizeSearch } from "../lib/search";
 import { formatShortDate } from "../lib/format";
 import type { Entry, Notebook, Tag } from "../types";
@@ -257,11 +258,11 @@ export function WorkspacePage({
 
   const lastDate = useMemo(() => {
     let last: Entry | null = null;
-    for (const entry of scoped) {
+    for (const entry of visible) {
       if (!last || timeOf(entry) > timeOf(last)) last = entry;
     }
     return last ? noteDate(last) : "";
-  }, [scoped]);
+  }, [visible]);
 
   const counts = useMemo(() => {
     const universe = new Map<string, { name: string; count: number }>();
@@ -756,7 +757,7 @@ export function WorkspacePage({
               <>
                 <span className="ws-chip">Caderno</span>
                 <span className="ws-chip">
-                  <b className="ws-mono">{scoped.length}</b> {scoped.length === 1 ? "nota" : "notas"}
+                  <b className="ws-mono">{visible.length}</b> {visible.length === 1 ? "nota" : "notas"}
                 </span>
                 {lastDate ? <span className="ws-chip">última {formatShortDate(lastDate)}</span> : null}
                 {notebookTags.map((tag) => (
@@ -769,12 +770,12 @@ export function WorkspacePage({
               <>
                 <span className="ws-chip">Tag</span>
                 <span className="ws-chip">
-                  <b className="ws-mono">{scoped.length}</b> {scoped.length === 1 ? "nota" : "notas"}
+                  <b className="ws-mono">{visible.length}</b> {visible.length === 1 ? "nota" : "notas"}
                 </span>
               </>
             ) : (
               <span className="ws-chip">
-                <b className="ws-mono">{scoped.length}</b> {scoped.length === 1 ? "nota" : "notas"}
+                <b className="ws-mono">{visible.length}</b> {visible.length === 1 ? "nota" : "notas"}
               </span>
             )}
           </div>
@@ -901,7 +902,7 @@ export function WorkspacePage({
           </button>
           <button
             type="button"
-            className="ws-btn ws-btn--primary ws-btn--sm"
+            className="ws-btn ws-btn--primary ws-btn--sm ws-new-note"
             onClick={onNewNote}
           >
             <Icon name="plus" size={12} />
@@ -959,11 +960,7 @@ export function WorkspacePage({
         </div>
       ) : null}
 
-      {loading && visible.length === 0 ? (
-        <p className="ws-empty">Carregando…</p>
-      ) : (
-        listBody()
-      )}
+      {loading && visible.length === 0 ? <ListSkeleton rows={6} /> : listBody()}
 
       {menu?.kind === "page" ? (
         <ContextMenu

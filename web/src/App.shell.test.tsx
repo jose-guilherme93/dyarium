@@ -76,6 +76,23 @@ describe("App casca nova", () => {
     expect(within(menu).getByRole("menuitem", { name: "Do Notion" })).toBeInTheDocument();
   });
 
+  it("o topo do celular nomeia a nota aberta e nao repete o Painel", async () => {
+    await criarNota("Nota móvel");
+    const sidebar = await abrirApp();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Abrir Nota móvel" }));
+    await screen.findByLabelText("Título da nota");
+
+    expect(document.querySelector(".mobile-bar-title")).toHaveTextContent("Nota móvel");
+    const acoes = screen.getByLabelText("Ações globais");
+    expect(within(acoes).queryByRole("button", { name: "Painel" })).not.toBeInTheDocument();
+
+    fireEvent.click(within(sidebar).getByRole("button", { name: /^Recentes/ }));
+    await waitFor(() =>
+      expect(document.querySelector(".mobile-bar-title")).toHaveTextContent("Recentes"),
+    );
+  });
+
   it("o painel de propriedades mostra os mesmos dados ao abrir e fechar", async () => {
     await criarNota("Nota com painel");
     await abrirApp();

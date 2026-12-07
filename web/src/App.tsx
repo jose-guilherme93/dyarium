@@ -319,9 +319,13 @@ export function App() {
   const [settingsTab, setSettingsTab] = useState<
     "transcricao" | "analise" | "projetos" | "autor" | "cofre" | "dados"
   >("analise");
-  /** Contador que manda o editor abrir a ficha (Painel da barra). */
-  const [notePanelKey, setNotePanelKey] = useState(0);
-  const [chapterPanelKey, setChapterPanelKey] = useState(0);
+  /**
+   * A ficha e aberta pelo proprio editor (Propriedades na nota, Painel no
+   * capitulo). Estes sinais ficam em zero para o efeito existente nao abrir a
+   * gaveta sozinho quando a nota monta.
+   */
+  const notePanelKey = 0;
+  const chapterPanelKey = 0;
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -1518,26 +1522,6 @@ export function App() {
     setView(target);
   };
 
-  // A barra do celular nomeia a tela atual: sem isto, Mapa e Configurações
-  // continuavam aparecendo como "Notas recentes" no topo.
-  const mobileTitle =
-    view === "map"
-      ? "Mapa"
-      : view === "calendar"
-        ? "Calendário"
-        : view === "writing"
-          ? "Estatísticas"
-          : view === "settings"
-            ? "Configurações"
-            : view === "vault"
-              ? "Google Drive"
-              : view === "lab"
-                ? "Laboratório"
-                : activeNotebookId === ALL_NOTEBOOKS
-                  ? "Notas recentes"
-                  : (notebooks.find((notebook) => notebook.id === activeNotebookId)?.name ??
-                    "Notas ao acaso");
-
   // A barra de abas so vale com duas ou mais, e so na superficie de notas
   // comuns: com uma aba e so o editor, e livro/caderno de projetos abrem a nota
   // dentro da propria tela, sem aba.
@@ -1573,6 +1557,30 @@ export function App() {
     openTab?.title?.trim() ||
     workspaceIndex.entries.find((entry) => entry.id === openEntryId)?.title?.trim() ||
     "Nota";
+  // A barra do celular nomeia a tela atual: a nota aberta (ou o capitulo), a
+  // pagina de tag e, sem nada aberto, o caderno/Recentes. Antes, ler uma nota
+  // continuava mostrando "Recentes" no topo.
+  const mobileTitle =
+    view === "map"
+      ? "Mapa"
+      : view === "calendar"
+        ? "Calendário"
+        : view === "writing"
+          ? "Estatísticas"
+          : view === "settings"
+            ? "Configurações"
+            : view === "vault"
+              ? "Google Drive"
+              : view === "lab"
+                ? "Laboratório"
+                : openEntryId
+                  ? openTitle
+                  : tagPage
+                    ? `#${tagPage}`
+                    : activeNotebookId === ALL_NOTEBOOKS
+                      ? "Recentes"
+                      : (notebooks.find((notebook) => notebook.id === activeNotebookId)?.name ??
+                        "Notas ao acaso");
   const crumb: { label: string; run?: () => void; bold?: boolean }[] = [];
   if (view === "notes") {
     if (tagPage) {
@@ -1739,7 +1747,6 @@ export function App() {
               closeDrawer();
               setBookDialog({});
             }}
-            onNewProject={() => notify("Criar projeto chega na próxima lane.", "info")}
             onImportEpub={() => epubInputRef.current?.click()}
             onRenameNotebook={(notebook) => {
               closeDrawer();
@@ -1771,22 +1778,6 @@ export function App() {
               ))}
             </nav>
             <div className="app-bar-actions">
-              {view === "notes" && openEntryId && !isMcp ? (
-                <button
-                  type="button"
-                  className="app-bar-action app-bar-action--labeled"
-                  onClick={() =>
-                    isBook
-                      ? setChapterPanelKey((key) => key + 1)
-                      : setNotePanelKey((key) => key + 1)
-                  }
-                  aria-label="Painel"
-                  title="Ficha da nota"
-                >
-                  <Icon name="panel" size={16} />
-                  <span className="app-bar-action-label">Painel</span>
-                </button>
-              ) : null}
               {!isMcp && (
                 <div className="app-bar-menu-wrap" ref={importMenuRef}>
                   <button
@@ -2165,7 +2156,7 @@ export function App() {
                 <kbd>⋯</kbd> ações da nota
               </li>
               <li>
-                <kbd>Painel</kbd> ficha da nota
+                <kbd>Propriedades</kbd> ficha da nota
               </li>
             </ul>
             <div className="modal-actions">

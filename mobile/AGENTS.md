@@ -64,10 +64,10 @@ O app nao vai para loja: o JS e entregue pelo EAS Update (`expo-updates`) e o
 aparelho baixa sozinho. O que muda codigo nativo exige APK novo — nesse caso o
 `runtimeVersion` sobe e o update de JS daquele runtime para de valer.
 
-- `runtimeVersion` e uma string fixa (`native-2`), e nao o fingerprint do Expo:
+- `runtimeVersion` e uma string fixa (`native-3`), e nao o fingerprint do Expo:
   o fingerprint muda com `NODE_ENV`, com o `eas.json` e com o ambiente do
   `eas update`, e build e update deixavam de casar. Regra: **suba o numero
-  (`native-2`, `native-3`) sempre que mudar algo nativo** — dependencia nova com
+  (`native-3`, `native-4`) sempre que mudar algo nativo** — dependencia nova com
   codigo nativo, plugin, permissao, atualizacao do SDK. Update de JS puro nao
   mexe nesse numero.
 - Canais: `device` (o app de dev no celular), `emulator-ota` (release x86_64 no
@@ -84,6 +84,13 @@ aparelho baixa sozinho. O que muda codigo nativo exige APK novo — nesse caso o
   (`eas build --profile emulator-ota --platform android`): e um release
   x86_64 com identidade de dev, instala por `adb install -r` e nao depende de
   Metro. O perfil `emulator` e development client: so serve com Metro no ar.
+- **Atualizacao nativa dentro do app:** o modulo local `modules/apk-installer`
+  baixa o APK do canal `mobile-latest` (dev: `mobile-latest-dev`), confere
+  SHA-256, pacote e assinatura contra o app instalado e abre o instalador do
+  Android. O manifesto fica em `update.json` na release do canal. Mudou o
+  modulo ou o manifesto? Suba `runtimeVersion` e gere APK novo; o primeiro
+  build com o instalador ainda exige uma instalacao manual, os seguintes sao
+  um botao dentro do app.
 - Migracao de schema viaja no update. Vale a regra de uma versao: so adicione
   tabela, coluna e indice; nao remova nem mude o significado do que ja existe,
   senao um bundle antigo (ou a atualizacao embutida no binario) abre um banco que

@@ -13,6 +13,7 @@
       },
       "env": {
         "EXPO_PUBLIC_LOCAL_ANALYSIS": "1",
+        "EXPO_PUBLIC_NATIVE_UPDATE_URL": "https://github.com/jose-guilherme93/dyarium/releases/download/mobile-latest-dev/update.json",
         "ORG_GRADLE_PROJECT_rnllamaVariants": "rnllama_v8,rnllama_v8_2,rnllama_v8_2_dotprod_i8mm",
         "EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID": "629798939070-ed93ipv9b6ds6s151q3ld9rkbkqvtuo3.apps.googleusercontent.com",
         "EXPO_PUBLIC_SENTRY_DSN": "https://0fa6470a75920feb6c2f26ff18ec8275@o4512492746833920.ingest.de.sentry.io/4512492755943504"
@@ -37,12 +38,14 @@
     "emulator": {
       "developmentClient": true,
       "distribution": "internal",
+      "autoIncrement": true,
       "android": {
         "buildType": "apk"
       },
       "env": {
         "DYARIUM_EMULATOR": "1",
         "EXPO_PUBLIC_LOCAL_ANALYSIS": "1",
+        "EXPO_PUBLIC_NATIVE_UPDATE_URL": "https://github.com/jose-guilherme93/dyarium/releases/download/mobile-latest-dev/update.json",
         "EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID": "629798939070-ed93ipv9b6ds6s151q3ld9rkbkqvtuo3.apps.googleusercontent.com",
         "EXPO_PUBLIC_SENTRY_DSN": "https://0fa6470a75920feb6c2f26ff18ec8275@o4512492746833920.ingest.de.sentry.io/4512492755943504"
       },
@@ -73,6 +76,7 @@
       "env": {
         "DYARIUM_DEV": "1",
         "EXPO_PUBLIC_LOCAL_ANALYSIS": "1",
+        "EXPO_PUBLIC_NATIVE_UPDATE_URL": "https://github.com/jose-guilherme93/dyarium/releases/download/mobile-latest-dev/update.json",
         "ORG_GRADLE_PROJECT_rnllamaVariants": "rnllama_v8,rnllama_v8_2,rnllama_v8_2_dotprod_i8mm",
         "EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID": "629798939070-ed93ipv9b6ds6s151q3ld9rkbkqvtuo3.apps.googleusercontent.com",
         "EXPO_PUBLIC_SENTRY_DSN": "https://0fa6470a75920feb6c2f26ff18ec8275@o4512492746833920.ingest.de.sentry.io/4512492755943504",
@@ -82,6 +86,7 @@
     "emulator-ota": {
       "distribution": "internal",
       "channel": "emulator-ota",
+      "autoIncrement": true,
       "android": {
         "buildType": "apk"
       },
@@ -89,6 +94,7 @@
         "DYARIUM_DEV": "1",
         "DYARIUM_EMULATOR": "1",
         "EXPO_PUBLIC_LOCAL_ANALYSIS": "1",
+        "EXPO_PUBLIC_NATIVE_UPDATE_URL": "https://github.com/jose-guilherme93/dyarium/releases/download/mobile-latest-dev/update.json",
         "ORG_GRADLE_PROJECT_rnllamaVariants": "rnllama_v8,rnllama_v8_2,rnllama_v8_2_dotprod_i8mm",
         "EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID": "629798939070-ed93ipv9b6ds6s151q3ld9rkbkqvtuo3.apps.googleusercontent.com",
         "EXPO_PUBLIC_SENTRY_DSN": "https://0fa6470a75920feb6c2f26ff18ec8275@o4512492746833920.ingest.de.sentry.io/4512492755943504",
