@@ -46,7 +46,11 @@ export function useWorkspaceIndex(refreshKey: number): WorkspaceIndex {
     void (async () => {
       let cached: { entries: Entry[] } | null | undefined;
       try {
-        cached = await api.listEntriesCached({ limit: 1000, exclude_books: true });
+        cached = await api.listEntriesCached({
+          limit: 1000,
+          exclude_books: true,
+          include_words: true,
+        });
         if (cached && vivo()) {
           setEntries(cached.entries ?? []);
           setLoading(false);
@@ -57,7 +61,7 @@ export function useWorkspaceIndex(refreshKey: number): WorkspaceIndex {
 
       try {
         const [result, tagResult] = await Promise.all([
-          api.listAllEntries({ exclude_books: true }),
+          api.listAllEntries({ exclude_books: true, include_words: true }),
           api.listTags().catch(() => ({ tags: [] as Tag[] })),
         ]);
         if (!vivo()) return;
