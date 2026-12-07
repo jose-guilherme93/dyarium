@@ -49,7 +49,7 @@ describe('findChild', () => {
     expect(url.searchParams.get('q')).toBe(
       "name = 'a\\'b\\\\c' and trashed = false and 'folder-1' in parents",
     );
-    expect(url.searchParams.get('fields')).toBe('files(id,name,mimeType,modifiedTime,createdTime,size,etag)');
+    expect(url.searchParams.get('fields')).toBe('files(id,name,mimeType,modifiedTime,createdTime,size)');
     expect(url.searchParams.get('spaces')).toBe('drive');
     expect(url.searchParams.get('pageSize')).toBe('10');
     expect((init.headers as Record<string, string>).Authorization).toBe('Bearer token-1');
@@ -270,10 +270,13 @@ describe('put', () => {
               id: 'file-1',
               name: 'backup.enc',
               mimeType: 'application/octet-stream',
-              etag: '"etag-1"',
             },
           ],
         }),
+      )
+      // O ETag do Drive v3 vem no cabecalho da metadata, nao no JSON.
+      .mockResolvedValueOnce(
+        response({ id: 'file-1' }, { headers: { etag: '"etag-1"' } }),
       )
       .mockResolvedValueOnce(response({ id: 'file-1', name: 'backup.enc', size: '3' }));
     const client = makeClient(fetcher);
@@ -284,8 +287,10 @@ describe('put', () => {
       size: '3',
     });
 
-    expect(fetcher).toHaveBeenCalledTimes(2);
-    const { url, init } = called(fetcher.mock.calls[1]);
+    expect(fetcher).toHaveBeenCalledTimes(3);
+    const etagRead = called(fetcher.mock.calls[1]);
+    expect(etagRead.url.toString()).toBe(`${API}/files/file-1?fields=id`);
+    const { url, init } = called(fetcher.mock.calls[2]);
     expect(url.toString().startsWith(`${UPLOAD}/files/file-1?`)).toBe(true);
     expect(url.searchParams.get('uploadType')).toBe('media');
     expect(init.method).toBe('PATCH');

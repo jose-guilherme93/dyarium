@@ -18,6 +18,7 @@ import {
 import { vaultErrorDetail, vaultErrorText } from '@/core/vaultError';
 import {
   connectDrive,
+  disconnectDrive,
   driveProfile,
   driveSessionState,
   expireDriveSession,
@@ -28,7 +29,6 @@ import {
 } from '@/services/driveAuth';
 import { driveConfigured } from '@/services/driveConfig';
 import { onDriveAutoSync, scheduleDriveSync } from '@/services/driveAutoSync';
-import { DriveLeaveError, leaveDriveAccount } from '@/services/driveLeave';
 import { useLibrary } from '@/state/LibraryContext';
 
 export type DriveStage = 'auth' | VaultStage;
@@ -68,17 +68,6 @@ function describe(error: unknown): string {
   if (/cancelad|recusad/i.test(message)) return 'Login cancelado.';
   if (/janela|popup|respondeu/i.test(message)) return 'A janela do Google não abriu.';
   return 'Não foi possível conectar ao Drive.';
-}
-
-function describeLeave(code: DriveLeaveError['code']): string {
-  switch (code) {
-    case 'unsynced':
-      return 'Reconecte e sincronize antes de sair.';
-    case 'sync_failed':
-      return 'Não foi possível enviar tudo ao Drive.';
-    default:
-      return 'Não foi possível apagar os dados da conta.';
-  }
 }
 
 export function useDrive(): DriveValue {
@@ -238,6 +227,12 @@ export function useDrive(): DriveValue {
     await run(false, true);
   }, [run]);
 
+  /**
+   * Sair da conta Google sem tocar na biblioteca local.
+   *
+   * O app e local-first: a conta e opcional. Amarrar a saida a uma verificacao
+   * do cofre deixava o usuario preso quando o Drive recusava uma chamada.
+   */
   const disconnect = useCallback(async () => {
     if (busy || running.current) return;
     running.current = true;
@@ -247,18 +242,14 @@ export function useDrive(): DriveValue {
     setStage(null);
     setProgress(null);
     try {
-      await leaveDriveAccount();
+      await disconnectDrive();
       setSummary(null);
       setProfile(null);
       setRestored(null);
       setCreated(false);
       setMismatch(false);
-      // A conta saiu: a biblioteca local foi apagada. Reler o banco (agora
-      // vazio) e o que deixa o app no modo local-first, sem tela de login.
-      await refresh().catch(() => undefined);
-      await refreshNotebooks().catch(() => undefined);
-    } catch (caught) {
-      setError(caught instanceof DriveLeaveError ? describeLeave(caught.code) : 'Não foi possível desconectar.');
+    } catch {
+      setError('Não foi possível desconectar.');
     } finally {
       if (alive.current) {
         setStatus(driveSessionState());
@@ -266,7 +257,7 @@ export function useDrive(): DriveValue {
       }
       running.current = false;
     }
-  }, [busy, refresh, refreshNotebooks]);
+  }, [busy]);
 
   const clearError = useCallback(() => {
     setError('');
