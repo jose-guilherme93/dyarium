@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.15.0](https://github.com/jose-guilherme93/dyarium/compare/v0.14.3...v0.15.0) (2026-12-07)
+
+
+### Features
+
+* **mobile:** atualizar o APK dentro do app ([cc52bbb](https://github.com/jose-guilherme93/dyarium/commit/cc52bbb117be61e1582e6685ce02a8087d822887))
+* **mobile:** atualizar o APK dentro do app ([b93ea3f](https://github.com/jose-guilherme93/dyarium/commit/b93ea3f591b8fdb967529bee8748602ec7eb0cd4))
+
+
+### Bug Fixes
+
+* **web:** alinha barras e rotulos dos graficos de escrita ([bf619ee](https://github.com/jose-guilherme93/dyarium/commit/bf619eec79251c7b81fb04c308858460c9549d2c))
+* **web:** busca notas e unifica navegacao e notificacoes ([23a947f](https://github.com/jose-guilherme93/dyarium/commit/23a947f7166202df68743e4c35acaa4e8bc93ee6))
+* **web:** conta palavras e usa esqueleto no workspace ([0d23ae0](https://github.com/jose-guilherme93/dyarium/commit/0d23ae0ee534edbb077670706357a9fcbdb2e3f4))
+* **web:** mantem titulo e chip alinhados na lista do workspace ([bd69846](https://github.com/jose-guilherme93/dyarium/commit/bd69846ad04f4168625f809dbc946d813e6eab1c))
+
 ## [0.14.3](https://github.com/jose-guilherme93/dyarium/compare/v0.14.2...v0.14.3) (2026-12-06)
 
 
