@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.17.0](https://github.com/jose-guilherme93/dyarium/compare/v0.16.2...v0.17.0) (2026-12-09)
+
+
+### Features
+
+* **design:** adiciona chip micro da tag de nota ([1804791](https://github.com/jose-guilherme93/dyarium/commit/1804791d751666627b78bddd94df64edb33abd90))
+* **mobile:** refaz a lista de notas e a captura da home ([834befd](https://github.com/jose-guilherme93/dyarium/commit/834befd3d190f1847d3ff37e6db4c3ba275afd31))
+
+
+### Bug Fixes
+
+* **build:** exporta o diretorio do app e aceita chaves do gradle no perfil ([e768f53](https://github.com/jose-guilherme93/dyarium/commit/e768f533b883ef544b749dec4f7ffc671bd757c0))
+* **mobile:** transcreve audio importado em m4a, mp3 e outros containers ([78a872e](https://github.com/jose-guilherme93/dyarium/commit/78a872e71310be3b71af9b256a401a482d85d65e))
+
 ## [0.16.2](https://github.com/jose-guilherme93/dyarium/compare/v0.16.1...v0.16.2) (2026-12-07)
 
 
