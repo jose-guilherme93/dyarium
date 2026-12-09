@@ -49,9 +49,9 @@ interface AudioTransportProps {
   onOpenTranscript?: () => void;
   onEditTranscript?: (startMs: number) => void;
   /**
-   * Versao de uma faixa, para caber nos 40 dp do card da nota: play/pause e a
-   * onda lado a lado, sem tempo nem previa. O tempo fica no topo do card e a
-   * previa na faixa de texto.
+   * Versao de uma faixa, para caber nos 40 dp do card da nota: so a onda. O
+   * toggle e o botao do topo do card; o tempo fica la e a previa na faixa de
+   * texto.
    */
   compact?: boolean;
 }
@@ -110,26 +110,15 @@ export function AudioTransport({
   };
 
   if (compact) {
+    // Versao da faixa de 40 dp do card: so a onda. O play/pause e o botao do
+    // topo do card, entao aqui nao existe um segundo toggle.
     return (
       <View style={styles.compact}>
-        <Press
-          style={styles.compactToggle}
-          onPress={toggle}
-          accessibilityLabel={status.playing ? 'Pausar' : 'Tocar'}
-          hitSlop={6}
-        >
-          <Ionicons
-            name={status.playing ? 'pause' : 'play'}
-            size={16}
-            color={colors.text}
-          />
-        </Press>
         <View style={styles.compactWave}>
           <AudioWaveform
             seed={seed}
             current={shown}
             duration={duration}
-            segments={segments}
             height={COMPACT_BAND}
             // Parado (ou no fim), tocar na onda ja toca dali; tocando, so pula.
             onSeek={(seconds) => seek(seconds, !status.playing)}
@@ -201,14 +190,6 @@ const baseStyles = defineStyles({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-  },
-  compactToggle: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: baseColors.surfaceElevated,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   compactWave: { flex: 1, minWidth: 0 },
   time: { color: baseColors.text, fontSize: 13, fontVariant: ['tabular-nums'] },

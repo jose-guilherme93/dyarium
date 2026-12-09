@@ -5,7 +5,10 @@
  * As barras ja tocadas usam a cor de destaque e o resto fica no tom neutro,
  * como o Telegram desenha um audio. Enquanto o dedo esta na tela mostramos a
  * posicao dele; o seek real acontece ao soltar, para nao inundar o player de
- * comandos. A forma da onda vem de `waveformBars`, que e estavel por audio.
+ * comandos. A forma da onda vem so de `seed` e `bars` em `waveformBars`: ela e
+ * estavel por audio e nao muda quando a transcricao (segmentos) chega. O
+ * desenho inteiro e um SVG com dois `Path` (tocado e restante); um tick do
+ * player recalcula dois `d`, nao ~88 views.
  */
 
 import { useCallback, useMemo, useRef, useState } from 'react';
@@ -15,6 +18,7 @@ import {
   type LayoutChangeEvent,
   type View as ViewType,
 } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
 
 import { formatDuration } from '@/core/format';
 import { WAVE_BARS, waveformBars } from '@/core/waveform';
@@ -24,6 +28,11 @@ import { defineStyles } from '@/theme/themedStyles';
 
 const BAR_GAP = 1;
 const MIN_BAR = 2.5;
+
+/** Arredonda para uma casa: o `d` fica estavel entre renders. */
+function round(value: number): number {
+  return Math.round(value * 10) / 10;
+}
 
 /**
  * Posicao horizontal do toque dentro da onda, em dp.
@@ -50,6 +59,10 @@ interface AudioWaveformProps {
   current: number;
   /** Duracao total em segundos (0 desabilita a interacao). */
   duration: number;
+  /**
+   * Mantido por compatibilidade da API. A forma da onda vem so de `seed` e
+   * `bars`: os segmentos mudam com a transcricao e nao podem mexer no desenho.
+   */
   segments?: readonly TranscriptSegment[];
   bars?: number;
   height?: number;
@@ -64,7 +77,6 @@ export function AudioWaveform({
   seed,
   current,
   duration,
-  segments,
   bars = WAVE_BARS,
   height = 48,
   label = 'Posição do áudio',
@@ -81,16 +93,39 @@ export function AudioWaveform({
   /** Origem absoluta da onda, para converter `pageX` em posicao na barra. */
   const originX = useRef<number | null>(null);
 
-  const levels = useMemo(
-    () => waveformBars(seed, bars, Math.round(Math.max(0, duration) * 1000), segments),
-    [seed, bars, duration, segments],
-  );
+  // A forma e estavel por audio: so a semente e a contagem de barras entram.
+  // A transcricao (segmentos) e a duracao mudam depois da montagem e nao podem
+  // redesenhar a onda.
+  const levels = useMemo(() => waveformBars(seed, bars), [seed, bars]);
 
   const total = duration > 0 ? duration : 0;
   const position = Math.min(total, Math.max(0, scrub ?? current));
   const progress = total > 0 ? position / total : 0;
-  const barWidth = width > 0 ? Math.max(1, (width - BAR_GAP * (bars - 1)) / bars) : 0;
+  const step = width > 0 ? width / bars : 0;
+  // Um traco por barra, com o vao do desenho reservado dentro do passo.
+  const strokeWidth = step > 0 ? Math.max(1, step - BAR_GAP) : 1;
   const barHeight = Math.max(MIN_BAR, height - 6);
+
+  // Duas partes so: as barras ja tocadas (accent) e o resto (borderStrong).
+  // Um `Path` por parte troca o custo de ~88 views por tick do player por dois
+  // `d` recalculados.
+  const { playedPath, restPath } = useMemo(() => {
+    const middle = height / 2;
+    let played = '';
+    let rest = '';
+    if (step > 0) {
+      for (let index = 0; index < levels.length; index += 1) {
+        const x = step / 2 + index * step;
+        const bar = Math.max(MIN_BAR, levels[index] * barHeight);
+        const half = bar / 2;
+        const segment = `M${round(x)} ${round(middle - half)}V${round(middle + half)}`;
+        const isPlayed = total > 0 && (index + 0.5) / levels.length <= progress;
+        if (isPlayed) played += segment;
+        else rest += segment;
+      }
+    }
+    return { playedPath: played, restPath: rest };
+  }, [levels, progress, step, height, barHeight, total]);
 
   const measureOrigin = useCallback(() => {
     hitRef.current?.measureInWindow((x) => {
@@ -157,35 +192,28 @@ export function AudioWaveform({
         nudge(event.nativeEvent.actionName === 'increment' ? 10 : -10);
       }}
     >
-      <View style={styles.row} pointerEvents="none">
-        {levels.map((level, index) => {
-          const played = total > 0 && (index + 0.5) / levels.length <= progress;
-          return (
-            <View
-              key={index}
-              testID={`wave-bar-${index}`}
-              style={[
-                styles.bar,
-                {
-                  width: barWidth,
-                  height: Math.max(MIN_BAR, level * barHeight),
-                  backgroundColor: played ? colors.accent : colors.borderStrong,
-                },
-              ]}
-            />
-          );
-        })}
-      </View>
+      <Svg testID="wave-bars" width={width} height={height} pointerEvents="none">
+        <Path
+          testID="wave-bars-rest"
+          d={restPath}
+          stroke={colors.borderStrong}
+          strokeWidth={strokeWidth}
+          strokeLinecap="round"
+          fill="none"
+        />
+        <Path
+          testID="wave-bars-played"
+          d={playedPath}
+          stroke={colors.accent}
+          strokeWidth={strokeWidth}
+          strokeLinecap="round"
+          fill="none"
+        />
+      </Svg>
     </View>
   );
 }
 
 const baseStyles = defineStyles({
   hit: { justifyContent: 'center' },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  bar: { borderRadius: 2 },
 });

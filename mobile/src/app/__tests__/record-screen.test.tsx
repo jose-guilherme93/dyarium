@@ -3,6 +3,10 @@ import { router } from 'expo-router';
 
 import type { Recording } from '@/core/types';
 import { setPendingInsert, takePendingInsert } from '@/services/noteInsert';
+import {
+  enterInteractiveView,
+  leaveInteractiveView,
+} from '@/services/noteVisibility';
 
 import RecordScreen from '../record';
 import { resetNavigationGuard } from '@/services/appNavigation';
@@ -53,6 +57,15 @@ jest.mock('expo-haptics', () => ({
 
 jest.mock('@/components/LiveWaveform', () => ({
   LiveWaveform: () => null,
+}));
+
+jest.mock('@/services/noteVisibility', () => ({
+  enterNote: jest.fn(),
+  leaveNote: jest.fn(),
+  noteIsOpen: () => false,
+  enterInteractiveView: jest.fn(),
+  leaveInteractiveView: jest.fn(),
+  backgroundPaused: () => false,
 }));
 
 jest.mock('@/state/RecordingContext', () => ({
@@ -115,8 +128,7 @@ describe('tela de gravacao', () => {
     mockMoveAudio.mockResolvedValue('file:///note-dir/audio-rec-1.aac');
   });
 
-  it('anexa o audio na nota e abre a nota', async () => {
-    render(<RecordScreen />);
+  it('anexa o audio na nota e abre a nota', async () => {    render(<RecordScreen />);
     await act(async () => {
       await Promise.resolve();
     });
@@ -224,5 +236,25 @@ describe('tela de gravacao', () => {
     expect(mockEnqueue).not.toHaveBeenCalled();
     expect(router.back).not.toHaveBeenCalled();
     expect(router.replace).not.toHaveBeenCalled();
+  });
+
+  it('pausa o trabalho de fundo enquanto a tela esta aberta', () => {
+    const { unmount } = render(<RecordScreen />);
+
+    expect(enterInteractiveView).toHaveBeenCalledTimes(1);
+    unmount();
+    expect(leaveInteractiveView).toHaveBeenCalledTimes(1);
+  });
+
+  it('mostra o cronometro sem dicas de estado explicativas', async () => {
+    render(<RecordScreen />);
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(screen.getByTestId('record-timer')).toHaveTextContent('00:05');
+    expect(screen.queryByText('Gravando com a tela bloqueada')).toBeNull();
+    expect(screen.queryByText('Pausado')).toBeNull();
+    expect(screen.queryByText('Pausar · Parar')).toBeNull();
   });
 });

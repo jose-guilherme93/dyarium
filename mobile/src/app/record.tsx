@@ -13,6 +13,7 @@ import type { Recording } from '@/core/types';
 import { useRenderCount } from '@/dev/perf';
 import { deleteRecordingRow } from '@/services/db';
 import { clearPendingInsert, takePendingInsert } from '@/services/noteInsert';
+import { enterInteractiveView, leaveInteractiveView } from '@/services/noteVisibility';
 import { audioFileName, deleteSessionFiles, moveAudio, sessionDirUri } from '@/services/files';
 import { useLibrary } from '@/state/LibraryContext';
 import { useRecording, useRecordingLive } from '@/state/RecordingContext';
@@ -31,9 +32,10 @@ import { useDesign } from '@/ui/useDesign';
  * Ao parar: se veio da nota (`noteId`), o audio e anexado a ela; se veio da
  * home, vira uma nota nova. Em ambos os casos, volta para a nota.
  *
- * A tela mostra, como antes: fechar, rotulo, hora e data de agora, onda ao
- * vivo, relogio decorrido, dica de estado, erro, pausar/retomar, parar e a
- * dica "pausar · parar". So a forma mudou para os tokens do sistema.
+ * A tela mostra, como antes: fechar, rotulo, cronometro grande, data e hora
+ * pequenas, onda ao vivo, erro, pausar/retomar e parar. O estado e lido pelo
+ * icone e pela cor da onda e dos controles: nenhuma dica em texto no meio da
+ * tela. So mensagens de erro acionaveis continuam visiveis.
  */
 export default function RecordScreen() {
   const colors = useDesign();
@@ -43,7 +45,7 @@ export default function RecordScreen() {
     from?: string;
   }>();
   const { attachAudio, enqueue, refresh, submitNote } = useLibrary();
-  const { active, error, busy, starting, paused, pause, unpause, start, stop, readMetering } =
+  const { active, error, paused, pause, unpause, start, stop, readMetering } =
     useRecording();
   // O nivel do microfone e lido pela propria onda, sem passar por estado. O
   // tempo fica no componente `RecordTimer`: se ele ficasse aqui, a tela (e a
@@ -60,6 +62,14 @@ export default function RecordScreen() {
     startedRef.current = true;
     void start();
   }, [start]);
+
+  // Enquanto a tela cheia de gravacao esta aberta o trabalho de fundo espera:
+  // sincronizacao, upload e analise nao disputam a thread de JS com a onda e
+  // com o toque em pausar/parar.
+  useEffect(() => {
+    enterInteractiveView();
+    return () => leaveInteractiveView();
+  }, []);
 
   const finish = useCallback(async () => {
     setFinishError(null);
@@ -165,14 +175,6 @@ export default function RecordScreen() {
     }
   }, [finishing, noteId, stop, refresh]);
 
-  const hint = paused
-    ? 'Pausado'
-    : active
-      ? 'Gravando com a tela bloqueada'
-      : starting || busy
-        ? 'Preparando...'
-        : '...';
-
   return (
     <View style={[styles.screen, { backgroundColor: colors.surface }]}>
       <View style={styles.top}>
@@ -191,6 +193,7 @@ export default function RecordScreen() {
       </View>
 
       <View style={styles.center}>
+        <RecordTimer />
         <RecordClock />
         <LiveWaveform
           active={Boolean(active)}
@@ -201,8 +204,6 @@ export default function RecordScreen() {
           height={140}
           color={colors.primary}
         />
-        <RecordTimer />
-        <Text style={[styles.hint, { color: colors.textMuted }]}>{hint}</Text>
         {finishError ?? error ? (
           <Text style={[styles.error, { color: colors.danger }]}>{finishError ?? error}</Text>
         ) : null}
@@ -216,7 +217,7 @@ export default function RecordScreen() {
               { backgroundColor: colors.surfaceAlt, borderColor: colors.line },
               (!active || finishing) && { opacity: designState.disabled },
             ]}
-            onPress={() => (paused ? unpause() : pause())}
+            onPress={() => void (paused ? unpause() : pause())}
             disabled={!active || finishing}
             accessibilityLabel={paused ? 'Retomar gravação' : 'Pausar gravação'}
           >
@@ -239,7 +240,6 @@ export default function RecordScreen() {
             <Icon name="stop" size={22} color={colors.surface} />
           </Press>
         </View>
-        <Text style={[styles.bottomHint, { color: colors.textMuted }]}>Pausar · Parar</Text>
       </View>
     </View>
   );
@@ -294,16 +294,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: designSpace.s16,
   },
   timer: {
-    fontSize: designType.display.size,
+    fontSize: designType.greeting.size,
     fontWeight: '600',
-    letterSpacing: 0.4,
+    lineHeight: designType.greeting.size * designType.greeting.lineHeight,
+    letterSpacing: designType.greeting.letterSpacing,
     fontVariant: ['tabular-nums'],
-  },
-  hint: {
-    fontSize: designType.mono.size,
-    fontWeight: '500',
-    letterSpacing: 0.2,
-    textAlign: 'center',
   },
   error: {
     fontSize: designType.body.size,
@@ -332,11 +327,5 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  bottomHint: {
-    fontSize: designType.label.size,
-    fontWeight: '500',
-    letterSpacing: 1.2,
-    textTransform: 'uppercase',
   },
 });
