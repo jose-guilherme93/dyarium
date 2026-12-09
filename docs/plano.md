@@ -154,14 +154,13 @@ Superficie Android em Expo (development build). O nucleo puro fica em `mobile/sr
   segundo botao de play no card.
 - Gravacao comeca no toque: o microfone abre no mesmo gesto e a tela de gravacao
   entra na frente; criar o registro no SQLite e resolver a posicao do cursor
-  acontecem depois, sem segurar o audio. A waveform e uma fita de 88 barras
-  alimentada pelo medidor em dB (~28 amostras/s), com o desenho em um unico
-  `Path` SVG refeito a cada amostra e o movimento por `translateX` a 60 fps na
-  thread de UI (sem render do JS); a cada barra completada a amostra entra na
-  ponta. A altura sai da faixa que a propria gravacao observa (ruido de fundo
-  no piso, pico da fala no topo), entao a fala chega ao topo mesmo em aparelho
-  que mede baixo; o silencio fica no traco minimo.
-  A tela mostra a hora, o dia da semana e a data por extenso. A barra de acoes
+  acontecem depois, sem segurar o audio. A waveform nasce no centro e cresce so
+  para a esquerda: uma amostra a cada 50 ms, desenho em um unico `Path` SVG na
+  thread de UI (sem render do JS), com a ponta antiga desbotada. A altura sai da faixa que a propria
+  gravacao observa (ruido de fundo no piso, pico da fala no topo), entao a fala
+  chega ao topo mesmo em aparelho que mede baixo; o silencio fica no traco
+  minimo. A tela mostra o cronometro grande e, abaixo, a data e a hora
+  pequenas. A barra de acoes
   acima do teclado rola na horizontal e leva a gravacao de audio, a foto, o
   link e a formatacao.
 - Home compacta: paginas recentes por padrao, sem alternador de modo nem barra
