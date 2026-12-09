@@ -341,12 +341,32 @@ export function onDriveSessionChange(cb: () => void): () => void {
   };
 }
 
+/** Nome da pasta do cofre na raiz do Drive, unica para web e app. */
+const VAULT_FOLDER = "Dyarium";
+/** Codigo de recuperacao: a pasta que o contem e o cofre de verdade. */
+const KEY_FILE = "key.txt";
+
+/**
+ * Id da pasta do cofre na raiz. Se mais de uma `Dyarium` existe (sobra de um
+ * build antigo com `drive.file`, que nao enxergava a do outro cliente), vale a
+ * que tem `key.txt`; sem nenhuma, a mais antiga. O app aplica a mesma regra em
+ * `resolveVaultFolder`, entao os dois clientes sempre abrem o mesmo cofre.
+ */
+async function resolveVaultFolderId(client: DriveClient): Promise<string> {
+  const pastas = await client.findFolders("root", VAULT_FOLDER);
+  if (pastas.length === 0) return client.ensureFolder(VAULT_FOLDER);
+  for (const pasta of pastas) {
+    if (await client.findChild(pasta.id, KEY_FILE)) return pasta.id;
+  }
+  return pastas[0].id;
+}
+
 /** Pasta `Dyarium` na raiz do Drive, pronta para o layout do cofre. */
 export async function driveVaultRoot(): Promise<DriveFolder> {
   const atual = driveClient();
   if (!atual) throw new Error("Drive nao conectado");
-  const id = await atual.ensureFolder("Dyarium");
-  return new DriveFolder(atual, id, "Dyarium");
+  const id = await resolveVaultFolderId(atual);
+  return new DriveFolder(atual, id, VAULT_FOLDER);
 }
 
 // F5 nesta aba: o sessionStorage ja tem a sessao, entao o app abre conectado
