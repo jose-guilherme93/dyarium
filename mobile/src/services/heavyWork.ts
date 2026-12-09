@@ -25,12 +25,27 @@ interface Waiter {
 }
 
 let busy = false;
+/**
+ * Microfone em uso pela gravacao. Enquanto isto for verdade nenhum trabalho
+ * pesado comeca: carregar modelo ou decodificar audio durante a gravacao
+ * disputa CPU/memoria e engasga o audio que o usuario esta capturando.
+ */
+let microphoneBusy = false;
 const waiting: Waiter[] = [];
 const pauseHooks = new Set<() => void>();
+/**
+ * Ganchos que param trabalho interativo longo (analise/revisao) quando o
+ * microfone e reservado. Ficam separados dos `pauseHooks` de proposito: uma
+ * analise que adquirisse a vez nao pode parar a si mesma.
+ */
+const microphonePauseHooks = new Set<() => void>();
 const engineReleasers = new Map<EngineKind, () => Promise<void>>();
 
 function grantNext(): void {
   if (busy) return;
+  // A gravacao tem prioridade sobre qualquer trabalho pesado: a fila fica
+  // parada ate o microfone ser liberado.
+  if (microphoneBusy) return;
   // Interativo fura a fila: uma transcricao automatica longa nao pode segurar
   // uma analise que o usuario acabou de pedir.
   const interactive = waiting.findIndex((waiter) => waiter.kind !== 'transcription');
@@ -70,12 +85,52 @@ export function acquireHeavyWork(kind: HeavyKind): Promise<HeavyLease> {
 }
 
 /**
+ * Reserva o microfone para a gravacao.
+ *
+ * Pausa na hora as transcricoes em andamento (os mesmos ganchos usados pela
+ * analise) e impede que qualquer lease novo seja concedido a partir daqui. A
+ * fila espera parada ate `releaseMicrophone`.
+ */
+export function holdMicrophone(): void {
+  if (microphoneBusy) return;
+  microphoneBusy = true;
+  for (const pause of [...pauseHooks, ...microphonePauseHooks]) {
+    try {
+      pause();
+    } catch {
+      // um gancho quebrado nao pode travar a gravacao
+    }
+  }
+}
+
+/** Devolve o microfone a fila de trabalhos pesados. */
+export function releaseMicrophone(): void {
+  if (!microphoneBusy) return;
+  microphoneBusy = false;
+  grantNext();
+}
+
+/** O microfone esta reservado pela gravacao agora? */
+export function microphoneHeld(): boolean {
+  return microphoneBusy;
+}
+
+/**
  * Registra como parar as transcricoes que estiverem rodando. Devolve a funcao
  * que remove o gancho (usada pelos testes).
  */
 export function registerTranscriptionPause(hook: () => void): () => void {
   pauseHooks.add(hook);
   return () => pauseHooks.delete(hook);
+}
+
+/**
+ * Registra como interromper um trabalho interativo (analise/revisao) quando a
+ * gravacao reserva o microfone. Devolve a funcao que remove o gancho.
+ */
+export function registerMicrophonePause(hook: () => void): () => void {
+  microphonePauseHooks.add(hook);
+  return () => microphonePauseHooks.delete(hook);
 }
 
 /** Registra como liberar o modelo nativo de um motor. */
@@ -105,7 +160,9 @@ export async function reserveEngine(engine: EngineKind): Promise<void> {
 /** Para os testes: a fila nasce vazia em cada suite. */
 export function resetHeavyWorkForTests(): void {
   busy = false;
+  microphoneBusy = false;
   waiting.splice(0);
   pauseHooks.clear();
+  microphonePauseHooks.clear();
   engineReleasers.clear();
 }

@@ -74,6 +74,7 @@ import {
 import {
   acquireHeavyWork,
   registerEngineReleaser,
+  registerMicrophonePause,
   reserveEngine,
   type HeavyLease,
 } from './heavyWork';
@@ -317,6 +318,12 @@ export async function stopAnalysis(passId?: number): Promise<void> {
     // nada em andamento
   }
 }
+
+// A gravacao manda no aparelho: uma analise em andamento para no bloco atual e
+// o checkpoint fica salvo para retomar quando o microfone for liberado.
+registerMicrophonePause(() => {
+  void stopAnalysis();
+});
 
 /**
  * Corpo da completion enviado ao llama.rn. O schema vem do chamador: a revisao

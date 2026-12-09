@@ -5,7 +5,7 @@ import type { Recording } from '@/core/types';
 import { upsertRecording } from '@/services/db';
 import { storeSegment } from '@/services/files';
 
-import { RecordingProvider, useRecording } from '../RecordingContext';
+import { RecordingProvider, useRecording, useRecordingLive } from '../RecordingContext';
 
 /**
  * O microfone pode falhar no preparo (ocupado por outro app, por exemplo).
@@ -14,6 +14,9 @@ import { RecordingProvider, useRecording } from '../RecordingContext';
  */
 
 const mockPrepare = jest.fn();
+const mockRecord = jest.fn();
+const mockStop = jest.fn(async () => undefined);
+const mockPause = jest.fn();
 const mockListRecordings = jest.fn(async () => [] as Recording[]);
 const mockEnqueue = jest.fn(async () => undefined);
 const mockConcat = jest.fn(async () => 32_000);
@@ -25,9 +28,9 @@ jest.mock('expo-audio', () => ({
   setAudioModeAsync: jest.fn(async () => undefined),
   useAudioRecorder: () => ({
     prepareToRecordAsync: mockPrepare,
-    record: jest.fn(),
-    stop: jest.fn(async () => undefined),
-    pause: jest.fn(),
+    record: mockRecord,
+    stop: mockStop,
+    pause: mockPause,
     uri: 'file:///rec.aac',
     getStatus: () => ({ metering: -20 }),
   }),
@@ -69,19 +72,36 @@ jest.mock('@/dev/perf', () => ({
 }));
 
 function Probe() {
-  const { active, error, start, finalizeInterrupted } = useRecording();
+  const { active, error, paused, start, stop, pause, unpause, finalizeInterrupted } =
+    useRecording();
+  const { elapsedMs } = useRecordingLive();
   return (
     <>
       <Text testID="active">{active ? active.id : 'none'}</Text>
       <Text testID="error">{error ?? 'none'}</Text>
+      <Text testID="paused">{paused ? 'true' : 'false'}</Text>
+      <Text testID="elapsed">{String(elapsedMs)}</Text>
       <Pressable testID="start" onPress={() => void start()}>
         <Text>iniciar</Text>
+      </Pressable>
+      <Pressable testID="pause" onPress={() => void pause()}>
+        <Text>pausar</Text>
+      </Pressable>
+      <Pressable testID="unpause" onPress={() => void unpause()}>
+        <Text>retomar</Text>
+      </Pressable>
+      <Pressable testID="stop" onPress={() => void stop()}>
+        <Text>parar</Text>
       </Pressable>
       <Pressable testID="finalize" onPress={() => void finalizeInterrupted('rec1')}>
         <Text>finalizar</Text>
       </Pressable>
     </>
   );
+}
+
+async function settle(times = 8) {
+  for (let i = 0; i < times; i += 1) await Promise.resolve();
 }
 
 function interrupted(id: string, updatedAt: string): Recording {
@@ -103,6 +123,10 @@ describe('RecordingProvider', () => {
   beforeEach(() => {
     mockPrepare.mockReset();
     mockPrepare.mockResolvedValue(undefined);
+    mockRecord.mockReset();
+    mockStop.mockReset();
+    mockStop.mockResolvedValue(undefined);
+    mockPause.mockReset();
     mockListRecordings.mockReset();
     mockListRecordings.mockResolvedValue([]);
     mockEnqueue.mockReset();
@@ -251,5 +275,134 @@ describe('RecordingProvider', () => {
 
     expect(mockPrepare).toHaveBeenCalledTimes(2);
     expect(screen.getByTestId('active')).not.toHaveTextContent('none');
+  });
+
+  it('pausar fecha o segmento e nao usa recorder.pause', async () => {
+    render(
+      <RecordingProvider>
+        <Probe />
+      </RecordingProvider>,
+    );
+
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('start'));
+      await settle();
+    });
+    expect(screen.getByTestId('active')).not.toHaveTextContent('none');
+
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('pause'));
+      await settle();
+    });
+
+    // Pause de verdade: o MediaRecorder para (libera o microfone) e o trecho
+    // vira segmento; `recorder.pause` nao e mais usado.
+    expect(mockPause).not.toHaveBeenCalled();
+    expect(mockStop).toHaveBeenCalledTimes(1);
+    expect(storeSegment).toHaveBeenCalledWith(expect.any(String), 0, 'file:///rec.aac', true);
+    expect(screen.getByTestId('paused')).toHaveTextContent('true');
+  });
+
+  it('retomar reabre o microfone com prepare e record', async () => {
+    render(
+      <RecordingProvider>
+        <Probe />
+      </RecordingProvider>,
+    );
+
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('start'));
+      await settle();
+    });
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('pause'));
+      await settle();
+    });
+
+    mockPrepare.mockClear();
+    mockRecord.mockClear();
+
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('unpause'));
+      await settle();
+    });
+
+    expect(mockPrepare).toHaveBeenCalledTimes(1);
+    expect(mockRecord).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('paused')).toHaveTextContent('false');
+  });
+
+  it('parar enquanto pausado nao fecha o segmento uma segunda vez', async () => {
+    render(
+      <RecordingProvider>
+        <Probe />
+      </RecordingProvider>,
+    );
+
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('start'));
+      await settle();
+    });
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('pause'));
+      await settle();
+    });
+    expect(mockStop).toHaveBeenCalledTimes(1);
+    expect(storeSegment).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('stop'));
+      await settle(12);
+    });
+
+    // O segmento ja foi fechado na pausa: nada de stop de novo nem outra
+    // gravacao do mesmo trecho.
+    expect(mockStop).toHaveBeenCalledTimes(1);
+    expect(storeSegment).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('active')).toHaveTextContent('none');
+  });
+
+  it('mantem o tempo ao pausar e ao parar pausado', async () => {
+    jest.useFakeTimers();
+    try {
+      render(
+        <RecordingProvider>
+          <Probe />
+        </RecordingProvider>,
+      );
+
+      await act(async () => {
+        fireEvent.press(screen.getByTestId('start'));
+        await settle();
+      });
+
+      await act(async () => {
+        jest.advanceTimersByTime(3_000);
+      });
+      const beforePause = Number(screen.getByTestId('elapsed').props.children);
+      expect(beforePause).toBeGreaterThanOrEqual(2_000);
+
+      await act(async () => {
+        fireEvent.press(screen.getByTestId('pause'));
+        await settle();
+      });
+      // O tempo para de contar no instante da pausa.
+      await act(async () => {
+        jest.advanceTimersByTime(5_000);
+        await settle();
+      });
+      const duringPause = Number(screen.getByTestId('elapsed').props.children);
+      expect(duringPause).toBe(beforePause);
+
+      await act(async () => {
+        fireEvent.press(screen.getByTestId('stop'));
+        await settle(12);
+      });
+      const finished = jest.mocked(upsertRecording).mock.calls.at(-1)?.[0];
+      // A duracao final e o tempo ate a pausa, sem o tempo parado.
+      expect(Math.abs((finished?.durationMs ?? -1) - beforePause)).toBeLessThan(1_000);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });

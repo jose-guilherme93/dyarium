@@ -27,6 +27,7 @@ import type { Recording } from '@/core/types';
 import { bumpRender, mark } from '@/dev/perf';
 import { listRecordings, markInterruptedRecordings, upsertRecording } from '@/services/db';
 import { concatIO, newestRecorderFile, outputFileUri, sessionDirUri, storeSegment, verifySessionAudio } from '@/services/files';
+import { holdMicrophone, releaseMicrophone } from '@/services/heavyWork';
 import { notificationPermissionGranted } from '@/services/notifications';
 
 import { useLibrary } from './LibraryContext';
@@ -59,8 +60,8 @@ interface RecordingValue {
   starting: boolean;
   /** Gravacao pausada (o tempo da pausa nao conta). */
   paused: boolean;
-  pause(): void;
-  unpause(): void;
+  pause(): Promise<void>;
+  unpause(): Promise<void>;
   start(): Promise<void>;
   /**
    * Finaliza a gravacao. Por padrao enfileira; com `enqueue: false` devolve a
@@ -122,6 +123,10 @@ export function RecordingProvider({ children }: { children: ReactNode }) {
   const pausedRef = useRef(false);
   const pausedAtRef = useRef(0);
   const accumulatedPauseRef = useRef(0);
+  /** Pausa em andamento (stop + guarda do segmento): o stop espera ela. */
+  const pausingRef = useRef<Promise<void> | null>(null);
+  /** Modo de audio decidido no inicio: o unpause precisa reabrir com o mesmo. */
+  const backgroundRecordingRef = useRef(true);
   const tickRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   // Sessoes que ficaram "gravando" apos um crash viram "interrompida".
@@ -173,17 +178,19 @@ export function RecordingProvider({ children }: { children: ReactNode }) {
       segmentIndexRef.current += 1;
 
       // Reabre o microfone ANTES de qualquer escrita no banco.
-      let reopened = true;
       try {
         await recorder.prepareToRecordAsync(RECORDING_OPTIONS);
         recorder.record();
       } catch (error) {
-        reopened = false;
         console.warn('[dyarium] rotate reopen error', String(error));
         setError('Falha ao rotacionar o segmento de gravação.');
         activeRef.current = null;
         setActive(null);
+        pausedRef.current = false;
+        setPaused(false);
         clearTimers();
+        // A sessao terminou sem reabrir o microfone: devolve a trava.
+        releaseMicrophone();
       }
 
       // Persistencia do segmento (arquivo + banco) em segundo plano, com retry.
@@ -274,6 +281,10 @@ export function RecordingProvider({ children }: { children: ReactNode }) {
       backgroundRecording = true,
       initialElapsedMs = 0,
     ) => {
+      // A gravacao tem prioridade: reserva o microfone antes de qualquer
+      // preparo para que transcricao/analise nao comecem no meio da captura.
+      holdMicrophone();
+      backgroundRecordingRef.current = backgroundRecording;
       const modeAt = Date.now();
       await setAudioModeAsync({
         playsInSilentMode: true,
@@ -327,9 +338,13 @@ export function RecordingProvider({ children }: { children: ReactNode }) {
 
   const start = useCallback(async () => {
     if (startingRef.current || activeRef.current) return;
+    // Segura o microfone antes de pedir permissao: um trabalho pesado que
+    // chegasse agora esperaria a gravacao terminar.
+    holdMicrophone();
     startingRef.current = true;
     setStarting(true);
     setError(null);
+    let started = false;
     try {
       const permissionAt = Date.now();
       const permission = await requestRecordingPermissionsAsync();
@@ -358,18 +373,25 @@ export function RecordingProvider({ children }: { children: ReactNode }) {
         updatedAt: now.toISOString(),
       };
       await beginSession(session, 0, canRecordInBackground);
+      started = true;
     } catch (error) {
       console.warn('[dyarium] start error', String(error));
       setError('Não foi possível iniciar a gravação.');
     } finally {
       startingRef.current = false;
       setStarting(false);
+      // Sem sessao ativa a trava nao pode ficar presa: a fila volta a andar.
+      if (!started) releaseMicrophone();
     }
   }, [beginSession]);
 
   const stop = useCallback(async (options?: { enqueue?: boolean }): Promise<Recording | null> => {
     const session = activeRef.current;
-    if (!session) return null;
+    if (!session) {
+      // Sem sessao nao ha microfone preso; garante a fila andando.
+      releaseMicrophone();
+      return null;
+    }
     stoppingRef.current = true;
     // Espera uma rotacao em andamento terminar (reabertura do microfone).
     while (rotatingRef.current) {
@@ -379,15 +401,27 @@ export function RecordingProvider({ children }: { children: ReactNode }) {
     setBusy(true);
     setError(null);
     try {
-      await recorder.stop();
+      // Pausado: o segmento ja foi fechado e guardado na pausa. Chamar stop de
+      // novo no MediaRecorder nao faria nada (ou falharia) e perderia o ponto.
+      const wasPaused = pausedRef.current;
+      // Se a pausa ainda esta fechando o segmento, espera ela terminar antes de
+      // finalizar: senao o stop correria antes do segmento estar guardado.
+      if (wasPaused && pausingRef.current) {
+        await pausingRef.current;
+      }
+      if (!wasPaused) {
+        await recorder.stop();
+      }
       // Aguarda segmentos pendentes da fila antes de finalizar.
       await Promise.allSettled(pendingSegmentsRef.current.slice());
-      const stored = await storeSegment(
-        session.id,
-        segmentIndexRef.current,
-        recorder.uri ?? undefined,
-      );
-      if (stored) segmentIndexRef.current += 1;
+      if (!wasPaused) {
+        const stored = await storeSegment(
+          session.id,
+          segmentIndexRef.current,
+          recorder.uri ?? undefined,
+        );
+        if (stored) segmentIndexRef.current += 1;
+      }
 
       const durationMs = elapsed();
       const outUri = outputFileUri(session.id);
@@ -404,6 +438,8 @@ export function RecordingProvider({ children }: { children: ReactNode }) {
         activeRef.current = null;
         setActive(null);
         setElapsedMs(0);
+        pausedRef.current = false;
+        setPaused(false);
         setError('O áudio gravado está incompleto e não pode ser finalizado.');
         return null;
       }
@@ -414,6 +450,8 @@ export function RecordingProvider({ children }: { children: ReactNode }) {
         activeRef.current = null;
         setActive(null);
         setElapsedMs(0);
+        pausedRef.current = false;
+        setPaused(false);
         setError('Nenhum áudio foi capturado. Verifique o microfone e tente de novo.');
         return null;
       }
@@ -432,6 +470,8 @@ export function RecordingProvider({ children }: { children: ReactNode }) {
       activeRef.current = null;
       setActive(null);
       setElapsedMs(0);
+      pausedRef.current = false;
+      setPaused(false);
       if (options?.enqueue !== false) await library.enqueue(finished);
       return finished;
     } catch (error) {
@@ -441,34 +481,95 @@ export function RecordingProvider({ children }: { children: ReactNode }) {
     } finally {
       stoppingRef.current = false;
       setBusy(false);
+      // Toda saida da sessao devolve o microfone a fila de trabalhos pesados.
+      releaseMicrophone();
     }
   }, [recorder, library, clearTimers, elapsed]);
 
-  const pause = useCallback(() => {
+  /**
+   * Pausa de verdade: fecha o segmento no MediaRecorder. `recorder.pause()`
+   * mantinha o microfone aberto no Android (o indicador de uso continuava) e a
+   * captura atrapalhava qualquer outra coisa. Parar libera o microfone; o audio
+   * do trecho fica guardado como segmento e a retomada abre um novo.
+   */
+  const pause = useCallback(async () => {
     if (!activeRef.current || pausedRef.current) return;
+    // Marca a pausa imediatamente: o tempo para de contar antes do stop, que
+    // pode demorar. O instante e o mesmo usado no calculo do tempo exibido.
+    pausedAtRef.current = Date.now();
+    pausedRef.current = true;
+    setPaused(true);
+    clearTimers();
+    setElapsedMs(elapsed());
+    const task = (async () => {
+      try {
+        await recorder.stop();
+        const session = activeRef.current;
+        if (!session) return;
+        // Captura o arquivo do segmento antes de reabrir o microfone na retomada.
+        let capturedUri = recorder.uri ?? undefined;
+        if (!capturedUri) {
+          const newest = newestRecorderFile();
+          capturedUri = newest?.uri;
+        }
+        // Aloca o indice sincronamente: nenhum outro segmento toma o mesmo.
+        const index = segmentIndexRef.current;
+        segmentIndexRef.current += 1;
+        const store = (async () => {
+          try {
+            // Uma gravacao por vez: o fallback para o arquivo mais recente do
+            // recorder e seguro e cobre o uri zerado do expo-audio.
+            await storeSegment(session.id, index, capturedUri, true);
+          } catch (error) {
+            console.warn('[dyarium] pause store error', String(error));
+          }
+        })();
+        pendingSegmentsRef.current.push(store);
+        store.finally(() => {
+          pendingSegmentsRef.current = pendingSegmentsRef.current.filter((t) => t !== store);
+        });
+        void store.catch(() => undefined);
+        await store;
+      } catch (error) {
+        console.warn('[dyarium] pause error', String(error));
+        setError('Não foi possível pausar a gravação.');
+      }
+    })();
+    pausingRef.current = task;
     try {
-      recorder.pause();
-      pausedAtRef.current = Date.now();
-      pausedRef.current = true;
-      setPaused(true);
-      setElapsedMs(elapsed());
-    } catch {
-      setError('Não foi possível pausar a gravação.');
+      await task;
+    } finally {
+      if (pausingRef.current === task) pausingRef.current = null;
     }
-  }, [recorder, elapsed]);
+  }, [recorder, elapsed, clearTimers]);
 
-  const unpause = useCallback(() => {
+  const unpause = useCallback(async () => {
     if (!activeRef.current || !pausedRef.current) return;
     try {
+      // Se a pausa ainda esta fechando o segmento, espera: reabrir o microfone
+      // antes disso disputaria o mesmo arquivo.
+      if (pausingRef.current) await pausingRef.current;
+      // Reabre o microfone com o mesmo modo decidido no inicio e recomeca a
+      // captura num arquivo novo (o segmento anterior ja foi guardado).
+      await setAudioModeAsync({
+        playsInSilentMode: true,
+        allowsRecording: true,
+        allowsBackgroundRecording: backgroundRecordingRef.current,
+      });
+      await recorder.prepareToRecordAsync(RECORDING_OPTIONS);
+      recorder.record();
+      // So desconta a pausa quando a captura realmente voltou.
       accumulatedPauseRef.current += Date.now() - pausedAtRef.current;
       pausedAtRef.current = 0;
       pausedRef.current = false;
       setPaused(false);
-      recorder.record();
-    } catch {
+      startTimers();
+    } catch (error) {
+      // Mantem pausado: sem microfone aberto a sessao nao pode parecer ativa.
+      console.warn('[dyarium] unpause error', String(error));
       setError('Não foi possível retomar a gravação.');
     }
-  }, [recorder]);
+  }, [recorder, startTimers]);
 
   const resume = useCallback(
     async (id: string) => {
@@ -476,6 +577,7 @@ export function RecordingProvider({ children }: { children: ReactNode }) {
       startingRef.current = true;
       setStarting(true);
       setError(null);
+      let started = false;
       try {
         const permission = await requestRecordingPermissionsAsync();
         if (!permission.granted) {
@@ -518,12 +620,14 @@ export function RecordingProvider({ children }: { children: ReactNode }) {
           }
         }
         await beginSession(session, startIndex, canRecordInBackground, previousMs);
+        started = true;
       } catch (error) {
         console.warn('[dyarium] resume error', String(error));
         setError('Não foi possível retomar a gravação.');
       } finally {
         startingRef.current = false;
         setStarting(false);
+        if (!started) releaseMicrophone();
       }
     },
     [beginSession],
@@ -580,6 +684,10 @@ export function RecordingProvider({ children }: { children: ReactNode }) {
         await library.enqueue(finished);
       } catch {
         setError('Falha ao finalizar a gravação interrompida.');
+      } finally {
+        // Finalizar uma nota interrompida tambem encerra a sessao: o microfone
+        // nao pode continuar reservado sem ninguem gravando.
+        releaseMicrophone();
       }
     },
     [library],

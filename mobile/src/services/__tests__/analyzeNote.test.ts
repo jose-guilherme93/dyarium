@@ -50,6 +50,7 @@ jest.mock('../authorSettings', () => ({
 jest.mock('../heavyWork', () => ({
   acquireHeavyWork: async () => ({ release: jest.fn() }),
   registerEngineReleaser: jest.fn(),
+  registerMicrophonePause: jest.fn(() => jest.fn()),
   reserveEngine: jest.fn(async () => undefined),
 }));
 jest.mock('../activity', () => ({

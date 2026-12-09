@@ -1,7 +1,11 @@
 import {
   acquireHeavyWork,
+  holdMicrophone,
+  microphoneHeld,
   registerEngineReleaser,
+  registerMicrophonePause,
   registerTranscriptionPause,
+  releaseMicrophone,
   reserveEngine,
   resetHeavyWorkForTests,
 } from '../heavyWork';
@@ -54,6 +58,38 @@ describe('fila dos trabalhos pesados', () => {
     const queuedLease = await queued;
     expect(queuedGranted).toBe(true);
     queuedLease.release();
+  });
+
+  it('segurar o microfone pausa as transcricoes e trava a fila', async () => {
+    const paused = jest.fn();
+    registerTranscriptionPause(paused);
+
+    holdMicrophone();
+    expect(paused).toHaveBeenCalledTimes(1);
+    expect(microphoneHeld()).toBe(true);
+
+    let granted = false;
+    const pending = acquireHeavyWork('transcription').then((lease) => {
+      granted = true;
+      return lease;
+    });
+    await Promise.resolve();
+    expect(granted).toBe(false);
+
+    releaseMicrophone();
+    expect(microphoneHeld()).toBe(false);
+    const lease = await pending;
+    expect(granted).toBe(true);
+    lease.release();
+  });
+
+  it('segurar o microfone tambem para analise e revisao', () => {
+    const stopInteractive = jest.fn();
+    registerMicrophonePause(stopInteractive);
+
+    holdMicrophone();
+
+    expect(stopInteractive).toHaveBeenCalledTimes(1);
   });
 
   it('libera o modelo do outro motor antes de carregar o proximo', async () => {
