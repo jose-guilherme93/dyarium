@@ -56,7 +56,7 @@ while IFS= read -r line; do export "$line"; done < <(
   node -e '
     const e = require(process.argv[1]);
     for (const [key, value] of Object.entries(e.build?.[process.argv[2]]?.env ?? {})) {
-      if (/^[A-Z0-9_]+$/.test(key)) console.log(`${key}=${String(value)}`);
+      if (/^[A-Za-z0-9_]+$/.test(key)) console.log(`${key}=${String(value)}`);
     }
   ' "$MOBILE/eas.json" "$PROFILE"
 )
@@ -86,6 +86,7 @@ export CMAKE_BUILD_PARALLEL_LEVEL=1
 export NODE_OPTIONS="--max-old-space-size=512"
 export UV_THREADPOOL_SIZE=2
 export MALLOC_ARENA_MAX=2
+export MOBILE ROOT
 
 mkdir -p "$GRADLE_USER_HOME" "$CCACHE_DIR"
 cat > "$GRADLE_USER_HOME/gradle.properties" <<'EOF'
@@ -118,7 +119,7 @@ if systemd-run --user --scope --quiet -p MemoryMax=64M true >/dev/null 2>&1; the
     -p MemoryMax="$MEM_MAX" \
     -p MemorySwapMax="$MEM_SWAP" \
     -p CPUQuota="$CPU_QUOTA" \
-    -p Nice=10 \
+    --nice=10 \
     -- bash -c "$(declare -f build); build"
 else
   say "aviso: systemd-run --user indisponivel; rodando sem cgroup. Nao rode junto com outro trabalho pesado." >&2
