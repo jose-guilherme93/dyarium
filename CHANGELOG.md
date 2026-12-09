@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.18.0](https://github.com/jose-guilherme93/dyarium/compare/v0.17.0...v0.18.0) (2026-12-09)
+
+
+### Features
+
+* **app:** analise local por frase com evidencia lexical ([de658aa](https://github.com/jose-guilherme93/dyarium/commit/de658aa35f2da754fbc9e455da9f5dda77d51937))
+* **app:** botoes idempotentes, cartao inteiro clicavel e sync so com servidor ([035e372](https://github.com/jose-guilherme93/dyarium/commit/035e372640efd3db1e9b462250c084f9b277240f))
+* **app:** mantem a analise em segundo plano com andamento real ([e0844ab](https://github.com/jose-guilherme93/dyarium/commit/e0844ab58aa3c39c82f674b1d50d694049fcfe1a))
+* **app:** redesenha a gravacao e o card de audio ([e836187](https://github.com/jose-guilherme93/dyarium/commit/e83618761c1d882fbe1e8568879ae9c621087ab9))
+* mostra as novidades da versao no app e na web ([1072e88](https://github.com/jose-guilherme93/dyarium/commit/1072e8888912b36028d20685e14eaebf9c5e29a7))
+* unifica titulos e previas das notas na web e no app ([264b485](https://github.com/jose-guilherme93/dyarium/commit/264b485a9dd49d754d0d8c4d21faf4f2c073d26d))
+
+
+### Bug Fixes
+
+* **app:** isola a gravacao do trabalho pesado e libera o microfone na pausa ([552ad97](https://github.com/jose-guilherme93/dyarium/commit/552ad97864a5591041e4b64970372417acb13a2e))
+* **build:** assina o buildType release e recusa apk sem assinatura lida ([3e94ec6](https://github.com/jose-guilherme93/dyarium/commit/3e94ec6bc88d18bb2c54f441925615942e2c71bf))
+* **build:** heap de 2 GB para o merge de dex e 2 jobs no ninja ([cd4dc91](https://github.com/jose-guilherme93/dyarium/commit/cd4dc911f91d079911c6ffc6b90ddf8b56de38da))
+* **web:** abre o mesmo cofre do Drive que o app ([3c3a3df](https://github.com/jose-guilherme93/dyarium/commit/3c3a3df5dd7394c456e313affc18aad942184c77))
+
 ## [0.17.0](https://github.com/jose-guilherme93/dyarium/compare/v0.16.2...v0.17.0) (2026-12-09)
 
 
