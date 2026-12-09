@@ -12,10 +12,11 @@ export interface ReleaseNotes {
 }
 
 export const CURRENT_RELEASE: ReleaseNotes = {
-  version: "0.18.0",
+  version: "0.18.1",
   title: "Áudio e análise sem travar a interface",
   items: [
     "A gravação não trava mais quando há transcrição, análise ou revisão rodando; o microfone tem prioridade.",
+    "A atualização OTA agora grava o canal do EAS no APK local; o app volta a receber atualizações sozinho.",
     "Pausar libera o microfone de verdade: o indicador do Android some e volta ao retomar.",
     "A onda nasce no centro e cresce só para a esquerda, com a ponta antiga desbotada; o cronômetro ficou maior.",
     "O card de áudio mantém o play no lugar e a onda estável. A lixeira saiu: tocar na área do tempo remove o áudio.",

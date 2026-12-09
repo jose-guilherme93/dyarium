@@ -68,6 +68,11 @@ else
   export DYARIUM_DEV="${DYARIUM_DEV:-1}"
   export EXPO_PUBLIC_NATIVE_UPDATE_URL="${EXPO_PUBLIC_NATIVE_UPDATE_URL:-https://github.com/jose-guilherme93/dyarium/releases/download/mobile-latest-dev/update.json}"
 fi
+# O app.config.js le o perfil/canal para gravar `expo-channel-name` no binario.
+# Sem isto, um build local de producao sobe sem canal e o checkForUpdate do EAS
+# falha com "expo-channel-name required".
+export EAS_BUILD_PROFILE="$PROFILE"
+export DYARIUM_UPDATE_CHANNEL="$CHANNEL"
 export ORG_GRADLE_PROJECT_rnllamaVariants="${RNLLAMA_VARIANTS:-${ORG_GRADLE_PROJECT_rnllamaVariants:-rnllama_v8_2_dotprod_i8mm}}"
 if [ -n "${ANDROID_VERSION_CODE:-}" ]; then
   export DYARIUM_ANDROID_VERSION_CODE="$ANDROID_VERSION_CODE"

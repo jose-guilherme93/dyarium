@@ -116,6 +116,30 @@ module.exports = ({ config }) => {
   // sem um sobrescrever o outro. So os perfis de dev recebem.
   const perfil = process.env.EAS_BUILD_PROFILE ?? '';
   const isDev = DEV_PROFILES.includes(perfil) || process.env.DYARIUM_DEV === '1';
+  // O canal do EAS Update precisa ir gravado no binario como header de
+  // requisicao. O EAS Build injeta isso no build de nuvem, mas o build local
+  // (scripts/android-build.sh) nao: sem o header o checkForUpdate responde
+  // "expo-channel-name required" e nenhuma OTA chega. O perfil manda; o script
+  // local exporta EAS_BUILD_PROFILE/DYARIUM_UPDATE_CHANNEL antes do prebuild.
+  const CHANNEL_BY_PROFILE = {
+    production: 'production',
+    preview: 'preview',
+    development: 'development',
+    device: 'device',
+    emulator: 'emulator',
+    'emulator-ota': 'emulator-ota',
+  };
+  const updateChannel =
+    (process.env.DYARIUM_UPDATE_CHANNEL ?? '').trim() ||
+    CHANNEL_BY_PROFILE[perfil] ||
+    (isDev ? 'device' : 'production');
+  expo.updates = {
+    ...(expo.updates ?? {}),
+    requestHeaders: {
+      ...(expo.updates?.requestHeaders ?? {}),
+      'expo-channel-name': updateChannel,
+    },
+  };
   if (isDev) {
     withDevIdentity(expo);
   }

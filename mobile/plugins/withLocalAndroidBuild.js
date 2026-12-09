@@ -42,30 +42,39 @@ function withLocalSigning(config) {
   return withAppBuildGradle(config, (next) => {
     if (!process.env.DYARIUM_ANDROID_KEYSTORE) return next;
     let contents = next.modResults.contents;
-    if (contents.includes('signingConfigs.release')) return next;
-
-    const release = [
-      '        release {',
-      '            storeFile file(System.getenv("DYARIUM_ANDROID_KEYSTORE"))',
-      '            storePassword System.getenv("DYARIUM_ANDROID_KEYSTORE_PASSWORD")',
-      '            keyAlias System.getenv("DYARIUM_ANDROID_KEY_ALIAS")',
-      '            keyPassword System.getenv("DYARIUM_ANDROID_KEY_PASSWORD")',
-      '        }',
-      '',
-    ].join('\n');
-
-    contents = contents.replace(/(signingConfigs\s*\{)/, `$1\n${release}`);
-    // So o buildType release troca de assinatura. Um regex solto acertava o
-    // buildType debug (o texto aparece antes) e assinava o pacote errado.
-    const buildTypes = contents.indexOf('buildTypes');
-    if (buildTypes > 0) {
-      const head = contents.slice(0, buildTypes);
-      const tail = contents.slice(buildTypes).replace(
-        'signingConfig signingConfigs.debug',
-        'signingConfig signingConfigs.release',
-      );
-      contents = head + tail;
+    // A marca da keystore e o que diz se o bloco ja foi inserido. O guard
+    // antigo (`signingConfigs.release`) tambem casava com a referencia dentro
+    // do buildType debug e pulava a correcao num prebuild repetido.
+    if (!contents.includes('DYARIUM_ANDROID_KEYSTORE')) {
+      const release = [
+        '        release {',
+        '            storeFile file(System.getenv("DYARIUM_ANDROID_KEYSTORE"))',
+        '            storePassword System.getenv("DYARIUM_ANDROID_KEYSTORE_PASSWORD")',
+        '            keyAlias System.getenv("DYARIUM_ANDROID_KEY_ALIAS")',
+        '            keyPassword System.getenv("DYARIUM_ANDROID_KEY_PASSWORD")',
+        '        }',
+        '',
+      ].join('\n');
+      contents = contents.replace(/(signingConfigs\s*\{)/, `$1\n${release}`);
     }
+
+    // Cada buildType usa a sua keystore, sempre. O prebuild novo ja nasce com
+    // debug no debug e debug no release; um prebuild anterior podia ter
+    // invertido os dois. Aqui os dois sao reafirmados, entao o resultado nao
+    // depende da ordem das execucoes.
+    const buildTypes = contents.indexOf('buildTypes');
+    const setSigning = (type, signing) => {
+      if (buildTypes < 0) return;
+      const at = contents.indexOf(`${type} {`, buildTypes);
+      if (at < 0) return;
+      const head = contents.slice(0, at);
+      const tail = contents
+        .slice(at)
+        .replace(/signingConfig\s+signingConfigs\.\w+/, `signingConfig signingConfigs.${signing}`);
+      contents = head + tail;
+    };
+    setSigning('debug', 'debug');
+    setSigning('release', 'release');
     next.modResults.contents = contents;
     return next;
   });
