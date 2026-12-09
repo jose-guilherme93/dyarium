@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.18.1](https://github.com/jose-guilherme93/dyarium/compare/v0.18.0...v0.18.1) (2026-12-09)
+
+
+### Bug Fixes
+
+* **build:** assina o release com a keystore do EAS e o debug com a debug ([b2b5545](https://github.com/jose-guilherme93/dyarium/commit/b2b5545e4e9ea0f23484e7feaeee620368e508fd))
+* **build:** grava o canal do EAS e assina o release com a keystore certa ([611bb4e](https://github.com/jose-guilherme93/dyarium/commit/611bb4e4c3431c18616962f4bd726f2ae65883ac))
+* **build:** grava o canal do EAS Update no APK local ([049a04d](https://github.com/jose-guilherme93/dyarium/commit/049a04d74569c95ab79349e8a8403ab87d2a37a1))
+* **release:** aponta as novidades para 0.18.1 e o canal de OTA ([77d9dc1](https://github.com/jose-guilherme93/dyarium/commit/77d9dc18ad3fd4c9811a5b7053d5102145a28e74))
+
 ## [0.18.0](https://github.com/jose-guilherme93/dyarium/compare/v0.17.0...v0.18.0) (2026-12-09)
 
 
