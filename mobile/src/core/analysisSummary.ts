@@ -23,7 +23,7 @@ export const SUMMARY_SCHEMA = {
   type: 'object',
   additionalProperties: false,
   required: ['frase'],
-  properties: { frase: { type: 'string' } },
+  properties: { frase: { type: 'string', maxLength: 220 } },
 } as const;
 
 /** Tamanho maximo do trecho de destaque levado ao modelo. */

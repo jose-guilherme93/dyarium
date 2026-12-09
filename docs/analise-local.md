@@ -27,8 +27,8 @@ sem depender do servidor, mantendo um historico de meses e anos.
 
 ## Contrato da analise
 
-A nota e lida **bloco por bloco**: um paragrafo do texto escrito, ou a frase
-entre duas pausas na fala. Cada bloco e uma chamada curta ao modelo e devolve
+A nota e lida **frase por frase**: cada frase do texto escrito e cada trecho
+entre duas pausas na fala e uma chamada curta ao modelo. Cada chamada devolve
 sempre os mesmos campos:
 
 ```json
@@ -57,10 +57,35 @@ sempre os mesmos campos:
   acento, caixa ou pontuacao), como **nome inteiro**: "Ana" nao casa com
   "semana". O que o modelo inventar e descartado antes de entrar no documento, e
   o descarte fica contado no diagnostico.
+- **Pronome nunca e pessoa nem lugar.** O parser e a ancoragem recusam `eu`,
+  `tu`, `ele`, `ela`, `nos`, `vos`, `eles`, `elas`, `voce`, `a gente`, `alguem`,
+  `ninguem`, `pessoa` e os determinantes (`meu`, `minha`, `dele`, `dela`...), e o
+  prompt repete a regra. E regra de codigo, nao do modelo: custa nada e vale
+  para qualquer LLM.
+- **Nome conhecido nao depende do modelo.** Depois de ancorar a resposta, o
+  codigo procura no bloco os nomes e apelidos que ja existem no grafo local e
+  acrescenta a entidade canonica a `pessoas`/`lugares` mesmo que o modelo devolva
+  a lista vazia. "Aninha" vira "Ana" pelo mapa de aliases; rejeicao do dono
+  (`Paulo Ramos` nunca pessoa) e aplicada na composicao.
 - Todo item de texto (evento, decisao, tarefa, ideia, epifania e momento) precisa
-  de **peso de evidencia >= 0.85**: a fracao das palavras de conteudo dele que
-  existem no bloco. Abaixo disso o item nao entra, por mais confiante que o
-  modelo pareca. `MIN_EVIDENCE` fica em `core/analysisChunk.ts`.
+  de **peso de evidencia >= 0.85 na ordem do texto**: as palavras de conteudo
+  precisam aparecer no bloco na mesma sequencia (com lacunas). O saco de palavras
+  aceitava uma frase inventada que so reusasse as palavras; a ordem nao aceita.
+  `MIN_EVIDENCE` fica em `core/analysisChunk.ts`.
+- **A mensagem do usuario leva so o texto puro do bloco.** Titulo e dicionario
+  do diario ficam no `system`, marcados como referencia; **a frase anterior nao
+  vai ao modelo**. O 230M copiava o nome dela para toda frase seguinte.
+- **Emocao e tema exigem evidencia lexical no bloco.** Lista fechada nao bastava:
+  o 230M devolvia `alegria`, `amor`, `familia` e `trabalho` em qualquer frase.
+  `core/analysisCues.ts` filtra a emocao/tema do modelo leve quando nao ha uma
+  palavra-cue no bloco e acrescenta a que o bloco sustenta mas o modelo esqueceu;
+  nos modelos maiores a escolha do modelo fica e o cue so acrescenta. Decisao,
+  tarefa, ideia e epifania sao completadas pela oracao literal do cue quando a
+  lista do modelo ficou vazia; sem momento valido, a propria frase e o momento.
+- **Resposta cortada nao entra.** `truncated` do llama.rn e tratado como falha
+  da tentativa; o JSON cortado nao e fechado e gravado como "ok" (o
+  `closeJsonPartial` mascarava listas vazias no fim do contrato). O schema tem
+  `maxLength` em todo texto, para a gramatica fechar a string em vez de divagar.
 - O modelo pequeno costuma devolver a palavra no lugar do nome fechado. O
   parser aceita sinônimos comuns ("feliz" vira `alegria`, "triste" vira
   `tristeza`, "emprego" vira `trabalho`) e tambem o tom como texto
@@ -77,7 +102,7 @@ sempre os mesmos campos:
   copiarem o JSON vazio inteiro, mesmo quando o bloco tinha gente e emocoes
   claras. As chaves e os limites ficam descritos em prosa, o parser aceita JSON
   dentro de markdown e listas vazias continuam validas. A versao do prompt do
-  bloco sobe junto com essas regras (6) e analises antigas aparecem como
+  bloco sobe junto com essas regras (8) e analises antigas aparecem como
   desatualizadas.
 - Decisao, tarefa e ideia tem definicoes objetivas: decisao e escolha feita ou
   anunciada ("decidi", "nao vou mais"); tarefa e obrigacao ou pendencia
@@ -160,6 +185,40 @@ O 230M e o ultimo recurso: e o menor arquivo e o mais rapido, mas tambem o que
 menos reconhece pessoas, emocoes e frases. Para uma nota real, a recomendacao
 comeca no 0.8B qualidade assim que a RAM permite.
 
+### Medicao do 230M (x86_64, 2 threads, llama.cpp b13099)
+
+Quatro frases reais ("Ela fui ao enterro da Ana.", "Tu vistes e nos ficamos
+calados.", "Ana chorou muito.", "Decidi que vou viajar em julho."), com o
+prompt compacto e o schema do bloco:
+
+| chamada | parede | prompt | gerado |
+|---|---|---|---|
+| frase 1 | 4,3 s | 454 | 240 |
+| frase 2 | 4,3 s | 456 | 252 |
+| frase 3 | 4,3 s | 450 | 247 |
+| frase 4 | 4,2 s | 453 | 234 |
+
+O que o modelo devolveu: nomes inventados (`Joao`, `Maria`, `Joel`), lugares em
+ingles (`Ana's house`), as proprias chaves do JSON como valor (`tom`, `pessoas`,
+`lugares`) e uma emocao/tema aleatorios por frase. A ancoragem descartou o que
+nao existia no texto, mas `alegria`/`amor`/`familia`/`trabalho` passavam porque
+sao vocabulario fechado. A decisao real ("vou viajar em julho") nao foi extraida.
+
+Depois do guard lexical, o mesmo documento ficou: pessoas `Ana`; emocoes
+`luto`, `tristeza`; tema `viagem`; decisao "Decidi que vou viajar em julho.";
+momento a frase do enterro. Sem `alegria`, `amor` nem `trabalho`.
+
+Conclusao: o 230M nao sustenta o contrato de extracao aberta sozinho; o que ele
+entrega de confiavel e tom/estrutura, e o codigo tem que fornecer o resto. O
+caminho para qualidade e emotion/tema/entidade deterministicos e o modelo
+maior so para o que sobra.
+
+O emulador `Small_Phone_2` do `hp240` e **x86_64** e o `llama.rn` 0.13.0-rc.7
+nao publica JNI para essa ABI: o `install()` falha com "JSI bindings not
+installed" e nenhum modelo local carrega ali. A analise local so pode ser
+verificada em aparelho arm64 (ou com o `llama.cpp` no VPS, como acima). Nao e
+regressao do app.
+
 Vocabulario pesa tanto quanto parametro: o Qwen3.5 tem 248 mil tokens de
 vocabulario, o LFM2.5 tem 65 mil. A cada token gerado o Qwen calcula logits
 sobre quase quatro vezes mais tokens; por isso o 230M pode ser mais rapido que
@@ -189,6 +248,12 @@ do minimo de RAM do catalogo nao e carregado.
   (e o contrario tambem vale).
 - Depois de 20 s sem geracao, o contexto do llama e liberado. Blocos
   consecutivos chegam antes disso e reaproveitam o modelo.
+- **O cache de prefixo do llama.rn e reaproveitado.** O `clearCache()` nao roda
+  mais a cada completion: ele zerava o cache de estado (feito para os modelos
+  hibridos como LFM2.5 e Qwen3.5) e fazia o system prompt de ~500 tokens ser
+  reavaliado em cada frase e em cada tentativa. A limpeza fica so no `fresh`,
+  que ja recarrega o modelo. E o mesmo mecanismo que suporta o prefixo fixo
+  entre frases e entre notas.
 - A inferencia usa no maximo 2 threads (1 no modo **Menos CPU**).
 - O contexto do modelo e 2048 tokens: cada chamada le um bloco de ate 900
   caracteres, nao a nota. Nota longa nao estoura a janela; vira mais blocos.
@@ -264,9 +329,9 @@ mesma tela. A passada:
   e a transcricao mais nova do banco, juntando todos os audios da nota;
 - roda a revisao da transcricao antes, quando ela esta ligada: e o texto
   revisado que a analise le;
-- divide a nota em blocos: paragrafos do texto escrito (com o titulo markdown) e
-  frases entre pausas na fala, com o tempo de cada bloco. Paragrafo curto funde
-  com o vizinho; paragrafo acima de 900 caracteres quebra em frases inteiras;
+- divide a nota em **frases**: cada frase do texto escrito e cada trecho entre
+  pausas na fala, com o tempo de cada bloco. Frase unica acima de 900 caracteres
+  quebra em palavras; a nota longa vira mais frases, nunca um bloco maior;
 - le cada bloco com o contrato acima, ancora a resposta no texto do bloco e
   grava o resultado no SQLite (`analysis_chunks`) antes de seguir. Parar no meio
   nao perde trabalho; um bloco que falha e tentado de novo com mais tokens antes

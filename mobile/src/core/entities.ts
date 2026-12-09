@@ -91,6 +91,25 @@ export function filterRejectedLinks<T extends RejectableLink>(
 export type CanonicalNameMap = Readonly<Record<string, string>>;
 
 /**
+ * Constroi o mapa de canonizacao a partir da tabela `entities` e dos aliases:
+ * nome e cada grafia antiga apontam para o nome real. E o que faz "Dona Maria"
+ * e "Maria" virarem a mesma pessoa no documento, mesmo sem analise anterior.
+ */
+export function canonicalNameMap(
+  entities: readonly { id: string; kind: EntityKind; name: string }[],
+  aliases: Readonly<Record<string, string[]>> = {},
+): CanonicalNameMap {
+  const map: Record<string, string> = {};
+  for (const entity of entities) {
+    map[entityNameMapKey(entity.kind, entity.name)] = entity.name;
+    for (const alias of aliases[entity.id] ?? []) {
+      if (alias.trim() !== '') map[entityNameMapKey(entity.kind, alias)] = entity.name;
+    }
+  }
+  return map;
+}
+
+/**
  * Resolve um nome pelo mapa de nomes canonicos da tabela `entities`. Sem
  * correspondencia, devolve a grafia original: e o que uma extracao nova deve
  * manter ate o dono nomear.

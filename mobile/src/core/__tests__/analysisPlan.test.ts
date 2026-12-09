@@ -35,13 +35,17 @@ describe('planAnalysis (texto escrito)', () => {
     expect(plan.blocks.map((block) => block.index)).toEqual([0, 1]);
   });
 
-  it('funde paragrafo curto com o vizinho em vez de gastar uma chamada', () => {
+  it('cada frase vira um bloco, mesmo quando o paragrafo e longo', () => {
     const plan = planAnalysis({
-      text: `Bom dia.\n\n${long('trabalho', 30)}.`,
+      text: `${long('primeira', 30)}. Fim do primeiro. ${long('segunda', 30)}.\n\nBom dia.`,
       transcript: '',
     });
-    expect(plan.blocks).toHaveLength(1);
-    expect(plan.blocks[0].text).toContain('Bom dia');
+    expect(plan.blocks.map((block) => block.text)).toEqual([
+      `${long('primeira', 30)}.`,
+      'Fim do primeiro.',
+      `${long('segunda', 30)}.`,
+      'Bom dia.',
+    ]);
   });
 
   it('quebra paragrafo acima do teto em blocos de frase inteira', () => {
@@ -63,7 +67,8 @@ describe('planAnalysis (texto escrito)', () => {
       transcript: '',
     });
     expect(plan.blocks[0].context).toBe('');
-    expect(plan.blocks[1].context).toBe('Fim do primeiro.');
+    expect(plan.blocks[1].context.startsWith('primeiro')).toBe(true);
+    expect(plan.blocks[2].context).toBe('Fim do primeiro.');
   });
 
   it('mantem o titulo markdown com o paragrafo, nao como bloco proprio', () => {
