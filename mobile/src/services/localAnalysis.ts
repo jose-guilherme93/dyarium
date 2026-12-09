@@ -18,8 +18,8 @@ import { File } from 'expo-file-system';
 import {
   CHUNK_PROMPT_VERSION,
   CHUNK_SCHEMA,
+  applyEntityMemory,
   buildChunkMessages,
-  contentWordList,
   groundChunk,
   parseChunkJson,
   type ChunkExtraction,
@@ -32,8 +32,15 @@ import {
 import { planAnalysis, type AnalysisBlock, type AnalysisPlan } from '@/core/analysisPlan';
 import type { AnalysisStage } from '@/core/analysisStages';
 import { analysisContentHash } from '@/core/analysisPrompt';
+import { applyCues } from '@/core/analysisCues';
 import { completeOnline } from './onlineCompletion';
-import { buildEntityMemory, type EntityMemoryEntry } from '@/core/entities';
+import {
+  buildEntityMemory,
+  canonicalNameMap,
+  type CanonicalNameMap,
+  type EntityMemoryEntry,
+  type EntityRejection,
+} from '@/core/entities';
 import {
   SUMMARY_SCHEMA,
   acceptSummary,
@@ -67,6 +74,7 @@ import {
 import {
   acquireHeavyWork,
   registerEngineReleaser,
+  registerMicrophonePause,
   reserveEngine,
   type HeavyLease,
 } from './heavyWork';
@@ -311,6 +319,12 @@ export async function stopAnalysis(passId?: number): Promise<void> {
   }
 }
 
+// A gravacao manda no aparelho: uma analise em andamento para no bloco atual e
+// o checkpoint fica salvo para retomar quando o microfone for liberado.
+registerMicrophonePause(() => {
+  void stopAnalysis();
+});
+
 /**
  * Corpo da completion enviado ao llama.rn. O schema vem do chamador: a revisao
  * precisa do formato com `segments`, a analise do formato do bloco.
@@ -352,15 +366,11 @@ export async function runAnalysis(
   await loadAnalysisContext(model, { lowPower: options.lowPower });
   if (!loaded) throw new Error('contexto indisponivel');
 
-  // O llama.rn mantem o cache de prompt entre completions. Sem limpar, a
-  // proxima analise herda o contexto da anterior e pode voltar vazia ou com o
-  // resultado anterior. Sempre comeca uma conversa nova.
-  try {
-    await loaded.context.clearCache?.();
-  } catch {
-    // versao sem suporte ou cache ja limpo: segue para a geracao
-  }
-
+  // O llama.rn 0.13 ja reutiliza o prefixo entre completions (cache de estado
+  // para modelos hibridos como LFM2/Qwen3.5, com verificacao dos tokens). Limpar
+  // o cache a cada bloco jogava fora exatamente o system prompt fixo e fazia o
+  // modelo reavaliar ~500 tokens por bloco e por tentativa. A limpeza fica so
+  // onde o chamador pede contexto novo (`fresh`), que ja recarrega o modelo.
   const started = Date.now();
   let result: CompletionResult;
   try {
@@ -403,6 +413,7 @@ async function completeForAnalysis(
   completionTokens: number;
   predictedMs: number;
   wallMs: number;
+  truncated: boolean;
 }> {
   if (options.online) {
     const run = await completeOnline(messages, { maxTokens: options.maxTokens });
@@ -412,6 +423,7 @@ async function completeForAnalysis(
       completionTokens: run.completionTokens,
       predictedMs: run.predictedMs,
       wallMs: run.wallMs,
+      truncated: false,
     };
   }
   if (!model) throw new Error('modelo de analise indisponivel');
@@ -422,6 +434,7 @@ async function completeForAnalysis(
     completionTokens: run.timings?.predictedTokens ?? 0,
     predictedMs: run.timings?.predictedMs ?? run.wallMs,
     wallMs: run.wallMs,
+    truncated: run.truncated,
   };
 }
 
@@ -506,27 +519,36 @@ async function loadKnownEntities(
 }
 
 /**
- * Monta o dicionario que o prompt le: nome real, rotulo, apelidos e rejeicoes.
- * Carregado uma vez por passada; uma falha de banco nao impede a analise.
+ * Carrega o dicionario do diario **e** as regras que a composicao aplica:
+ * rejeicoes do dono e mapa de nomes canonicos. Uma leitura por passada; uma
+ * falha de banco nao impede a analise.
  */
-async function loadEntityMemory(): Promise<EntityMemoryEntry[]> {
+async function loadEntityContext(): Promise<{
+  memory: EntityMemoryEntry[];
+  rejections: EntityRejection[];
+  canonical: CanonicalNameMap;
+}> {
   try {
     const [entities, aliases, rejections] = await Promise.all([
       listLocalEntities(),
       listEntityAliases(),
       listEntityRejections(),
     ]);
-    return buildEntityMemory(
-      entities.map((entity) => ({
-        kind: entity.kind,
-        name: entity.name,
-        label: entity.label,
-        aliases: aliases[entity.id] ?? [],
-      })),
+    return {
+      memory: buildEntityMemory(
+        entities.map((entity) => ({
+          kind: entity.kind,
+          name: entity.name,
+          label: entity.label,
+          aliases: aliases[entity.id] ?? [],
+        })),
+        rejections,
+      ),
       rejections,
-    );
+      canonical: canonicalNameMap(entities, aliases),
+    };
   } catch {
-    return [];
+    return { memory: [], rejections: [], canonical: {} };
   }
 }
 
@@ -585,7 +607,8 @@ export async function analyzeNote(
     await deleteAnalysisChunks(entryKey).catch(() => undefined);
   }
   const known = await loadKnownEntities(entryKey);
-  const memory = await loadEntityMemory();
+  const entityContext = await loadEntityContext();
+  const memory = entityContext.memory;
 
   const total = plan.blocks.length;
   const passId = ++passSeq;
@@ -619,7 +642,14 @@ export async function analyzeNote(
 
   try {
     const compose = (): ComposedAnalysis =>
-      composeAnalysis({ blocks: plan.blocks, facts, model: engineKey, known });
+      composeAnalysis({
+        blocks: plan.blocks,
+        facts,
+        model: engineKey,
+        known,
+        rejections: entityContext.rejections,
+        canonical: entityContext.canonical,
+      });
     let emittedReading = false;
     const report = (blockIndex: number) => {
       const read = facts.length;
@@ -817,17 +847,27 @@ async function readBlock(
   let completionTokens = 0;
   let predictedMs = 0;
   let best: BlockAttempt | null = null;
-  const attempts: { maxTokens: number; compact: boolean }[] = [
-    { maxTokens: 260, compact: false },
-    { maxTokens: 380, compact: false },
-  ];
-  // Um bloco com pouco conteudo provavelmente nao tem o que extrair; nao vale
-  // uma terceira chamada so para confirmar o vazio.
-  if (contentWordList(block.text).length >= 12) {
-    attempts.push({ maxTokens: 380, compact: true });
-  }
+  // O 230M se perde no prompt longo: ele comeca pelo curto. Os demais comecam
+  // pelo completo e so caem para o curto quando o bloco volta vazio. Frase
+  // curta ("Bom dia.") nao paga tres tentativas.
+  const light = model?.family === 'lfm2.5-230m';
+  const short = block.text.trim().length < 40;
+  const attempts: { maxTokens: number; compact: boolean }[] = short
+    ? [{ maxTokens: 220, compact: true }]
+    : light
+      ? [
+          { maxTokens: 280, compact: true },
+          { maxTokens: 360, compact: true },
+          { maxTokens: 460, compact: false },
+        ]
+      : [
+          { maxTokens: 320, compact: false },
+          { maxTokens: 380, compact: false },
+          { maxTokens: 460, compact: true },
+        ];
 
   for (const attempt of attempts) {
+    if (analysisWasStopped(passId)) return null;
     generatingPass = passId;
     try {
       const run = await completeForAnalysis(
@@ -849,19 +889,32 @@ async function readBlock(
       promptTokens += run.promptTokens;
       completionTokens += run.completionTokens;
       predictedMs += run.predictedMs;
+      // Resposta cortada nao e resposta: o `closeJsonPartial` fecharia o JSON e
+      // as listas do fim do contrato ficariam vazias sem ninguem notar. Tenta de
+      // novo com mais tokens em vez de gravar um bloco incompleto como "ok".
+      if (run.truncated) continue;
       const parsed = parseChunkJson(run.text);
       if (!parsed) continue;
       const grounded = groundChunk(parsed, block.text);
+      // Entidade do grafo que aparece no bloco entra mesmo sem o modelo: nome
+      // conhecido nao pode depender de o 230M lembrar de copiar. A evidencia
+      // lexical filtra emocao/tema inventados e completa o que o bloco sustenta.
+      const extraction = applyCues(
+        applyEntityMemory(grounded.extraction, block.text, options.memory),
+        block.text,
+        { filterModel: light },
+      );
       const result: BlockAttempt = {
-        extraction: grounded.extraction,
+        extraction,
         dropped: grounded.dropped,
         promptTokens,
         completionTokens,
         predictedMs,
       };
-      // Qualquer item ancorado encerra a leitura; vazio vale como resposta, mas
-      // ainda pode melhorar com o prompt curto.
-      if (extractionHasItems(grounded.extraction)) return result;
+      // Qualquer item ancorado do modelo encerra a leitura. Um item que veio so
+      // do cue nao encerra: a proxima tentativa (prompt curto) ainda pode achar
+      // uma pessoa. No 230M o cue ja e a resposta confiavel.
+      if (extractionHasItems(grounded.extraction) || light) return result;
       best = best ?? result;
     } catch (error) {
       if (analysisWasStopped(passId)) return null;

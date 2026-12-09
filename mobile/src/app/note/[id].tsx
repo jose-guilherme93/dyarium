@@ -44,7 +44,7 @@ import { bookPage, chapterNumber, CHAPTER_LABELS, formatWords } from '@/core/boo
 import { toNoteAnalysis, toServerAnalysis } from '@/core/analysis';
 import type { AnalysisRun } from '@/core/analysisRuns';
 import { CHUNK_PROMPT_VERSION } from '@/core/analysisChunk';
-import type { AnalysisStage } from '@/core/analysisStages';
+import { stageLabel, type AnalysisStage } from '@/core/analysisStages';
 import { ApiError, type ServerAnalysis } from '@/core/api';
 import {
   cancelActivity,
@@ -73,7 +73,7 @@ import { noteBodyWithAudio, audioRefFromPath } from '@/core/noteAudio';
 import { noteAudioNodes, sameNoteContent } from '@/core/noteDocument';
 import { noteStats, type NoteStats } from '@/core/noteStats';
 import { markdownToPlain } from '@/core/richText';
-import { hasFinalTranscript, type AuthorRole, type Recording, type TranscriptSegment } from '@/core/types';
+import type { AuthorRole, Recording, TranscriptSegment } from '@/core/types';
 import {
   changedSegments,
   perHundred,
@@ -104,6 +104,12 @@ import {
   requestServerAnalysis,
 } from '@/services/analysis';
 import { subscribeAnalysis } from '@/services/analysisFeed';
+import {
+  getAnalysisRun,
+  subscribeAnalysisRun,
+  updateAnalysisRun,
+  type AnalysisRunState,
+} from '@/services/analysisRun';
 import {
   DEFAULT_AUTHOR_SETTINGS,
   loadAuthorSettings,
@@ -482,6 +488,30 @@ export default function NoteScreen() {
   // id da gravacao; depois ela e movida para a chave definitiva do servidor.
   const analysisKey = note?.entryId ?? note?.id ?? '';
   const noteLocalId = note?.id ?? '';
+  // Ao reabrir a nota no meio da passada, o andamento vem do store do servico
+  // (a tela que iniciou pode ter sido desmontada). Reabrir agora mostra etapa,
+  // blocos e o documento parcial em vez de "sem analise" ate o fim.
+  useEffect(() => {
+    if (!analysisKey) return undefined;
+    const apply = (run: AnalysisRunState | null) => {
+      if (!run) return;
+      setAnalysisBusy(run.busy);
+      setAnalysisStage(run.stage);
+      setAnalysisProgress(run.progress);
+      setAnalysisLive(run.live);
+      setAnalysisStartedAt(run.startedAt);
+      setAnalysisError(run.error);
+      setLiveAnalysis(run.liveDoc);
+      setServerAnalysisBusy(run.serverBusy);
+      setServerPending(run.serverPending);
+      setServerStartedAt(run.serverStartedAt);
+      setServerInfo(run.serverInfo);
+      if (run.stop) analysisStopRef.current = run.stop;
+      if (run.last) setAnalysisLast(run.last);
+    };
+    apply(getAnalysisRun(analysisKey));
+    return subscribeAnalysisRun(analysisKey, apply);
+  }, [analysisKey]);
   // `isAnalysisModelInstalled` lista/estatiza os modelos: so vale a pena quando
   // o menu (que mostra o aviso) vai abrir, nunca no caminho de abrir a nota.
   const localAnalysisReady = useMemo(
@@ -499,6 +529,12 @@ export default function NoteScreen() {
     return null;
   }, [liveAnalysis, cachedAnalysis, analysisKey]);
   const analysisView = useMemo(() => toNoteAnalysis(analysisDoc), [analysisDoc]);
+  // Reabrir a nota com a analise do servidor ainda rodando: a atividade do
+  // centro de atividade e a fonte que sobrevive ao unmount. Derivado no render
+  // (sem setState em efeito) para a ficha nao abrir como se nada estivesse
+  // acontecendo ate o resultado chegar.
+  const remoteAnalysisWork =
+    noteWork?.kind === 'analysis' && noteWork.remote && !analysisView;
   // De onde veio a analise exibida: o app assina como "aparelho"; o servidor
   // distingue o proprio pipeline ("servidor") de um provedor ("API").
   const analysisOrigin = liveAnalysis
@@ -665,6 +701,8 @@ export default function NoteScreen() {
   // faz o flush e marca `leavingRef`, entao o listener apenas libera a acao.
   const flushingBackRef = useRef(false);
   const replayRemovalRef = useRef(false);
+  /** Janela do toque duplo: a saida so e despachada depois dela. */
+  const removalTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     const unsubscribe = navigation.addListener('beforeRemove', (event) => {
       if (replayRemovalRef.current || leavingRef.current) return;
@@ -676,11 +714,21 @@ export default function NoteScreen() {
       editorRef.current?.blur?.();
       Keyboard.dismiss();
       void flushEditor().finally(() => {
-        replayRemovalRef.current = true;
-        navigation.dispatch(event.data.action);
+        // Um segundo "voltar" durante a janela morre no `flushingBackRef`
+        // acima, em vez de sair da nota e fechar o app. Só entao a acao real
+        // e despachada, uma unica vez.
+        removalTimerRef.current = setTimeout(() => {
+          removalTimerRef.current = null;
+          replayRemovalRef.current = true;
+          navigation.dispatch(event.data.action);
+        }, 400);
       });
     });
-    return unsubscribe;
+    return () => {
+      unsubscribe();
+      if (removalTimerRef.current) clearTimeout(removalTimerRef.current);
+      removalTimerRef.current = null;
+    };
   }, [flushEditor, navigation]);
   // Handlers estaveis: o editor (memoizado) nao pode re-renderizar a cada tecla.
   const handleTitleChange = useCallback((value: string) => {
@@ -1255,6 +1303,15 @@ export default function NoteScreen() {
             setCachedAnalysis(item);
             setServerPending(false);
             setServerStartedAt(null);
+            // A analise do servidor chegou: a atividade de acompanhamento
+            // deixa de estar "rodando" no card e no centro de atividade.
+            if (noteLocalId) cancelActivity(`analysis:${noteLocalId}`, 'Análise pronta');
+            updateAnalysisRun(analysisKey, {
+              serverBusy: false,
+              serverPending: false,
+              serverStartedAt: null,
+              serverInfo: null,
+            });
           })
           .catch(() => undefined);
       }),
@@ -1375,6 +1432,17 @@ export default function NoteScreen() {
     setAnalysisLive({ elapsedMs: 0, tokens: 0, battery: null });
     const attemptStarted = new Date();
     setAnalysisStartedAt(attemptStarted.getTime());
+    updateAnalysisRun(key, {
+      busy: true,
+      stage: null,
+      progress: { read: 0, total: 0 },
+      live: { elapsedMs: 0, tokens: 0, battery: null },
+      liveDoc: null,
+      startedAt: attemptStarted.getTime(),
+      error: null,
+      last: null,
+      stop: null,
+    });
     void Battery.getBatteryLevelAsync()
       .then((level) => {
         if (level < 0) return;
@@ -1454,6 +1522,16 @@ export default function NoteScreen() {
           onProgress: (progress) => {
             analysisProgressRef.current = { read: progress.read, total: progress.total };
             analysisTokensRef.current = progress.tokens;
+            // O store recebe sempre: se a tela for desmontada, a proxima
+            // abertura hidrata o mesmo andamento.
+            updateAnalysisRun(key, {
+              progress,
+              live: {
+                elapsedMs: 0,
+                tokens: progress.tokens,
+                battery: analysisBatteryStartRef.current,
+              },
+            });
             if (!analysisOpenRef.current) return;
             setAnalysisProgress(progress);
             setAnalysisLive((current) => ({
@@ -1462,14 +1540,19 @@ export default function NoteScreen() {
               battery: current?.battery ?? analysisBatteryStartRef.current ?? null,
             }));
           },
-          onStage: (stage) => setAnalysisStage(stage),
+          onStage: (stage) => {
+            setAnalysisStage(stage);
+            updateAnalysisRun(key, { stage });
+          },
           onStopHandle: (stop) => {
             analysisStopRef.current = stop;
+            updateAnalysisRun(key, { stop });
           },
           // Cada bloco composto aparece na ficha antes do fim da passada.
           onPartial: (doc) => {
             const live = toServerAnalysis(doc, engineModelId, extras);
             analysisLiveDocRef.current = live;
+            updateAnalysisRun(key, { liveDoc: live });
             if (analysisOpenRef.current) setLiveAnalysis(live);
           },
         },
@@ -1491,6 +1574,9 @@ export default function NoteScreen() {
         // Nenhum bloco utilizavel: nao ha analise. A leitura simplificada nao
         // substitui: nao sobe ao servidor nem entra no historico como analise.
         setAnalysisError('Não foi possível analisar esta nota. Tente de novo ou troque o modelo.');
+        updateAnalysisRun(key, {
+          error: 'Não foi possível analisar esta nota. Tente de novo ou troque o modelo.',
+        });
         run = {
           runtime: online ? 'online' : 'local',
           provider: online ? analysisProvider : 'llama.cpp',
@@ -1528,12 +1614,14 @@ export default function NoteScreen() {
       const startLevel = analysisBatteryStartRef.current;
       const batteryDelta =
         startLevel !== null && endLevel >= 0 ? (endLevel - startLevel) * 100 : null;
-      setAnalysisLast({
+      const last = {
         elapsedMs: pass.wallMs,
         tokensPerSecond: pass.predictedPerSecond,
         batteryDelta,
         threads: analysisThreads(analysisLowPower),
-      });
+      };
+      setAnalysisLast(last);
+      updateAnalysisRun(key, { last });
       await saveCachedAnalyses([item]).catch(() => {
         setAnalysisError('Análise feita, mas não foi possível guardar no aparelho.');
       });
@@ -1568,6 +1656,7 @@ export default function NoteScreen() {
         error instanceof Error ? error.message : 'erro desconhecido',
       );
       setAnalysisError('Não foi possível analisar esta nota no aparelho.');
+      updateAnalysisRun(key, { error: 'Não foi possível analisar esta nota no aparelho.' });
     } finally {
       if (run) {
         void saveAnalysisRuns([{ ...run, id: newId('run_'), entryId: key }]).catch(() => {
@@ -1583,6 +1672,15 @@ export default function NoteScreen() {
       analysisLiveDocRef.current = null;
       analysisProgressRef.current = null;
       analysisTokensRef.current = 0;
+      updateAnalysisRun(key, {
+        busy: false,
+        stage: null,
+        progress: null,
+        live: null,
+        liveDoc: null,
+        startedAt: null,
+        stop: null,
+      });
     }
   }, [
     note,
@@ -1616,11 +1714,19 @@ export default function NoteScreen() {
     }
     const entryId = target.entryId;
     const entryTitle = titleRef.current.trim() || target.title;
+    const serverStartedAt = Date.now();
     setAnalysisError(null);
     setServerInfo(null);
-    setServerStartedAt(Date.now());
+    setServerStartedAt(serverStartedAt);
     setServerPending(true);
     setServerAnalysisBusy(true);
+    updateAnalysisRun(entryId, {
+      serverBusy: true,
+      serverPending: true,
+      serverStartedAt,
+      serverInfo: null,
+      error: null,
+    });
     const analysisActivity = `analysis:${target.id}`;
     // O servidor nao relata progresso: a atividade existe para o usuario ver
     // que a analise esta rodando la, no card e no centro de atividade.
@@ -1659,12 +1765,15 @@ export default function NoteScreen() {
           setAnalysisChecked(true);
           setServerPending(false);
           setServerInfo(null);
+          updateAnalysisRun(entryId, { serverPending: false, serverInfo: null });
           finishActivity(analysisActivity, 'Análise pronta');
           return;
         }
       }
       if (aliveRef.current) {
-        setServerInfo('O servidor ainda está analisando. O resultado aparece quando chegar.');
+        const info = 'O servidor ainda está analisando. O resultado aparece quando chegar.';
+        setServerInfo(info);
+        updateAnalysisRun(entryId, { serverInfo: info });
       }
     } catch (error) {
       if (!aliveRef.current) return;
@@ -1682,12 +1791,21 @@ export default function NoteScreen() {
         setAnalysisError('Sem conexão com o servidor.');
       }
       failActivity(analysisActivity, 'A análise não chegou');
+      setServerPending(false);
+      updateAnalysisRun(entryId, {
+        serverPending: false,
+        error: 'Não foi possível pedir a análise ao servidor.',
+      });
     } finally {
       if (aliveRef.current) {
         setServerAnalysisBusy(false);
         setServerPending(false);
         setServerStartedAt(null);
       }
+      updateAnalysisRun(entryId, {
+        serverBusy: false,
+        serverStartedAt: null,
+      });
     }
   }, [note, serverAnalysisBusy, analysisPlace, hasServer, setProcessingOpen]);
 
@@ -2347,6 +2465,46 @@ export default function NoteScreen() {
         >
           {chapterHeader}
 
+        {/* Analise em segundo plano: o usuario continua lendo e ouvindo; o
+            andamento fica visivel aqui e abre a ficha completa ao toque. */}
+        {analysisBusy || serverPending || remoteAnalysisWork ? (
+          <Press
+            style={styles.analysisBanner}
+            onPress={() => setAnalysisOpen(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Abrir análise em andamento"
+          >
+            <ActivityIndicator size="small" color={colors.accent} />
+            <View style={styles.analysisBannerBody}>
+              <Text style={styles.analysisBannerText} numberOfLines={1}>
+                {analysisBusy
+                  ? stageLabel({
+                      stage: analysisStage,
+                      read: analysisProgress?.read ?? 0,
+                      total: analysisProgress?.total ?? 0,
+                    })
+                  : 'Analisando no servidor...'}
+              </Text>
+              {analysisProgress && analysisProgress.total > 0 ? (
+                <View style={styles.analysisBannerTrack}>
+                  <View
+                    style={[
+                      styles.analysisBannerFill,
+                      {
+                        width: `${Math.max(
+                          3,
+                          Math.round((analysisProgress.read / analysisProgress.total) * 100),
+                        )}%`,
+                      },
+                    ]}
+                  />
+                </View>
+              ) : null}
+            </View>
+            <Ionicons name="chevron-forward" size={16} color={colors.textTertiary} />
+          </Press>
+        ) : null}
+
         {/* Nota que nasceu de um trecho de transcricao: volta ao ponto exato. */}
         {note.captureSourceId && typeof note.captureStartMs === 'number' ? (
           <Press
@@ -2480,7 +2638,6 @@ export default function NoteScreen() {
             ownSegments={note.transcriptSegments}
             transcribingWait={transcribingWait}
             transcribingPercent={transcribing && !transcribingWait ? transcriptionPercent : undefined}
-            canTranscribe={!isChapter && Boolean(hasAudio) && !hasFinalTranscript(note)}
             onTranscribe={() => void handleTranscribe()}
             onStopTranscribe={handleStopTranscribe}
             onPlayAudio={handlePlayAudio}
@@ -2628,8 +2785,8 @@ export default function NoteScreen() {
         analysisServerEnabled={serverAnalysisAllowed}
         analysisReady={localAnalysisReady}
         analysisBusy={analysisBusy}
-        analysisServerBusy={serverAnalysisBusy}
-        analysisServerPending={serverPending}
+        analysisServerBusy={serverAnalysisBusy || remoteAnalysisWork}
+        analysisServerPending={serverPending || remoteAnalysisWork}
         analysisServerInfo={serverInfo}
         serverStartedAt={serverStartedAt}
         analysisProgress={analysisProgress}
@@ -2786,6 +2943,27 @@ const baseStyles = defineStyles({
     textAlignVertical: 'top',
     backgroundColor: 'transparent',
   },
+  analysisBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    marginTop: spacing.sm,
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.md,
+    borderWidth: 1,
+    borderColor: baseColors.border,
+    borderRadius: radius.md,
+    backgroundColor: baseColors.surfaceElevated,
+  },
+  analysisBannerBody: { flex: 1, gap: 5 },
+  analysisBannerText: { color: baseColors.text, fontSize: fontSize.sm, fontWeight: '600' },
+  analysisBannerTrack: {
+    height: 3,
+    borderRadius: 2,
+    backgroundColor: baseColors.surface,
+    overflow: 'hidden',
+  },
+  analysisBannerFill: { height: 3, borderRadius: 2, backgroundColor: baseColors.accent },
   captureLink: {
     flexDirection: 'row',
     alignItems: 'center',

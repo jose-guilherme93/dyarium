@@ -79,7 +79,6 @@ export interface NoteBodyProps {
   /** Progresso (0..100) da transcricao local da nota, enquanto ela roda. */
   transcribingPercent?: number;
   /** Ha audio sem transcricao e modelo local disponivel? */
-  canTranscribe?: boolean;
   /** Inicia a transcricao local da nota. */
   onTranscribe?: () => void;
   /** Para a transcricao local em andamento. */

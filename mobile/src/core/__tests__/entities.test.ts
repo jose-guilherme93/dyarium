@@ -2,6 +2,7 @@ import type { EntityKind } from '../graphModel';
 import {
   buildEntityMemory,
   canonicalEntityName,
+  canonicalNameMap,
   entityNameKey,
   entityNameMapKey,
   filterRejectedLinks,
@@ -127,5 +128,22 @@ describe('recuperacao lexical por bloco', () => {
 
   it('texto vazio nao devolve nada', () => {
     expect(retrieveMemoryForText('   ', memory)).toEqual([]);
+  });
+});
+
+describe('mapa de nomes canonicos', () => {
+  it('aponta nome e aliases para o nome real', () => {
+    const map = canonicalNameMap(
+      [
+        { id: 'e1', kind: 'person', name: 'Ana' },
+        { id: 'e2', kind: 'place', name: 'Paulo Ramos' },
+      ],
+      { e1: ['Aninha', 'Dona Ana'], e2: ['escola'] },
+    );
+    expect(canonicalEntityName(map, 'person', 'Aninha')).toBe('Ana');
+    expect(canonicalEntityName(map, 'person', 'dona ana')).toBe('Ana');
+    expect(canonicalEntityName(map, 'place', 'escola')).toBe('Paulo Ramos');
+    expect(canonicalEntityName(map, 'person', 'escola')).toBe('escola');
+    expect(canonicalEntityName(map, 'person', 'Bia')).toBe('Bia');
   });
 });

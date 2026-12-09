@@ -235,12 +235,12 @@ isso:
   ja toca dali). A posicao do toque sai do `pageX` menos a origem medida da
   onda, e nao do `locationX`: o evento pode chegar com coordenadas relativas a
   uma barra filha, o que jogava o seek para o comeco. A altura das barras vem de
-  `core/waveform`, que combina a densidade de fala dos segmentos da transcricao
-  com um ruido estavel por referencia do audio (o app nao decodifica PCM, entao
-  a onda nao vem do sinal) - a mesma referencia gera sempre a mesma onda. A
-  onda tem 88 barras (o dobro das 48 originais) e 48 dp de altura: a fala
-  mantem o relevo das silabas (barras altas com valas curtas) e a pausa fica
-  no traco minimo de 2,5 dp, o mesmo contraste da waveform da gravacao. A
+  `core/waveform` e depende **so da referencia do audio e do numero de barras**
+  (o app nao decodifica PCM, entao a onda nao vem do sinal): a mesma referencia
+  gera sempre a mesma onda, e a chegada da transcricao (segmentos) nao muda mais
+  o desenho. A onda tem 88 barras e 48 dp de altura; o desenho e um SVG com dois
+  `Path` (tocado e restante), entao um tick do player recalcula dois `d` em vez
+  de ~88 views. A
   minutagem de cada trecho, na transcricao completa, e um alvo de toque. Todo
   seek passa pelo `playAt` do player unico: se a fonte ja e a atual o player so
   pula; se mudou, o `replace` aponta a fonte e o seek e pedido **depois** de ela
@@ -262,14 +262,37 @@ isso:
   `setAdtsExtractorFlags`). Fora da troca de fonte, a fonte conta como pronta
   pelo status (`currentStatus.isLoaded`): a propriedade `isLoaded` e falsa
   quando o audio **terminou**, e um seek a partir do fim e valido.
-- **Onda da gravacao em duas camadas.** A tela de gravacao le o medidor do
-  microfone (dB, ~28 amostras por segundo) e entrega o nivel numa fila
-  compartilhada. A onda inteira e **um unico `Path` SVG**, redesenhado so quando
-  uma amostra entra (~17 vezes por segundo); o **movimento** e um `translateX`
-  do container, recalculado por quadro na thread de UI (Reanimated, 60 fps). Uma
-  view por barra custava dezenas de estilos por amostra e refazer o path a cada
-  quadro custava uma atualizacao grande por quadro; separados, o quadro so mexe
-  no translado. Nao ha `setState` por amostra: o relogio da tela fica num
+- **Sincronizacao so com servidor proprio.** O icone de sync da home e a tela
+  de fila existem apenas quando ha um servidor self-hosted configurado. Quem usa
+  so o Drive nao ve o icone nem uma lista de notas "pendentes" que nunca teria
+  para onde subir; a rota de sync, se aberta por engano, mostra o atalho para
+  conectar o servidor.
+- **Analise em segundo plano com estado persistente.** A passada continua no
+  servico quando o usuario sai da nota; etapa, blocos lidos, estatisticas e o
+  documento parcial ficam em `services/analysisRun`, e a nota hidrata tudo ao
+  reabrir. A ficha mostra o andamento num cartao no topo (rotulo por etapa,
+  medidor por bloco, tempo e tok/s), e a propria nota mostra uma faixa viva que
+  abre a ficha. A previa da transcricao nunca encurta durante a revisao: o texto
+  parcial so substitui o visivel quando tem pelo menos o mesmo tamanho; o final
+  e gravado no fim da passada.
+- **Card de audio sem lixeira e com transcricao sempre possivel.** O botao de
+  play fica sempre no mesmo quadrado de 38 dp do topo e vira pause/play quando
+  o audio esta no player; nao existe uma lixeira separada. Tocar na area do
+  tempo remove o audio (com confirmacao); o player e a onda tem os proprios
+  alvos. Qualquer audio sem transcricao mostra o botao de transcrever, mesmo
+  numa nota que nasceu sem audio ou num anexo que chegou depois; o motor local
+  transcreve o audio principal e o servidor enfileira todos os audios da
+  entrada.
+- **Onda da gravacao nasce no centro.** A tela de gravacao le o medidor do
+  microfone (dB, uma amostra a cada 50 ms) e escreve o nivel numa fila
+  compartilhada. A onda inteira e **um unico `Path` SVG**, redesenhado na thread
+  de UI quando uma amostra entra; nao ha trabalho por quadro nem uma view por
+  barra, e a tela nao re-renderiza a cada amostra. A onda nasce no centro e
+  cresce **so para a esquerda**: a primeira amostra aparece no meio da area e
+  cada seguinte caminha para a esquerda, com um gradiente que desbota a ponta
+  antiga (`growingWavePath` em `components/liveWaveAnimation`, testado sem
+  Reanimated). O lado direito fica vazio; a onda nunca cobre a tela inteira. O
+  tempo fica num
   componente proprio e a tela de gravacao nao re-renderiza a cada meio segundo.
   O dB nao vira altura por uma escala fixa: cada aparelho mede em um nivel
   diferente (ha telefone em que a fala fica perto de -20 e outro em que mal
@@ -278,11 +301,17 @@ isso:
   hora, sobe 0,5 dB/s) e o topo e o pico da fala (sobe na hora, cai 3 dB/s), com
   faixa entre 10 e 36 dB. Assim a fala chega ao topo em qualquer aparelho, o
   silencio fica no traco minimo e um ruido constante nao vira barra. O envelope
-  de ataque imediato e queda de 36 dB/s suaviza a cauda entre as amostras. A fita
-  desenha uma barra a mais que a area visivel; quando o deslocamento fecha uma
-  barra, a amostra entra na ponta e a fita volta a zero no mesmo quadro, sem
-  salto. O passo fica em `components/liveWaveAnimation` (`stepLiveWave` e
-  `wavePath`), testado sem Reanimated.
+  de ataque imediato e queda de 36 dB/s suaviza a cauda entre as amostras.
+- **Gravacao manda no aparelho.** `services/heavyWork` reserva o microfone:
+  enquanto a tela de gravacao esta aberta, transcricao e analise em andamento
+  sao paradas no ponto seguro (o checkpoint fica salvo) e nenhum trabalho pesado
+  novo recebe a vez; ao parar a gravacao, a fila volta a andar. A tela de
+  gravacao tambem entra como superficie interativa (`enterInteractiveView`),
+  entao sincronizacao, upload e analise de fundo esperam por ela. Pausar fecha o
+  segmento no `MediaRecorder` (`stop`), o que libera o microfone e o indicador
+  de privacidade do Android; retomar reabre e comeca um segmento novo. Como a
+  concatenacao e por copia de bytes ADTS e o tempo da pausa nao conta, o audio
+  final continua continuo e sem buraco.
 - **O texto e editado no editor nativo.** Todo trecho de texto e o proprio
   `EnrichedTextInput` do app, montado desde a abertura: o toque, o cursor, a
   selecao, o Enter e a digitacao sao os do Android. Nao ha previa no meio do
@@ -876,9 +905,10 @@ deixou de existir.
 
 - Duracao maxima de audio: 50 minutos (configuravel por ambiente).
 - Gravacao continua em AAC ADTS: o app nao para/reabre o microfone a cada
-  minuto. Rotacionar exigia reiniciar o `MediaRecorder` e o intervalo entre as
-  duas chamadas nao era gravado, deixando um buraco audivel no ponto de emenda.
-  Um app que morre no meio tem o arquivo vivo adotado na retomada.
+  minuto. A unica parada deliberada e a pausa do usuario, que precisa liberar o
+  microfone (privacidade) e por isso fecha um segmento; retomar abre outro e a
+  concatenacao emenda por bytes, sem o tempo pausado. Um app que morre no meio
+  tem o arquivo vivo adotado na retomada.
 - O app grava um audio por nota. Nota ja sincronizada (ou com audio local) nao aceita um
   segundo audio pelo celular; a pilha do servidor e somente leitura no app.
 - Tamanho maximo de upload: configuravel por ambiente.
@@ -932,8 +962,9 @@ Worker guarda o refresh token cifrado com AES-GCM no D1 (`auth_session`), sob um
 opaco; o navegador recebe so um access token de cerca de uma hora e esse id, guardado em
 `localStorage` (`dyarium.auth.session`). O id so serve para o Worker emitir token; nao e o
 refresh do Google e e revogado no sair. O access token continua so na memoria e na sessao da
-aba (`sessionStorage`, `dyarium.drive.session`). Escopo `openid email profile` + `drive.file`:
-o app so enxerga os arquivos que ele mesmo criou. O client ID e publico
+aba (`sessionStorage`, `dyarium.drive.session`). Escopo `openid email profile` +
+`https://www.googleapis.com/auth/drive`: o Drive inteiro da conta, porque `drive.file` e por
+client id e o cofre de um cliente ficaria invisivel ao outro. O client ID e publico
 (`VITE_GOOGLE_CLIENT_ID`); o client secret e o `TOKEN_KEY` ficam como secrets do Worker.
 Nada de token, refresh ou nota vai para log.
 
@@ -972,6 +1003,9 @@ primeiro uso; negado nao impede o cofre, mas a tela nao promete o que o navegado
 garantiu.
 
 **Layout.** A pasta `Dyarium/` na raiz do Drive e o cofre, sem subpasta por cofre:
+se houver mais de uma `Dyarium` (sobra de um build antigo com `drive.file`), web e app
+escolhem a que tem `key.txt`. O app remove a duplicata vazia; pasta com arquivo nunca e
+apagada.
 
 ```
 Dyarium/
@@ -1118,7 +1152,8 @@ Expiracao de token nunca apaga nada; so o sair explicito apaga.
 
 **App.** O cliente mobile nao depende do navegador para continuar logado: o refresh token
 fica no `expo-secure-store` e a sessao e restaurada no boot. O login pede os mesmos
-`openid email profile` + `drive.file`; a identidade e guardada ao lado do refresh token (dado
+`openid email profile` + `https://www.googleapis.com/auth/drive`; a identidade e guardada ao
+lado do refresh token (dado
 de exibicao, nunca credencial) e aparece como avatar no canto do cabecalho, com o mesmo ponto
 de estado do web. A tela `/perfil` mostra nome, e-mail, tamanho do cofre, ultimo envio e as
 acoes sincronizar/conectar, trocar de conta e sair. O Drive sobe sozinho: ao voltar para o

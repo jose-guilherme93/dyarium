@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
 
 import { NoteAudioCard } from '@/components/NoteAudioCard';
@@ -22,6 +22,12 @@ let mockStatus = { playing: false, currentTime: 10, duration: 120, isLoaded: tru
 jest.mock('expo-audio', () => ({
   useAudioPlayerStatus: () => mockStatus,
 }));
+
+jest.mock('react-native-svg', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { View } = require('react-native');
+  return { __esModule: true, default: View, Path: View };
+});
 
 jest.mock('@/services/audioFocus', () => ({
   requestAudioFocus: jest.fn(),
@@ -78,14 +84,29 @@ describe('NoteAudioCard', () => {
     expect(screen.queryByLabelText('Tocar áudio')).toBeNull();
   });
 
-  it('tocando, o transporte e o unico controle do audio', () => {
+  it('ativo, mantem o botao no topo e ele pausa o player', () => {
+    mockStatus = { playing: true, currentTime: 10, duration: 120, isLoaded: true };
     render(<NoteAudioCard node={node} active player={player as never} segments={segments} />);
 
-    // O botao do card sai de cena: o play/pause fica so no transporte.
-    expect(screen.queryByLabelText('Tocar áudio')).toBeNull();
-    expect(screen.getByLabelText('Tocar')).toBeTruthy();
-    // No lugar dele, so a indicacao de que este audio esta no player.
-    expect(screen.getByTestId('audio-indicator', { includeHiddenElements: true })).toBeTruthy();
+    // O quadrado continua no topo e vira pause do player unico.
+    const top = within(screen.getByTestId('audio-band-top'));
+    fireEvent.press(top.getByLabelText('Pausar áudio'));
+    expect(player.pause).toHaveBeenCalledTimes(1);
+
+    // O transporte compacto nao desenha um segundo play/pause.
+    const control = within(screen.getByTestId('audio-band-control'));
+    expect(control.queryByLabelText('Tocar')).toBeNull();
+    expect(control.queryByLabelText('Pausar')).toBeNull();
+    expect(control.queryByLabelText('Tocar áudio')).toBeNull();
+    expect(control.queryByLabelText('Pausar áudio')).toBeNull();
+  });
+
+  it('ativo e pausado, o mesmo botao do topo toca o player', () => {
+    mockStatus = { playing: false, currentTime: 10, duration: 120, isLoaded: true };
+    render(<NoteAudioCard node={node} active player={player as never} segments={segments} />);
+
+    fireEvent.press(screen.getByLabelText('Tocar áudio'));
+    expect(player.play).toHaveBeenCalledTimes(1);
   });
 
   it('tocando, o topo mostra a posicao e a duracao', () => {
@@ -142,6 +163,16 @@ describe('NoteAudioCard', () => {
     fireEvent(wave, 'responderRelease', { nativeEvent: { locationX: 60 } });
 
     expect(onPlayFrom).toHaveBeenCalledWith(30_000);
+  });
+
+  it('remove o audio tocando na area do tempo, sem lixeira separada', () => {
+    const onRemove = jest.fn();
+    render(<NoteAudioCard node={node} onRemove={onRemove} />);
+
+    // A lixeira dedicada sumiu: o proprio audio e o alvo da remocao.
+    expect(screen.queryByTestId('audio-remove-icon')).toBeNull();
+    fireEvent.press(screen.getByLabelText('Remover áudio'));
+    expect(onRemove).toHaveBeenCalledTimes(1);
   });
 
   it('a previa da transcricao abre a transcricao completa ao toque', () => {

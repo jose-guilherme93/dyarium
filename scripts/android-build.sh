@@ -83,6 +83,9 @@ export GRADLE_USER_HOME="$GRADLE_HOME"
 export CCACHE_DIR="${CCACHE_DIR:-$HOME/.ccache-dyarium}"
 export USE_CCACHE="${USE_CCACHE:-1}"
 export CMAKE_BUILD_PARALLEL_LEVEL=1
+# O ninja do AGP dimensiona os jobs por availableProcessors(); limitar o JVM
+# e o que impede 4 compilacoes do llama.cpp ao mesmo tempo (pico de RAM).
+export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:--XX:ActiveProcessorCount=2}"
 export NODE_OPTIONS="--max-old-space-size=512"
 export UV_THREADPOOL_SIZE=2
 export MALLOC_ARENA_MAX=2
@@ -90,7 +93,7 @@ export MOBILE ROOT
 
 mkdir -p "$GRADLE_USER_HOME" "$CCACHE_DIR"
 cat > "$GRADLE_USER_HOME/gradle.properties" <<'EOF'
-org.gradle.jvmargs=-Xmx1024m -XX:MaxMetaspaceSize=384m
+org.gradle.jvmargs=-Xmx2048m -XX:MaxMetaspaceSize=512m
 org.gradle.workers.max=1
 org.gradle.parallel=false
 org.gradle.daemon=false

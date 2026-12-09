@@ -184,6 +184,37 @@ describe("sessao do Drive", () => {
     expect(consulta).toContain("'root' in parents");
   });
 
+  it("com mais de uma pasta Dyarium, abre a que tem key.txt", async () => {
+    vi.stubEnv("VITE_GOOGLE_CLIENT_ID", "client-id-de-teste");
+    google.token.mockResolvedValue({ accessToken: "tok", expiresAt: Date.now() + 3_600_000, scope: SCOPE });
+    const drive = fakeDrive();
+    // Sobra de um build antigo com `drive.file`: pasta vazia e invisivel ao app.
+    drive.arquivos.set("antiga", {
+      id: "antiga",
+      name: "Dyarium",
+      parent: "root",
+      mimeType: FOLDER_MIME,
+    });
+    drive.arquivos.set("cofre", {
+      id: "cofre",
+      name: "Dyarium",
+      parent: "root",
+      mimeType: FOLDER_MIME,
+    });
+    drive.arquivos.set("chave", {
+      id: "chave",
+      name: "key.txt",
+      parent: "cofre",
+      mimeType: "text/plain",
+    });
+    vi.stubGlobal("fetch", drive.fetchImpl as unknown as typeof fetch);
+
+    await connectDrive();
+    const raiz = await driveVaultRoot();
+
+    expect(raiz.id).toBe("cofre");
+  });
+
   it("disconnect limpa a sessao e avisa quem escuta", async () => {
     vi.stubEnv("VITE_GOOGLE_CLIENT_ID", "client-id-de-teste");
     google.token.mockResolvedValue({ accessToken: "tok", expiresAt: Date.now() + 3_600_000, scope: SCOPE });

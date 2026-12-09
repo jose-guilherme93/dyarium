@@ -22,6 +22,7 @@ import type { Recording } from "../../../mobile/src/core/types";
 
 import { patchChapter, registerWriting, wordsIn, type ChapterPatch } from "./chapters";
 import { bookNotebookIds } from "./notebooks";
+import { plainPreview } from "../lib/notePreview";
 import type { EntryFilters } from "../api";
 import type {
   AuthorRole,
@@ -61,7 +62,7 @@ export function toEntry(recording: Recording, withWords = false): Entry {
     created_at: recording.createdAt,
     updated_at: recording.updatedAt,
     tags: recording.tags ?? [],
-    preview: corpo.slice(0, 140),
+    preview: plainPreview(corpo.slice(0, 240)).slice(0, 140),
     versions: {
       title: recording.titleVersion,
       recorded_at: recording.recordedAtVersion,

@@ -58,9 +58,18 @@ describe('navegacao sem toque repetido', () => {
     expect(mockBack).toHaveBeenCalledTimes(1);
   });
 
+  it('dois back() seguidos chamam um so router.back mesmo com intervalo', () => {
+    back();
+    // Ainda dentro da janela de 1200 ms do "voltar".
+    jest.advanceTimersByTime(600);
+    back();
+
+    expect(mockBack).toHaveBeenCalledTimes(1);
+  });
+
   it('volta de novo depois da janela', () => {
     back();
-    jest.advanceTimersByTime(700);
+    jest.advanceTimersByTime(1200);
     back();
 
     expect(mockBack).toHaveBeenCalledTimes(2);

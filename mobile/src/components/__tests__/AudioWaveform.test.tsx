@@ -3,6 +3,12 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 import { AudioWaveform, waveTouchX } from '@/components/AudioWaveform';
 import type { TranscriptSegment } from '@/core/types';
 
+jest.mock('react-native-svg', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { View } = require('react-native');
+  return { __esModule: true, default: View, Path: View };
+});
+
 const SEGMENTS: TranscriptSegment[] = [
   { start_ms: 0, end_ms: 30_000, text: 'primeira frase' },
   { start_ms: 60_000, end_ms: 90_000, text: 'frase do meio' },
@@ -12,6 +18,14 @@ const WIDTH = 240;
 
 function place(node: ReturnType<typeof screen.getByLabelText>) {
   fireEvent(node, 'layout', { nativeEvent: { layout: { width: WIDTH, height: 34 } } });
+}
+
+/** `d` das duas partes da onda: tocada e restante. */
+function wavePaths(): { played: string; rest: string } {
+  return {
+    played: String(screen.getByTestId('wave-bars-played').props.d ?? ''),
+    rest: String(screen.getByTestId('wave-bars-rest').props.d ?? ''),
+  };
 }
 
 describe('waveTouchX', () => {
@@ -30,10 +44,47 @@ describe('waveTouchX', () => {
 });
 
 describe('AudioWaveform', () => {
-  it('desenha as barras da onda', () => {
-    render(<AudioWaveform seed="audio-1" current={0} duration={120} bars={16} onSeek={jest.fn()} />);
+  it('desenha a onda num unico SVG, sem uma view por barra', () => {
+    render(
+      <AudioWaveform seed="audio-1" current={0} duration={120} bars={16} onSeek={jest.fn()} />,
+    );
 
-    expect(screen.getAllByTestId(/^wave-bar-/)).toHaveLength(16);
+    expect(screen.getByTestId('wave-bars')).toBeTruthy();
+    expect(screen.queryAllByTestId(/^wave-bar-/)).toHaveLength(0);
+  });
+
+  it('mantem a forma da onda quando os segmentos mudam', () => {
+    const { rerender } = render(
+      <AudioWaveform
+        seed="audio-1"
+        current={0}
+        duration={120}
+        bars={16}
+        segments={SEGMENTS}
+        onSeek={jest.fn()}
+      />,
+    );
+    place(screen.getByLabelText('Posição do áudio'));
+    const before = wavePaths();
+
+    // A transcricao chegou depois: a forma nao pode mudar.
+    rerender(
+      <AudioWaveform seed="audio-1" current={0} duration={120} bars={16} onSeek={jest.fn()} />,
+    );
+    expect(wavePaths()).toEqual(before);
+
+    // Outra semente (outro audio) muda a forma: ela continua estavel por audio.
+    rerender(
+      <AudioWaveform
+        seed="audio-2"
+        current={0}
+        duration={120}
+        bars={16}
+        segments={SEGMENTS}
+        onSeek={jest.fn()}
+      />,
+    );
+    expect(wavePaths()).not.toEqual(before);
   });
 
   it('mostra a posicao atual e a duracao para a acessibilidade', () => {

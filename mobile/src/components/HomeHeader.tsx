@@ -31,6 +31,8 @@ interface HomeHeaderProps {
   searchPlaceholder?: string;
   profile?: GoogleProfile | null;
   accountState?: 'connected' | 'expired' | 'off';
+  /** So aparece com servidor proprio conectado; Drive nao usa esta fila. */
+  syncEnabled?: boolean;
   onToggleSearch(): void;
   onChangeQuery(value: string): void;
   onPressSort(): void;
@@ -61,6 +63,7 @@ export function HomeHeader({
   searchPlaceholder = 'Buscar em todos os cadernos',
   profile = null,
   accountState = 'off',
+  syncEnabled = true,
   onToggleSearch,
   onChangeQuery,
   onPressSort,
@@ -122,26 +125,28 @@ export function HomeHeader({
         </View>
 
         <View testID="home-header-actions" style={styles.actions}>
-          <Press
-            style={styles.iconButton}
-            onPress={onOpenSync}
-            accessibilityRole="button"
-            accessibilityLabel="Sincronização"
-          >
-            <Icon name={syncGlyph} size={designIcon.box} color={syncColor} />
-            {syncState !== 'ok' ? (
-              <View
-                style={[
-                  styles.syncDot,
-                  {
-                    backgroundColor:
-                      syncState === 'error' ? colors.danger : colors.primary,
-                    borderColor: colors.surface,
-                  },
-                ]}
-              />
-            ) : null}
-          </Press>
+          {syncEnabled ? (
+            <Press
+              style={styles.iconButton}
+              onPress={onOpenSync}
+              accessibilityRole="button"
+              accessibilityLabel="Sincronização"
+            >
+              <Icon name={syncGlyph} size={designIcon.box} color={syncColor} />
+              {syncState !== 'ok' ? (
+                <View
+                  style={[
+                    styles.syncDot,
+                    {
+                      backgroundColor:
+                        syncState === 'error' ? colors.danger : colors.primary,
+                      borderColor: colors.surface,
+                    },
+                  ]}
+                />
+              ) : null}
+            </Press>
+          ) : null}
           <HomeActivityButton onPress={onOpenActivity} />
           <Press
             style={styles.iconButton}

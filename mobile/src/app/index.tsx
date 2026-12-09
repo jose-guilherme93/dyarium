@@ -17,6 +17,7 @@ import type { NoteProperty } from '@/components/NoteMenu';
 import { NotebookPicker } from '@/components/NotebookPicker';
 import { Screen } from '@/components/Screen';
 import { UpdateBanner } from '@/components/UpdateBanner';
+import { ReleaseNotesBanner } from '@/components/ReleaseNotesBanner';
 import { DriveExpiredBanner } from '@/components/DriveExpiredBanner';
 import { STATUS_LABELS } from '@/components/StatusChip';
 import { RecentCard } from '@/components/RecentCard';
@@ -162,7 +163,7 @@ export default function NotebookScreen() {
     unarchiveNote,
   } = useLibrary();
   const { start: startRecording } = useRecording();
-  const { swipeAction, lastNotebookId, setLastNotebookId, noteOrder, setNoteOrder } =
+  const { config, swipeAction, lastNotebookId, setLastNotebookId, noteOrder, setNoteOrder } =
     useSettings();
   const drive = useDrive();
   useRenderCount('NotebookScreen');
@@ -454,6 +455,7 @@ export default function NotebookScreen() {
     <HomeHeader
       notebook={scopeNotebook}
       syncState={syncState}
+      syncEnabled={Boolean(config)}
       searchOpen={searchOpen}
       query={query}
       searchPlaceholder={
@@ -517,6 +519,7 @@ export default function NotebookScreen() {
 
       <DriveExpiredBanner />
       <UpdateBanner />
+      <ReleaseNotesBanner />
 
       {interrupted > 0 ? (
         <Press
@@ -600,7 +603,7 @@ export default function NotebookScreen() {
           accessibilityRole="button"
           accessibilityLabel="Nova nota de áudio"
         >
-          <Icon name="mic" size={11} color={designColors.onPrimary} />
+          <Icon name="mic" size={18} color={designColors.onPrimary} />
         </Press>
         <View style={[styles.dockDivider, { backgroundColor: designColors.onPrimary }]} />
         <Press
@@ -610,7 +613,7 @@ export default function NotebookScreen() {
           accessibilityRole="button"
           accessibilityLabel="Nova nota de texto"
         >
-          <Icon name="doc" size={11} color={designColors.onPrimary} />
+          <Icon name="doc" size={18} color={designColors.onPrimary} />
         </Press>
       </View>
 
@@ -725,11 +728,12 @@ const baseStyles = defineStyles({
     fontWeight: '600',
     letterSpacing: -0.085,
   },
+  // Pilula de captura: 123x46, 60% maior que a anterior (77x29).
   dock: {
     position: 'absolute',
     right: designSpace.s16,
-    width: 77,
-    height: 29,
+    width: 123,
+    height: 46,
     borderRadius: 999,
     flexDirection: 'row',
     alignItems: 'center',
@@ -743,7 +747,7 @@ const baseStyles = defineStyles({
   },
   dockDivider: {
     width: 1,
-    height: 12,
+    height: 19,
     opacity: 0.3,
     flexShrink: 0,
   },

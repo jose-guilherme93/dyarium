@@ -15,6 +15,9 @@ const mockCompleteOnline = jest.fn();
 const mockListAnalysisChunks = jest.fn<Promise<StoredAnalysisChunk[]>, [string]>();
 const mockSaveAnalysisChunks = jest.fn<Promise<void>, [StoredAnalysisChunk[]]>();
 const mockDeleteAnalysisChunks = jest.fn<Promise<void>, [string]>();
+const mockListLocalEntities = jest.fn();
+const mockListEntityAliases = jest.fn();
+const mockListEntityRejections = jest.fn();
 
 jest.mock('expo-device', () => ({ totalMemory: 8 * 1024 ** 3 }));
 jest.mock('expo-file-system', () => ({
@@ -47,6 +50,7 @@ jest.mock('../authorSettings', () => ({
 jest.mock('../heavyWork', () => ({
   acquireHeavyWork: async () => ({ release: jest.fn() }),
   registerEngineReleaser: jest.fn(),
+  registerMicrophonePause: jest.fn(() => jest.fn()),
   reserveEngine: jest.fn(async () => undefined),
 }));
 jest.mock('../activity', () => ({
@@ -66,6 +70,9 @@ jest.mock('../../../modules/foreground-task', () => ({
 }));
 jest.mock('../db', () => ({
   listCachedAnalyses: jest.fn(async () => []),
+  listLocalEntities: () => mockListLocalEntities(),
+  listEntityAliases: () => mockListEntityAliases(),
+  listEntityRejections: () => mockListEntityRejections(),
   listAnalysisChunks: (...args: [string]) => mockListAnalysisChunks(...args),
   saveAnalysisChunks: (...args: [StoredAnalysisChunk[]]) => mockSaveAnalysisChunks(...args),
   deleteAnalysisChunks: (...args: [string]) => mockDeleteAnalysisChunks(...args),
@@ -158,6 +165,9 @@ describe('analyzeNote', () => {
     mockListAnalysisChunks.mockResolvedValue([]);
     mockSaveAnalysisChunks.mockResolvedValue(undefined);
     mockDeleteAnalysisChunks.mockResolvedValue(undefined);
+    mockListLocalEntities.mockResolvedValue([]);
+    mockListEntityAliases.mockResolvedValue({});
+    mockListEntityRejections.mockResolvedValue([]);
     completionAnswer();
   });
 
@@ -382,6 +392,64 @@ describe('analyzeNote', () => {
     });
     expect(mockDeleteAnalysisChunks).toHaveBeenCalledWith('e1');
     expect(mockListAnalysisChunks).not.toHaveBeenCalled();
+  });
+
+  it('resposta cortada nao vira bloco ok nem completa a analise', async () => {
+    mockCompletion.mockImplementation(async (params: { messages: { content: string }[] }) => {
+      const system = params.messages[0].content;
+      if (system.includes('UMA frase')) {
+        return { content: '{"frase":"x"}', timings: null };
+      }
+      // JSON valido ate o corte: o closeJsonPartial fecharia e gravaria um
+      // bloco sem as listas do fim do contrato.
+      return {
+        content: '{"tom":0,"pessoas":[{"nome":"Ana"}],"lugares":[]',
+        truncated: true,
+        timings: null,
+      };
+    });
+
+    const result = await analyzeNote(recording(noteText), model, {
+      entryKey: 'cut',
+      title: 'Corte',
+    });
+
+    expect(result.complete).toBe(false);
+    expect(result.rejected).toBe(result.doc.blocksTotal);
+    const statuses = mockSaveAnalysisChunks.mock.calls.map(([chunks]) => chunks[0].status);
+    expect(statuses).not.toContain('ok');
+    expect(statuses.every((status) => status === 'rejected')).toBe(true);
+  });
+
+  it('canoniza pelo grafo e descarta nome rejeitado pelo dono', async () => {
+    mockListLocalEntities.mockResolvedValue([
+      { id: 'e1', kind: 'person', name: 'Ana', label: '', icon: '', updatedAt: '' },
+    ]);
+    mockListEntityAliases.mockResolvedValue({ e1: ['Aninha'] });
+    mockListEntityRejections.mockResolvedValue([
+      { kind: 'person', name: 'Joao', nameKey: 'joao', updatedAt: '' },
+    ]);
+    mockCompletion.mockImplementation(async (params: { messages: { content: string }[] }) => {
+      if (params.messages[0].content.includes('UMA frase')) {
+        return { content: '{"frase":"x"}', timings: null };
+      }
+      return {
+        content: JSON.stringify({
+          tom: 0,
+          pessoas: [{ nome: 'Aninha' }, { nome: 'Joao' }],
+          lugares: [],
+        }),
+        timings: null,
+      };
+    });
+
+    const result = await analyzeNote(
+      recording('Fui com a Aninha e com o Joao ao mercado comprar frutas.'),
+      model,
+      { entryKey: 'graf', title: 'Grafo' },
+    );
+
+    expect(result.doc.people.map((person) => person.name)).toEqual(['Ana']);
   });
 
   it('nao grava blocos no benchmark', async () => {

@@ -531,7 +531,6 @@ describe('corpo da nota em nos', () => {
         value={'A\n!audio[local:a.aac]{d=3}'}
         onChangeMarkdown={jest.fn()}
         ownAudioRefs={['local:a.aac']}
-        canTranscribe
         onTranscribe={onTranscribe}
         typography={typography}
       />,

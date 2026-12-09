@@ -29,7 +29,7 @@ import type { Recording, TranscriptReview, TranscriptSegment } from '@/core/type
 import { cancelActivity, failActivity, finishActivity, startActivity, updateActivity } from './activity';
 import { upsertRecording } from './db';
 import { startForegroundTask, stopForegroundTask, updateForegroundTask } from '../../modules/foreground-task';
-import { acquireHeavyWork } from './heavyWork';
+import { acquireHeavyWork, registerMicrophonePause } from './heavyWork';
 import { runAnalysis, stopAnalysis } from './localAnalysis';
 import { notifyActivity } from './notifications';
 import { pushTranscript } from './transcriptSync';
@@ -37,6 +37,8 @@ import { emitRecording } from './uploaderLoop';
 
 /** Passadas que o usuario pediu para parar (por id de atividade). */
 const cancelledReviews = new Set<string>();
+/** Revisoes em andamento: a gravacao interrompe todas ao pegar o microfone. */
+const activeReviews = new Set<string>();
 
 /**
  * Para a revisao no fim da janela atual. O texto ja aplicado fica salvo como
@@ -46,6 +48,12 @@ export async function stopReview(activityId: string): Promise<void> {
   cancelledReviews.add(activityId);
   await stopAnalysis();
 }
+
+// Gravar tem prioridade: a revisao para no fim da janela atual e retoma do
+// checkpoint depois que o microfone for liberado.
+registerMicrophonePause(() => {
+  for (const activityId of [...activeReviews]) void stopReview(activityId);
+});
 
 /** Uma janela revisada, pronta para gravar e publicar. */
 export interface ReviewWindow {
@@ -118,6 +126,7 @@ export async function reviewTranscript(
   );
   const activity = options.activityId ?? 'review:transcript';
   cancelledReviews.delete(activity);
+  activeReviews.add(activity);
   let current = segments;
   let rejected = Math.max(0, options.rejected ?? 0);
   const rejectedIdx = new Set<number>(options.rejectedIdx ?? []);
@@ -261,6 +270,7 @@ export async function reviewTranscript(
       finishActivity(activity, rejected > 0 ? `${rejected} sem revisão` : 'Nada a mudar');
     }
 
+    activeReviews.delete(activity);
     return {
       segments: current,
       review,
@@ -271,6 +281,7 @@ export async function reviewTranscript(
       failedWindows,
     };
   } catch (error) {
+    activeReviews.delete(activity);
     failActivity(activity, 'Não foi possível revisar a transcrição');
     throw error;
   }
@@ -331,6 +342,14 @@ export async function reviewRecording(
         priorComprehension: samePass ? stored?.comprehension : undefined,
         activityId: `review:${recording.id}`,
         onWindow: async (window) => {
+          // A previa nunca encurta no meio da passada. Se a janela atual
+          // devolver menos texto que a copia visivel (texto revisado mais
+          // curto, trecho ainda nao alcancado), mantem a anterior; o texto
+          // final e gravado quando a passada inteira terminar.
+          const windowText = visibleTranscript(window.segments);
+          const previousText = recording.transcript ?? '';
+          const visible =
+            windowText.trim().length >= previousText.trim().length ? windowText : previousText;
           const partial: Recording = {
             ...recording,
             transcriptSegments: window.segments,
@@ -344,7 +363,7 @@ export async function reviewRecording(
               rejectedIdx: window.rejectedIdx,
               reviewedThrough: window.reviewedThrough,
             },
-            transcript: visibleTranscript(window.segments) || recording.transcript,
+            transcript: visible || recording.transcript,
             updatedAt: new Date().toISOString(),
           };
           await upsertRecording(partial);

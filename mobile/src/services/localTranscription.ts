@@ -28,6 +28,7 @@ import { DeepgramError, transcribeDeepgramWindow } from './deepgram';
 import { getRecording, listRecordings, upsertRecording } from './db';
 import {
   acquireHeavyWork,
+  microphoneHeld,
   registerEngineReleaser,
   registerTranscriptionPause,
   reserveEngine,
@@ -614,6 +615,13 @@ async function runTranscription(
   // A fila garante um motor por vez. Enquanto espera, a nota pode ter sido
   // transcrita por outro caminho ou o usuario pode ter parado a passada.
   const lease = await acquireHeavyWork('transcription');
+  // A gravacao reserva o microfone: mesmo tendo chegado o lease antes, nao
+  // inicia uma passada que disputaria o aparelho com o audio sendo capturado.
+  if (microphoneHeld()) {
+    cancelActivity(activity, 'Gravando agora');
+    lease.release();
+    return { status: 'pending', reason: 'engine' };
+  }
   let afterWait: Recording | null = null;
   try {
     afterWait = await getRecording(id);

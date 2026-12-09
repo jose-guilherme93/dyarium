@@ -4,7 +4,8 @@
  * Uma faixa de altura fixa: o card mede 182 dp em qualquer estado, entao a nota
  * nao pula quando a transcricao chega, quando o player abre ou quando a
  * transcricao falha. Sao tres faixas com altura reservada: topo (38), onda ou
- * transporte (40) e texto (63).
+ * transporte (40) e texto (63). O botao de play fica sempre no mesmo quadrado
+ * de 38 dp do topo; quando o audio esta no player unico ele vira pause/play.
  *
  * A transcricao sincronizada nao aparece aqui: ela vive atras de
  * `onOpenTranscript`, e o card mostra so as tres primeiras linhas do texto.
@@ -27,6 +28,7 @@ import { Press } from '@/components/Press';
 import { formatDuration } from '@/core/format';
 import type { NoteAudioNode } from '@/core/noteDocument';
 import type { TranscriptSegment } from '@/core/types';
+import { playPlayer } from '@/services/playback';
 import { baseColors, radius, spacing } from '@/theme/tokens';
 import { useTheme, useThemedStyles } from '@/theme/ThemeContext';
 import { defineStyles } from '@/theme/themedStyles';
@@ -93,6 +95,43 @@ function AudioClock({ player, durationMs }: { player: AudioPlayer; durationMs: n
   );
 }
 
+/**
+ * Botao do topo quando este audio esta no player unico.
+ *
+ * O quadrado nao se move: aqui ele so troca o desenho e a acao entre pausar e
+ * tocar. O estado vem do proprio player, para o card nao depender do transporte.
+ */
+function ActivePlayButton({ player }: { player: AudioPlayer }) {
+  const styles = useThemedStyles(baseStyles);
+  const { colors } = useTheme();
+  const status = useAudioPlayerStatus(player);
+  const playing = status.playing;
+
+  const toggle = () => {
+    if (playing) {
+      player.pause();
+      return;
+    }
+    // Mesmo caminho do transporte: toma o foco e reinicia se o audio acabou.
+    playPlayer(player);
+  };
+
+  return (
+    <Press
+      style={styles.audioPlay}
+      onPress={toggle}
+      accessibilityLabel={playing ? 'Pausar áudio' : 'Tocar áudio'}
+    >
+      <Ionicons
+        name={playing ? 'pause' : 'play'}
+        size={18}
+        color={colors.text}
+        style={playing ? undefined : { marginLeft: 2 }}
+      />
+    </Press>
+  );
+}
+
 /** Audio do documento: player entre os trechos de texto. */
 export function NoteAudioCard({
   node,
@@ -145,17 +184,10 @@ export function NoteAudioCard({
   return (
     <View testID="audio-card" style={styles.audioCard}>
       <View style={styles.audioRow} testID="audio-band-top">
-        {active ? (
-          // Tocando, o play sai de cena e vira so indicacao de estado: o unico
-          // controle fica no transporte, logo abaixo.
-          <View
-            style={[styles.audioPlay, styles.audioIndicator]}
-            testID="audio-indicator"
-            accessibilityElementsHidden
-            importantForAccessibility="no-hide-descendants"
-          >
-            <Ionicons name="pulse" size={18} color={colors.textSecondary} />
-          </View>
+        {active && attached ? (
+          // Ativo: o quadrado do topo vira o pause/play do player unico. Nao
+          // existe um segundo botao no transporte.
+          <ActivePlayButton player={attached} />
         ) : loading ? (
           // O anexo do Drive ainda esta chegando: o card mostra que esta indo,
           // sem texto e sem deixar o toque sem resposta.
@@ -176,8 +208,14 @@ export function NoteAudioCard({
             />
           </Press>
         )}
-        <View style={styles.audioInfo}>
-          <Text style={styles.audioTitle} numberOfLines={1}>Áudio</Text>
+        {/* Sem lixeira: o audio se remove tocando na area do tempo (o player e
+            a onda tem os proprios alvos). A confirmacao evita apagar sem
+            querer. */}
+        <Press
+          style={styles.audioInfo}
+          onPress={onRemove}
+          accessibilityLabel="Remover áudio"
+        >
           {attached ? (
             <AudioClock player={attached} durationMs={node.durationMs} />
           ) : (
@@ -185,7 +223,7 @@ export function NoteAudioCard({
               {node.durationMs > 0 ? formatDuration(node.durationMs) : 'Duração desconhecida'}
             </Text>
           )}
-        </View>
+        </Press>
         <View style={styles.audioActions}>
           {failed ? null : waiting ? (
             // No servidor nao ha o que parar daqui: so mostrar que segue la.
@@ -215,14 +253,6 @@ export function NoteAudioCard({
               <Ionicons name="mic-outline" size={17} color={colors.textTertiary} />
             </View>
           )}
-          <Press
-            style={styles.iconButton}
-            onPress={onRemove}
-            accessibilityLabel="Remover áudio"
-            hitSlop={6}
-          >
-            <Ionicons name="trash-outline" size={17} color={colors.textTertiary} />
-          </Press>
         </View>
       </View>
 
@@ -346,7 +376,6 @@ const baseStyles = defineStyles({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  audioIndicator: { opacity: 0.7 },
   audioInfo: { flex: 1, minWidth: 0, gap: 2 },
   audioActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   iconButton: {
@@ -371,7 +400,6 @@ const baseStyles = defineStyles({
   },
   retryDisabled: { opacity: 0.4 },
   retryText: { color: baseColors.danger, fontSize: 12, fontWeight: '700' },
-  audioTitle: { color: baseColors.text, fontSize: 15, fontWeight: '600' },
   audioDuration: {
     color: baseColors.textSecondary,
     fontSize: 12,

@@ -1,6 +1,7 @@
 import {
   EMOTIONS,
   THEMES,
+  applyEntityMemory,
   buildChunkMessages,
   chunkCacheKey,
   groundChunk,
@@ -101,6 +102,18 @@ describe('parseChunkJson', () => {
     });
   });
 
+  it('nunca aceita pronome como pessoa ou lugar', () => {
+    const parsed = parseChunkJson(
+      JSON.stringify({
+        tom: 0,
+        pessoas: [{ nome: 'ela' }, { nome: 'tu' }, { nome: 'Nós' }, { nome: 'você' }, { nome: 'Ana' }],
+        lugares: [{ nome: 'aqui' }, { nome: 'casa' }, { nome: 'Praia' }],
+      }),
+    );
+    expect(parsed?.people).toEqual(['Ana']);
+    expect(parsed?.places).toEqual(['Praia']);
+  });
+
   it('devolve null sem JSON ou sem tom', () => {
     expect(parseChunkJson('nao sei')).toBeNull();
     expect(parseChunkJson('{"pessoas":[]}')).toBeNull();
@@ -183,6 +196,26 @@ describe('groundChunk', () => {
     expect(grounded.extraction.people).toEqual(['ANA']);
   });
 
+  it('descarta pronome mesmo quando ele esta no bloco', () => {
+    const grounded = groundChunk(
+      extraction({ people: ['ela', 'ele', 'tu', 'nos', 'Ana'], places: ['aqui', 'ali'] }),
+      'Ela falou com o ele, tu viste, nos ficamos aqui e ali com a Ana.',
+    );
+    expect(grounded.extraction.people).toEqual(['Ana']);
+    expect(grounded.extraction.places).toEqual([]);
+    expect(grounded.dropped).toBe(6);
+  });
+
+  it('nao aceita frase que apenas recombina palavras do bloco fora de ordem', () => {
+    const block = 'vou viajar em julho e comprei a passagem';
+    // Mesmas palavras de conteudo, ordem trocada: o saco de palavras aceitaria.
+    const grounded = groundChunk(extraction({ decisions: ['comprei a passagem viajar julho'] }), block);
+    expect(grounded.extraction.decisions).toEqual([]);
+
+    const ordered = groundChunk(extraction({ decisions: ['comprei a passagem'] }), block);
+    expect(ordered.extraction.decisions).toEqual(['comprei a passagem']);
+  });
+
   it('um fato entra em uma lista so: decisao vence tarefa e ideia', () => {
     const grounded = groundChunk(
       extraction({
@@ -208,17 +241,42 @@ describe('groundChunk', () => {
   });
 });
 
+describe('memoria aplicada a extracao', () => {
+  it('acrescenta entidade conhecida mesmo quando o modelo devolve vazio', () => {
+    const merged = applyEntityMemory(
+      extraction(),
+      'passei na escola e encontrei a Aninha',
+      [
+        { kind: 'person', name: 'Ana', aliases: ['Aninha'] },
+        { kind: 'place', name: 'Paulo Ramos', label: 'escola', aliases: ['escola'] },
+        { kind: 'person', name: 'Joao', rejected: ['person'] },
+      ],
+    );
+    expect(merged.people).toEqual(['Ana']);
+    expect(merged.places).toEqual(['Paulo Ramos']);
+  });
+
+  it('nao duplica o nome que o modelo ja devolveu', () => {
+    const merged = applyEntityMemory(extraction({ people: ['Ana'] }), 'falei com a Ana', [
+      { kind: 'person', name: 'Ana', aliases: ['Aninha'] },
+    ]);
+    expect(merged.people).toEqual(['Ana']);
+  });
+});
+
 describe('mensagem do bloco e cache', () => {
-  it('leva titulo e contexto, sem o bloco virar instrucao', () => {
+  it('deixa no usuario so o texto puro e leva o resto como referencia no system', () => {
     const messages = buildChunkMessages({
       title: 'Um dia',
       block: { text: 'texto do bloco', context: 'frase anterior' },
     });
     expect(messages[0].role).toBe('system');
     expect(messages[0].content).toContain('Responda SOMENTE');
-    expect(messages[1].content).toContain('Titulo da nota: Um dia');
-    expect(messages[1].content).toContain('Bloco anterior');
-    expect(messages[1].content).toContain('<bloco>\ntexto do bloco\n</bloco>');
+    expect(messages[0].content).toContain('Titulo da nota: Um dia');
+    // O bloco anterior nao vaza para o prompt: o 230M copiava o nome dele.
+    expect(messages[0].content).not.toContain('Bloco anterior');
+    expect(messages[0].content).not.toContain('frase anterior');
+    expect(messages[1]).toEqual({ role: 'user', content: 'texto do bloco' });
   });
 
   it('injeta so a memoria que aparece no bloco', () => {
@@ -230,15 +288,25 @@ describe('mensagem do bloco e cache', () => {
       { title: 'Escola', block: { text: 'hoje fui ao Paulo Ramos', context: '' } },
       { memory },
     );
-    expect(withName[1].content).toContain('Memoria do diario');
-    expect(withName[1].content).toContain('Paulo Ramos: lugar; rotulo "escola"; nunca pessoa');
-    expect(withName[1].content).not.toContain('Ana: pessoa');
+    expect(withName[0].content).toContain('Memoria do diario');
+    expect(withName[0].content).toContain('Paulo Ramos: lugar; rotulo "escola"; nunca pessoa');
+    expect(withName[0].content).not.toContain('Ana: pessoa');
+    expect(withName[1].content).toBe('hoje fui ao Paulo Ramos');
 
     const without = buildChunkMessages(
       { title: 'Escola', block: { text: 'hoje fui a padaria', context: '' } },
       { memory },
     );
-    expect(without[1].content).not.toContain('Memoria do diario');
+    expect(without[0].content).not.toContain('Memoria do diario');
+  });
+
+  it('ensina que pronome nunca e pessoa nem lugar', () => {
+    const messages = buildChunkMessages({
+      title: 'Um dia',
+      block: { text: 'ela disse que tu ias e nos ficamos', context: '' },
+    });
+    expect(messages[0].content).toContain('Pronomes');
+    expect(messages[0].content).toContain('nunca sao pessoa nem lugar');
   });
 
   it('o prompt curto mantem o contrato e as listas fechadas', () => {

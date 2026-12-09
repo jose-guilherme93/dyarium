@@ -21,6 +21,12 @@ jest.mock('expo-audio', () => ({
   useAudioPlayerStatus: () => mockStatus,
 }));
 
+jest.mock('react-native-svg', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { View } = require('react-native');
+  return { __esModule: true, default: View, Path: View };
+});
+
 jest.mock('@/services/audioFocus', () => ({
   requestAudioFocus: jest.fn(),
   releaseAudioFocus: jest.fn(),
@@ -70,6 +76,22 @@ describe('AudioTransport', () => {
 
     expect(player.seekTo).toHaveBeenCalledWith(60);
     expect(player.play).toHaveBeenCalled();
+  });
+
+  it('a variante compacta nao desenha play/pause proprio', () => {
+    render(<AudioTransport compact player={player as never} seed="audio-1" durationMs={120_000} />);
+
+    expect(screen.getByTestId('wave-bars')).toBeTruthy();
+    // O toggle agora e o botao do topo do card.
+    expect(screen.queryByLabelText('Tocar')).toBeNull();
+    expect(screen.queryByLabelText('Pausar')).toBeNull();
+  });
+
+  it('a variante normal mantem play/pause e o tempo', () => {
+    render(<AudioTransport player={player as never} seed="audio-1" durationMs={120_000} />);
+
+    expect(screen.getByLabelText('Pausar')).toBeTruthy();
+    expect(screen.getByText('00:00 / 02:00')).toBeTruthy();
   });
 
   it('sem segmentos, mostra a previa em texto da transcricao', () => {

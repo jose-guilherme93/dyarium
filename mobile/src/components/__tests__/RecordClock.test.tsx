@@ -1,5 +1,7 @@
 import { act, render, screen } from '@testing-library/react-native';
 
+import { designType } from '@/theme/design';
+
 import { RecordClock } from '../RecordClock';
 
 describe('RecordClock', () => {
@@ -12,13 +14,21 @@ describe('RecordClock', () => {
     jest.useRealTimers();
   });
 
-  it('mostra a hora e a data de agora', () => {
+  it('mostra data e hora pequenas em mono', () => {
     render(<RecordClock />);
 
     expect(screen.getByTestId('record-clock-time')).toHaveTextContent('14:07');
     expect(screen.getByTestId('record-clock-date')).toHaveTextContent(
       'quinta-feira, 12 de março',
     );
+    // Nada de relogio grande: o texto segue o mono pequeno do sistema.
+    expect(screen.getByTestId('record-clock-time')).toHaveStyle({
+      fontSize: designType.mono.size,
+      fontVariant: ['tabular-nums'],
+    });
+    expect(screen.getByTestId('record-clock-date')).toHaveStyle({
+      fontSize: designType.mono.size,
+    });
   });
 
   it('anda com o relogio sem perder a data', () => {

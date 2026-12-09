@@ -12,7 +12,7 @@
  * escurece enquanto esta pressionado.
  */
 
-import { forwardRef, useRef, useState } from 'react';
+import { forwardRef, useEffect, useRef, useState } from 'react';
 import {
   Animated,
   Easing,
@@ -36,6 +36,8 @@ import { defineStyles } from '@/theme/themedStyles';
 
 const RIPPLE_GROW = 300;
 const RIPPLE_FADE = 180;
+/** Janela em que um segundo toque no mesmo alvo e ignorado. */
+const PRESS_LOCK_MS = 400;
 /** Arredondamento suave para alvos que nao declaram um raio. */
 const SOFT_RADIUS = radius.md;
 /** Acima disso, um alvo quadrado nao e um botao de icone. */
@@ -125,7 +127,17 @@ export function pressRippleMode(
 }
 
 export const Press = forwardRef<ViewType, PressProps>(function Press(
-  { style, android_ripple, feedback = true, onLayout, onPressIn, onPressOut, children, ...rest },
+  {
+    style,
+    android_ripple,
+    feedback = true,
+    onLayout,
+    onPress,
+    onPressIn,
+    onPressOut,
+    children,
+    ...rest
+  },
   ref,
 ) {
   const styles = useThemedStyles(baseStyles);
@@ -142,6 +154,23 @@ export const Press = forwardRef<ViewType, PressProps>(function Press(
   const [alpha] = useState(() => new Animated.Value(0));
   const [ripple, setRipple] = useState<RippleState | null>(null);
   const size = useRef({ width: 0, height: 0 });
+
+  // Trava de toque repetido por instancia: o segundo toque no mesmo alvo e
+  // ignorado enquanto o handler roda (se devolver promessa) ou enquanto a
+  // janela curta nao passa, tornando qualquer botao idempotente.
+  const pressLocked = useRef(false);
+  const pressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** O handler devolveu promessa que ainda nao terminou. */
+  const pressPending = useRef(false);
+  /** A janela curta ja passou. */
+  const pressWindowDone = useRef(false);
+
+  useEffect(
+    () => () => {
+      if (pressTimer.current !== null) clearTimeout(pressTimer.current);
+    },
+    [],
+  );
 
   const handleLayout = (event: LayoutChangeEvent) => {
     size.current = {
@@ -194,6 +223,46 @@ export const Press = forwardRef<ViewType, PressProps>(function Press(
     onPressOut?.(event);
   };
 
+  const handlePress = (event: GestureResponderEvent) => {
+    if (pressLocked.current) return;
+    pressLocked.current = true;
+    pressPending.current = false;
+    pressWindowDone.current = false;
+    // A trava so solta quando as duas condicoes valem: a janela curta passou
+    // e o handler (se devolveu promessa) terminou. Handler longo, como parar
+    // gravacao, continua bloqueando repeticao ate terminar.
+    const tryRelease = () => {
+      if (!pressWindowDone.current || pressPending.current) return;
+      pressLocked.current = false;
+      pressPending.current = false;
+      pressWindowDone.current = false;
+    };
+    let result: unknown;
+    try {
+      result = onPress?.(event);
+    } catch (error) {
+      // Handler lancou: solta na hora para o alvo nao ficar mudo para sempre.
+      pressLocked.current = false;
+      throw error;
+    }
+    pressTimer.current = setTimeout(() => {
+      pressTimer.current = null;
+      pressWindowDone.current = true;
+      tryRelease();
+    }, PRESS_LOCK_MS);
+    if (result && typeof (result as PromiseLike<unknown>).then === 'function') {
+      pressPending.current = true;
+      // So o fim da promessa importa aqui; rejeicao segue propagando como
+      // antes (o retorno do handler nunca foi tratado neste componente).
+      void Promise.resolve(result)
+        .finally(() => {
+          pressPending.current = false;
+          tryRelease();
+        })
+        .catch(() => undefined);
+    }
+  };
+
   const rippleColor = android_ripple?.color ?? colors.ripple;
 
   const rippleLayer =
@@ -226,6 +295,7 @@ export const Press = forwardRef<ViewType, PressProps>(function Press(
           : undefined
       }
       onLayout={handleLayout}
+      onPress={handlePress}
       onPressIn={handlePressIn}
       onPressOut={handlePressOut}
       style={(state) => [

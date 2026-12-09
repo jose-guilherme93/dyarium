@@ -1,13 +1,15 @@
 /**
  * Cliente minimo do Google Drive para o backup do cofre.
  *
- * Escopo `drive.file`: o app so ve e toca nos arquivos que ele mesmo criou na
- * conta do usuario. Layout:
+ * Escopo completo do Drive (`https://www.googleapis.com/auth/drive`): `drive.file`
+ * e por client id, entao o cofre criado por um cliente ficaria invisivel ao outro.
+ * Layout:
  *
- *   Dyarium/                     pasta visivel para o usuario
- *     <vaultId>/                 um cofre
- *       key.txt                  codigo de recuperacao (login abre o cofre)
- *       backup.enc               retrato cifrado (iv || ciphertext)
+ *   Dyarium/                     o cofre, compartilhado por web e app
+ *     key.txt                    codigo de recuperacao (login abre o cofre)
+ *     backup.enc                 retrato v1, so as notas
+ *     state.enc                  retrato v2, estado completo
+ *     notes/, books/, projects/, attachments/
  */
 
 /**
@@ -89,7 +91,7 @@ export class DriveClient {
         q,
         spaces: "drive",
         pageSize: "1000",
-        fields: "nextPageToken,files(id,name,mimeType,modifiedTime,size)",
+        fields: "nextPageToken,files(id,name,mimeType,modifiedTime,createdTime,size)",
       });
       if (orderBy) busca.set("orderBy", orderBy);
       if (pageToken) busca.set("pageToken", pageToken);
@@ -117,6 +119,23 @@ export class DriveClient {
     return this.#find(name, folderId);
   }
 
+  /**
+   * Pastas com esse nome dentro da pasta dada, da mais antiga para a mais nova.
+   * Existe porque o Drive aceita nomes repetidos e a web (escopo `drive.file`)
+   * podia ter criado uma segunda `Dyarium` invisivel para o app; a escolha do
+   * cofre precisa ser a mesma dos dois clientes.
+   */
+  async findFolders(folderId: string, name: string): Promise<DriveFile[]> {
+    const q = [
+      `name = '${name.replace(/'/g, "\\'")}'`,
+      `mimeType = '${FOLDER_MIME}'`,
+      "trashed = false",
+      `'${folderId}' in parents`,
+    ].join(" and ");
+    const lista = await this.#queryAll(q, "createdTime");
+    return lista.filter((arquivo) => arquivo.mimeType === FOLDER_MIME);
+  }
+
   async #createFolder(name: string, parent?: string): Promise<string> {
     const criado = await this.#json<DriveFile>(`${API}/files?fields=id`, {
       method: "POST",
@@ -136,7 +155,12 @@ export class DriveClient {
     return this.#createFolder(name, parent);
   }
 
-  /** `Dyarium/<vaultId>`, pronta para receber os arquivos do cofre. */
+  /**
+   * `Dyarium/<vaultId>`, pronta para receber os arquivos do cofre.
+   *
+   * Legado do layout por cofre; o cofre atual e a propria `Dyarium/`. Mantido
+   * apenas para os testes do cliente e nunca usado pelo fluxo do produto.
+   */
   async ensureVaultFolder(vaultId: string): Promise<string> {
     const raiz = await this.ensureFolder("Dyarium");
     return this.ensureFolder(vaultId, raiz);

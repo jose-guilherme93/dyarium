@@ -10,7 +10,7 @@ import {
   transcribeLocally,
   transcribePendingLocally,
 } from '../localTranscription';
-import { resetHeavyWorkForTests } from '../heavyWork';
+import { acquireHeavyWork, holdMicrophone, releaseMicrophone, resetHeavyWorkForTests } from '../heavyWork';
 
 const mockListRecordings = jest.fn<Promise<Recording[]>, []>();
 const mockGetRecording = jest.fn<Promise<Recording | null>, [string]>();
@@ -281,6 +281,27 @@ describe('maybeTranscribeLocally', () => {
     await maybeTranscribeLocally('novo');
 
     expect(mockLoadPrefs).toHaveBeenCalled();
+  });
+});
+
+describe('microfone reservado pela gravacao', () => {
+  it('nao inicia a passada quando o microfone e segurado depois do lease', async () => {
+    // Outro trabalho segura a fila para a transcorrencia ficar esperando.
+    const blocker = await acquireHeavyWork('transcription');
+    mockLoadWhisper.mockReturnValue({});
+    const pending = transcribeLocally('loc');
+    // Deixa a transcorrencia chegar na fila.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    // O lease sai e, no mesmo instante, a gravacao reserva o microfone: a
+    // passada nao pode comecar a decodificar/transcrever.
+    blocker.release();
+    holdMicrophone();
+
+    const outcome = await pending;
+    expect(outcome).toEqual({ status: 'pending', reason: 'engine' });
+    expect(mockDecode).not.toHaveBeenCalled();
+    releaseMicrophone();
   });
 });
 

@@ -86,8 +86,14 @@ export const HomeNoteCard = memo(function HomeNoteCard({
     onLongPress(recording, { x: event.nativeEvent.pageX, y: event.nativeEvent.pageY });
 
   return (
-    <View style={[styles.card, { borderColor: colors.line, backgroundColor: colors.surfaceAlt }]}>
-      <Press style={styles.body} onPress={open} onLongPress={longPress} delayLongPress={350}>
+    <Press
+      style={[styles.card, { borderColor: colors.line, backgroundColor: colors.surfaceAlt }]}
+      onPress={open}
+      onLongPress={longPress}
+      delayLongPress={350}
+      accessibilityLabel={displayTitle(recording)}
+    >
+      <View style={styles.body}>
         <View style={styles.top}>
           <Text style={[styles.title, { color: colors.text }]} numberOfLines={1}>
             {displayTitle(recording)}
@@ -99,22 +105,17 @@ export const HomeNoteCard = memo(function HomeNoteCard({
             {preview}
           </Text>
         ) : null}
-      </Press>
+      </View>
 
       <View style={styles.footer}>
-        <Press
-          style={styles.metaPress}
-          onPress={open}
-          onLongPress={longPress}
-          delayLongPress={350}
-        >
+        <View style={styles.metaPress}>
           {meta ? (
             <Text style={[styles.meta, { color: colors.textMuted }]} numberOfLines={1}>
               {meta}
             </Text>
           ) : null}
           {busy ? <Text style={[styles.busy, { color: busyColor }]}>{busyText}</Text> : null}
-        </Press>
+        </View>
 
         {tags.length > 0 ? (
           <View style={styles.tags}>
@@ -130,7 +131,7 @@ export const HomeNoteCard = memo(function HomeNoteCard({
           </View>
         ) : null}
       </View>
-    </View>
+    </Press>
   );
 });
 

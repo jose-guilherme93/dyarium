@@ -59,6 +59,15 @@ describe('HomeHeader, duas linhas', () => {
     expect(within(actionsRow).queryByLabelText('Ordenar notas')).toBeNull();
   });
 
+  it('esconde a sincronizacao quando nao ha servidor conectado', () => {
+    setup({ syncEnabled: false });
+
+    const actionsRow = screen.getByTestId('home-header-actions');
+    expect(within(actionsRow).queryByLabelText('Sincronização')).toBeNull();
+    // As outras acoes continuam.
+    expect(within(actionsRow).getByLabelText('Opções')).toBeTruthy();
+  });
+
   it('deixa a ordem na linha do caderno', () => {
     const props = setup();
 

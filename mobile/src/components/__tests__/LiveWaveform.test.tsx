@@ -14,15 +14,13 @@ jest.mock('react-native-reanimated', () => {
     default: { View, createAnimatedComponent: (component: unknown) => component },
     useSharedValue: (initial: unknown) => ({ value: initial }),
     useAnimatedProps: (factory: () => unknown) => factory(),
-    useAnimatedStyle: (factory: () => unknown) => factory(),
-    useFrameCallback: () => ({ setActive: jest.fn(), isActive: false, callbackId: 0 }),
   };
 });
 
 jest.mock('react-native-svg', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { View } = require('react-native');
-  return { __esModule: true, default: View, Path: View };
+  return { __esModule: true, default: View, Path: View, Defs: View, LinearGradient: View, Stop: View };
 });
 
 function pathD(): string {
@@ -38,16 +36,11 @@ describe('LiveWaveform', () => {
     jest.useRealTimers();
   });
 
-  it('desenha uma barra a mais que a area (a que entra pela direita)', () => {
-    render(<LiveWaveform active={false} bars={8} />);
-
-    expect(pathD().match(/M/g)).toHaveLength(9);
-  });
-
-  it('comeca com todas as barras no traco minimo', () => {
+  it('comeca com uma unica amostra no centro', () => {
     render(<LiveWaveform active={false} bars={8} height={100} />);
 
-    // Sem largura medida, todas as barras caem em x = 0; altura = MIN_LEVEL.
+    // O primeiro traco fica no centro da area e vira a semente da onda.
+    expect(pathD().match(/M/g)).toHaveLength(1);
     expect(pathD()).toContain('48.7V51.4');
     expect(MIN_BAR).toBeGreaterThanOrEqual(2);
   });
@@ -79,5 +72,12 @@ describe('LiveWaveform', () => {
       jest.advanceTimersByTime(500);
     });
     expect(sampleMetering).not.toHaveBeenCalled();
+  });
+
+  it('mantem a onda visivel com opacidade reduzida quando pausada', () => {
+    render(<LiveWaveform active paused bars={8} />);
+
+    expect(screen.getByTestId('live-waveform')).toHaveStyle({ opacity: 0.45 });
+    expect(pathD().match(/M/g)).toHaveLength(1);
   });
 });

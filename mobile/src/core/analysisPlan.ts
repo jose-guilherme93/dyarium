@@ -12,14 +12,12 @@ import { markdownToPlain } from './richText';
 import { visibleSegmentText, visibleTranscript } from './transcriptReview';
 import type { Recording, TranscriptSegment } from './types';
 
-/** Paragrafo curto demais para uma chamada propria funde com o vizinho. */
-export const MIN_BLOCK_CHARS = 120;
-/** Teto de um bloco: o modelo le o paragrafo inteiro, nunca a nota inteira. */
+/** Teto de um bloco: o modelo le a frase inteira, nunca a nota inteira. */
 export const MAX_BLOCK_CHARS = 900;
 /** Silencio que separa duas frases faladas (a "quebra de paragrafo" da fala). */
 export const TRANSCRIPT_PAUSE_MS = 800;
 /** Teto de caracteres de um bloco de fala. */
-export const MAX_TRANSCRIPT_BLOCK_CHARS = 700;
+export const MAX_TRANSCRIPT_BLOCK_CHARS = 240;
 /** Contexto levado ao modelo: a ultima frase do bloco anterior. */
 export const MAX_CONTEXT_CHARS = 200;
 
@@ -154,9 +152,9 @@ function splitLongParagraph(text: string): string[] {
 }
 
 /**
- * Paragrafos de uma secao, fundindo os muito curtos. A fusao existe para nao
- * gastar uma chamada de modelo com "Bom dia." — o conteudo continua sendo lido
- * junto com o vizinho, nunca descartado.
+ * Paragrafos de uma secao viram **frases**: uma frase por chamada do modelo.
+ * Um modelo pequeno se perde em paragrafo longo; a frase e a unidade que ele
+ * acerta, que o cache de bloco reaproveita e que permite marcar o momento.
  */
 function sectionParagraphs(section: Section): string[] {
   const paragraphs = section.text
@@ -165,21 +163,19 @@ function sectionParagraphs(section: Section): string[] {
     .filter(Boolean);
 
   const out: string[] = [];
-  let current = '';
   for (const paragraph of paragraphs) {
-    if (current !== '') {
-      if (current.length < MIN_BLOCK_CHARS && current.length + 1 + paragraph.length <= MAX_BLOCK_CHARS) {
-        current = `${current}\n${paragraph}`;
-        continue;
+    for (const sentence of sentences(paragraph)) {
+      const value = sentence.trim();
+      if (value === '') continue;
+      if (value.length > MAX_BLOCK_CHARS) {
+        // Frase unica maior que o teto (texto sem pontuacao): corta em palavra.
+        out.push(...splitLongParagraph(value));
+      } else {
+        out.push(value);
       }
-      out.push(current);
-      current = '';
     }
-    current = paragraph;
   }
-  if (current !== '') out.push(current);
-
-  return out.flatMap(splitLongParagraph).filter((text) => text.trim() !== '');
+  return out;
 }
 
 /** Ultima frase de um texto, para servir de contexto ao bloco seguinte. */

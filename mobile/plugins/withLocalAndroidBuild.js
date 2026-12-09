@@ -28,7 +28,7 @@ function setProperty(properties, key, value) {
 function withBuildProperties(config) {
   return withGradleProperties(config, (next) => {
     const properties = next.modResults;
-    setProperty(properties, 'org.gradle.jvmargs', '-Xmx1024m -XX:MaxMetaspaceSize=384m');
+    setProperty(properties, 'org.gradle.jvmargs', '-Xmx2048m -XX:MaxMetaspaceSize=512m');
     setProperty(properties, 'org.gradle.workers.max', '1');
     setProperty(properties, 'org.gradle.parallel', 'false');
     setProperty(properties, 'org.gradle.daemon', 'false');
@@ -55,10 +55,17 @@ function withLocalSigning(config) {
     ].join('\n');
 
     contents = contents.replace(/(signingConfigs\s*\{)/, `$1\n${release}`);
-    contents = contents.replace(
-      /(release\s*\{[\s\S]*?)signingConfig\s+signingConfigs\.debug/,
-      '$1signingConfig signingConfigs.release',
-    );
+    // So o buildType release troca de assinatura. Um regex solto acertava o
+    // buildType debug (o texto aparece antes) e assinava o pacote errado.
+    const buildTypes = contents.indexOf('buildTypes');
+    if (buildTypes > 0) {
+      const head = contents.slice(0, buildTypes);
+      const tail = contents.slice(buildTypes).replace(
+        'signingConfig signingConfigs.debug',
+        'signingConfig signingConfigs.release',
+      );
+      contents = head + tail;
+    }
     next.modResults.contents = contents;
     return next;
   });

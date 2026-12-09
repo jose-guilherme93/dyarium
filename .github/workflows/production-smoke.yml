@@ -26,3 +26,17 @@ jobs:
           asset="$(printf '%s' "$html" | grep -oE '/assets/index-[^"]+\.js' | head -n 1)"
           test -n "$asset"
           curl -fsSI --retry 3 --retry-delay 5 "https://dyarium.josetilabs.com$asset" >/dev/null
+
+      # O login do Drive depende de secrets no Worker e da tabela auth_session
+      # no D1. Sem secrets o Worker responde 503; sem a tabela, 500. Os dois
+      # sao mudos no navegador (so "nao foi possivel conectar"), entao o
+      # canario confere aqui: um token desconhecido tem que dar 401.
+      - name: Login do Drive configurado
+        run: |
+          code="$(curl -s -o /dev/null -w '%{http_code}' -X POST \
+            -H 'Authorization: Bearer 00000000000000000000000000000000' \
+            https://dyarium-api.jose-guilherme93.workers.dev/auth/token)"
+          if [ "$code" != "401" ]; then
+            echo "auth/token respondeu $code (503 = falta secret, 500 = falta tabela auth_session)"
+            exit 1
+          fi

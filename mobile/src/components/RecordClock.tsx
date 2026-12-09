@@ -2,9 +2,9 @@
  * Data e hora de agora, na tela de gravacao.
  *
  * O relogio vive em um componente proprio: ele muda a cada segundo e nao pode
- * re-renderizar a tela inteira (waveform, controles) junto. A hora corrente
- * situa quem vai falar; o cronometro da gravacao e outra coisa e fica no
- * `RecordTimer`.
+ * re-renderizar a tela inteira (waveform, controles) junto. Aqui ele e so a
+ * referencia pequena em mono abaixo do cronometro da gravacao, que e outra
+ * coisa e fica no `RecordTimer`.
  */
 
 import { useEffect, useState } from 'react';
@@ -29,37 +29,33 @@ export function RecordClock() {
   const { date, time } = formatClock(now);
 
   return (
-    <View style={styles.block}>
-      <Text
-        testID="record-clock-time"
-        style={[styles.time, { color: colors.text }]}
-      >
-        {time}
-      </Text>
+    <View style={styles.row}>
       <Text
         testID="record-clock-date"
-        style={[styles.date, { color: colors.textMuted }]}
+        style={[styles.text, { color: colors.textMuted }]}
       >
         {date}
+      </Text>
+      <Text
+        testID="record-clock-time"
+        style={[styles.text, { color: colors.textMuted }]}
+      >
+        {time}
       </Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  block: { alignItems: 'center', gap: designSpace.s2 },
-  time: {
-    fontSize: designType.clock.size,
-    fontWeight: '600',
-    lineHeight: designType.clock.size * designType.clock.lineHeight,
-    letterSpacing: 0.4,
-    fontVariant: ['tabular-nums'],
-    fontFamily: fontFamilyNative('mono'),
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: designSpace.s6,
   },
-  date: {
+  text: {
     fontSize: designType.mono.size,
     fontWeight: '500',
-    letterSpacing: 0.2,
+    letterSpacing: designType.mono.letterSpacing,
     fontVariant: ['tabular-nums'],
     fontFamily: fontFamilyNative('mono'),
   },

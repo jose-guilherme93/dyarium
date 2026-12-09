@@ -1,42 +1,26 @@
 /**
  * Onda da gravacao.
  *
- * Duas coisas andam em ritmos diferentes de proposito:
+ * A onda nasce no centro e cresce para os lados, como o gravador do aparelho:
+ * a amostra mais nova fica no meio e as antigas se afastam em distancia igual
+ * para a esquerda e para a direita.
  *
- * - O **deslocamento** da fita e continuo, a 60 fps, na thread de UI
- *   (`useAnimatedStyle` com um unico `translateX`). Nao re-renderiza o JS nem
- *   recalcula o desenho.
- * - O **desenho** das barras e um unico `Path` SVG, refeito so quando uma
- *   amostra entra (uma vez por barra, ~17/s). Uma view por barra custava
- *   dezenas de atualizacoes de estilo por amostra; refazer o path a cada quadro
- *   custava uma atualizacao grande por quadro. Separando os dois, o quadro so
- *   mexe no translado.
- *
- * O JS entrega o nivel do microfone numa fila compartilhada, a cada 35 ms; nao
- * ha `setState` por amostra nem render da tela.
- *
- * A fita desenha uma barra a mais que a area visivel. Quando o deslocamento
- * chega a exatamente uma barra, a UI consome a amostra mais nova (a fita anda
- * uma posicao) e o deslocamento volta a zero no mesmo quadro. Como o desenho de
- * antes e o de depois sao o mesmo, nao existe salto no encontro.
+ * O JS entrega o nivel do microfone numa fila compartilhada, a cada `SAMPLE_MS`;
+ * nao ha `setState` por amostra nem render da tela. O desenho inteiro e um
+ * unico `Path` SVG, redesenhado por `useAnimatedProps` na thread de UI. Sem
+ * `useFrameCallback`: nenhum trabalho por quadro, so uma amostra de cada vez.
  */
 
 import { useEffect, useRef, useState } from 'react';
 import { View, type LayoutChangeEvent } from 'react-native';
-import Animated, {
-  useAnimatedProps,
-  useAnimatedStyle,
-  useFrameCallback,
-  useSharedValue,
-} from 'react-native-reanimated';
-import Svg, { Path } from 'react-native-svg';
+import Animated, { useAnimatedProps, useSharedValue } from 'react-native-reanimated';
+import Svg, { Defs, LinearGradient, Path, Stop } from 'react-native-svg';
 
 import {
   BAR_GAP,
   MIN_LEVEL,
   SAMPLE_MS,
-  stepLiveWave,
-  wavePath,
+  growingWavePath,
 } from '@/components/liveWaveAnimation';
 import {
   createMeterTrack,
@@ -48,17 +32,13 @@ import {
 } from '@/core/waveform';
 import { useTheme } from '@/theme/ThemeContext';
 
-/**
- * Quantas barras na tela. O dobro das 44 originais: a onda fica mais fina e
- * densa como um gravador de verdade, e o passo menor deixa o silencio e a fala
- * mais faceis de comparar. O desenho continua sendo um unico `Path`.
- */
-const DEFAULT_BARS = 88;
+/** Quantas amostras a fita guarda no meio caminho da tela. */
+const DEFAULT_BARS = 48;
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
 
 interface LiveWaveformProps {
-  /** Gravando (a onda anda). Fora disso, as barras ficam no minimo. */
+  /** Gravando (a onda amostra). Fora disso, as barras ficam no minimo. */
   active: boolean;
   /** Pausado: mantem as barras, mais discretas. */
   paused?: boolean;
@@ -84,19 +64,18 @@ export function LiveWaveform({
   const barColor = color ?? colors.accent;
 
   const [width, setWidth] = useState(0);
-  const step = width > 0 ? width / bars : 0;
-  const barWidth = Math.max(2, step - BAR_GAP);
+  // A fita ocupa so a metade esquerda da area: a amostra nova fica no centro e
+  // as antigas caminham para a esquerda.
+  const step = width > 0 ? width / 2 / Math.max(1, bars) : 0;
+  const barWidth = Math.max(1.5, step - BAR_GAP);
   const maxBarHeight = Math.max(6, height * 0.9);
 
-  /** Fita da onda (mais antiga -> mais nova), uma barra a mais que a area. */
-  const tape = useSharedValue<number[]>(new Array(bars + 1).fill(MIN_LEVEL));
-  /** Ultima amostra entregue pelo JS. O `seq` so muda com uma amostra nova. */
-  const pending = useSharedValue({ level: MIN_LEVEL, seq: 0 });
-  const consumedSeq = useSharedValue(0);
-  /** Deslocamento da fita, em barras (0..1). */
-  const shift = useSharedValue(0);
+  /**
+   * Niveis da fita (mais antiga -> mais nova). Comeca vazia: a primeira
+   * amostra nasce no centro e as seguintes crescem para os lados.
+   */
+  const levels = useSharedValue<number[]>([MIN_LEVEL]);
   const stepS = useSharedValue(0);
-  const running = useSharedValue(false);
   /** Envelope em dB: ataque imediato e queda suave entre as amostras. */
   const envelopeDb = useRef(METER_SILENCE_DB);
   /**
@@ -109,22 +88,17 @@ export function LiveWaveform({
     stepS.value = step;
   }, [step, stepS]);
 
-  useEffect(() => {
-    running.value = active && !paused;
-  }, [active, paused, running]);
-
-  // Gravacao nova (ou parada): fita no minimo e sem amostra pendente.
+  // Gravacao nova (ou parada): fita no minimo e sem faixa acumulada.
   useEffect(() => {
     if (active) return;
-    tape.value = new Array(bars + 1).fill(MIN_LEVEL);
-    pending.value = { level: MIN_LEVEL, seq: 0 };
-    consumedSeq.value = 0;
-    shift.value = 0;
+    // Um unico traco no centro: a onda nasce dali quando a gravacao comeca.
+    levels.value = [MIN_LEVEL];
     envelopeDb.current = METER_SILENCE_DB;
     track.current = null;
-  }, [active, bars, tape, pending, consumedSeq, shift]);
+  }, [active, bars, levels]);
 
-  // Amostragem no JS, sem estado: o medidor entra na fila da UI com um `seq`.
+  // Amostragem no JS, sem estado: a amostra entra na fita compartilhada e o
+  // `useAnimatedProps` redesenha o path na UI.
   useEffect(() => {
     if (!active || paused || !sampleMetering) return undefined;
     let last = Date.now();
@@ -140,32 +114,17 @@ export function LiveWaveform({
         ? trackMeter(previous, metering, delta)
         : createMeterTrack(metering);
       track.current = next;
-      pending.value = {
-        level: Math.min(1, Math.max(MIN_LEVEL, levelFromTrack(next, envelopeDb.current))),
-        seq: pending.value.seq + 1,
-      };
+      const level = Math.min(1, Math.max(MIN_LEVEL, levelFromTrack(next, envelopeDb.current)));
+      // A amostra nova entra no fim (centro); a mais antiga sai quando a fita
+      // enche.
+      levels.value = [...levels.value, level].slice(-bars);
     }, SAMPLE_MS);
     return () => clearInterval(timer);
-  }, [active, paused, sampleMetering, pending]);
+  }, [active, paused, sampleMetering, levels, bars]);
 
-  const frameCallback = useFrameCallback((frame) => {
-    'worklet';
-    const dt = frame.timeSincePreviousFrame ?? 0;
-    stepLiveWave({ tape, pending, consumedSeq, shift, running }, dt);
-  }, false);
-
-  useEffect(() => {
-    frameCallback.setActive(active && !paused);
-  }, [active, paused, frameCallback]);
-
-  /** O desenho so muda quando a fita muda (uma vez por barra). */
+  /** O desenho so muda quando a fita muda (uma vez por amostra). */
   const pathProps = useAnimatedProps(() => ({
-    d: wavePath(tape.value, stepS.value, height, maxBarHeight),
-  }));
-
-  /** O quadro so mexe no translado: nenhum string nem estilo por barra. */
-  const rowStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: -shift.value * stepS.value }],
+    d: growingWavePath(levels.value, stepS.value, height, maxBarHeight, width),
   }));
 
   const handleLayout = (event: LayoutChangeEvent) => {
@@ -179,18 +138,25 @@ export function LiveWaveform({
       onLayout={handleLayout}
       accessible={false}
     >
-      <Animated.View style={[{ width: width + step, height }, rowStyle]}>
-        <Svg width={width + step} height={height} testID="live-waveform-svg">
-          <AnimatedPath
-            testID="wave-path"
-            animatedProps={pathProps}
-            stroke={barColor}
-            strokeWidth={barWidth}
-            strokeLinecap="round"
-            fill="none"
-          />
-        </Svg>
-      </Animated.View>
+      <Svg width={width} height={height} testID="live-waveform-svg">
+        <Defs>
+          {/* A onda nasce nitida no centro e desbota ao se afastar para a
+              esquerda, como uma fita que sai do meio. */}
+          <LinearGradient id="live-wave-fade" x1="0" y1="0" x2="1" y2="0">
+            <Stop offset="0" stopColor={barColor} stopOpacity="0.15" />
+            <Stop offset="0.5" stopColor={barColor} stopOpacity="1" />
+            <Stop offset="1" stopColor={barColor} stopOpacity="1" />
+          </LinearGradient>
+        </Defs>
+        <AnimatedPath
+          testID="wave-path"
+          animatedProps={pathProps}
+          stroke="url(#live-wave-fade)"
+          strokeWidth={barWidth}
+          strokeLinecap="round"
+          fill="none"
+        />
+      </Svg>
     </View>
   );
 }
