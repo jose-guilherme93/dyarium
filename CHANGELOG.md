@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.16.2](https://github.com/jose-guilherme93/dyarium/compare/v0.16.1...v0.16.2) (2026-12-07)
+
+
+### Bug Fixes
+
+* **mobile:** remover Expo Observe e voltar ao runtime native-3 ([48d81f0](https://github.com/jose-guilherme93/dyarium/commit/48d81f08a55161c432f411c9d063206db3ff4cf0))
+* **mobile:** remover Expo Observe e voltar ao runtime native-3 ([5d58b45](https://github.com/jose-guilherme93/dyarium/commit/5d58b45fef726c352cbd266403f43053b22ea0f3))
+
 ## [0.16.1](https://github.com/jose-guilherme93/dyarium/compare/v0.16.0...v0.16.1) (2026-12-07)
 
 
