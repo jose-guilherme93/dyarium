@@ -265,7 +265,7 @@ describe('home misturada (Recentes)', () => {
     });
   });
 
-  it('usa a pilula de captura 77x29 acima da barra e cria audio e texto', async () => {
+  it('usa a pilula de captura 123x46 acima da barra e cria audio e texto', async () => {
     await renderScreen();
 
     const pill = screen.getByTestId('home-capture-pill');
@@ -274,8 +274,8 @@ describe('home misturada (Recentes)', () => {
       height: number;
       bottom: number;
     };
-    expect(pillStyle.width).toBe(77);
-    expect(pillStyle.height).toBe(29);
+    expect(pillStyle.width).toBe(123);
+    expect(pillStyle.height).toBe(46);
     // 12 acima da barra de 34 do safe area.
     expect(pillStyle.bottom).toBe(46);
 

@@ -1,4 +1,7 @@
-import { fallbackCorners, pressRippleMode, rippleCorners, rippleShape } from '../Press';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { Text } from 'react-native';
+
+import { Press, fallbackCorners, pressRippleMode, rippleCorners, rippleShape } from '../Press';
 
 describe('rippleCorners', () => {
   it('usa o raio unico do alvo', () => {
@@ -67,5 +70,55 @@ describe('pressRippleMode', () => {
 
   it('desliga o feedback quando pedido', () => {
     expect(pressRippleMode(undefined, false)).toBe('none');
+  });
+});
+
+describe('trava de toque repetido', () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('chama onPress uma vez no toque duplo e libera depois da janela', () => {
+    const onPress = jest.fn();
+    render(
+      <Press onPress={onPress} testID="alvo">
+        <Text>tocar</Text>
+      </Press>,
+    );
+
+    fireEvent.press(screen.getByTestId('alvo'));
+    fireEvent.press(screen.getByTestId('alvo'));
+    expect(onPress).toHaveBeenCalledTimes(1);
+
+    jest.advanceTimersByTime(400);
+    fireEvent.press(screen.getByTestId('alvo'));
+    expect(onPress).toHaveBeenCalledTimes(2);
+  });
+
+  it('mantem a trava enquanto a promessa do handler nao termina', async () => {
+    let finish!: () => void;
+    const onPress = jest.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    render(<Press onPress={onPress} testID="alvo" />);
+
+    fireEvent.press(screen.getByTestId('alvo'));
+    // A janela inteira passou e a promessa continua em andamento.
+    jest.advanceTimersByTime(400);
+    fireEvent.press(screen.getByTestId('alvo'));
+    expect(onPress).toHaveBeenCalledTimes(1);
+
+    finish();
+    await act(async () => {});
+
+    fireEvent.press(screen.getByTestId('alvo'));
+    expect(onPress).toHaveBeenCalledTimes(2);
   });
 });

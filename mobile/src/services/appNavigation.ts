@@ -12,9 +12,9 @@
 import { router, type Href } from 'expo-router';
 
 /** Janela em que um segundo toque no mesmo destino e repeticao. */
-const TAP_MS = 700;
+const TAP_MS = 800;
 /** Janela que impede dois "voltar" seguidos (perderia duas telas). */
-const BACK_MS = 600;
+const BACK_MS = 1200;
 
 let lastKey = '';
 let lastAt = 0;

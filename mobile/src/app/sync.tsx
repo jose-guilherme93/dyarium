@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { back } from '@/services/appNavigation';
+import { back, push } from '@/services/appNavigation';
 import {
   ScrollView,
   View,
@@ -12,6 +12,7 @@ import { Screen } from '@/components/Screen';
 import { statusMeta } from '@/components/StatusChip';
 import { isUploadable, needsNoteSync, type Recording } from '@/core/types';
 import { useLibrary } from '@/state/LibraryContext';
+import { useSettings } from '@/state/SettingsContext';
 import { baseColors, fontSize, radius, spacing } from '@/theme/tokens';
 import { useTheme, useThemedStyles } from '@/theme/ThemeContext';
 import { defineStyles } from '@/theme/themedStyles';
@@ -21,6 +22,28 @@ export default function SyncScreen() {
   const { colors } = useTheme();
 
   const { recordings, retry, kick } = useLibrary();
+  const { config } = useSettings();
+
+  // A tela e a fila sao do servidor proprio. Quem usa so o Drive nunca tem
+  // nada para enviar aqui, e a lista inteira parecia "pendente" sem motivo.
+  if (!config) {
+    return (
+      <Screen>
+        <View style={styles.header}>
+          <Press onPress={() => back()} style={styles.iconButton} accessibilityLabel="Voltar">
+            <Ionicons name="chevron-back" size={24} color={colors.text} />
+          </Press>
+          <Text style={styles.headerTitle}>Sincronização</Text>
+          <View style={styles.iconButton} />
+        </View>
+        <View style={styles.empty}>
+          <Ionicons name="cloud-offline-outline" size={32} color={colors.textSecondary} />
+          <Text style={styles.emptyText}>Disponível só com servidor próprio conectado.</Text>
+          <Button label="Conectar servidor" onPress={() => push('/server')} />
+        </View>
+      </Screen>
+    );
+  }
 
   const pending = recordings.filter((r) => isUploadable(r) || needsNoteSync(r));
   const failed = recordings.filter((r) => r.status === 'failed').length;
