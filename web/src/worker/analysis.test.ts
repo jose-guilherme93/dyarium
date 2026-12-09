@@ -80,7 +80,8 @@ describe("analyzeNoteInBrowser", () => {
     expect(payload.coverage.blocks_read).toBe(payload.coverage.blocks_total);
     expect(payload.coverage.partial).toBe(false);
     expect(payload.summary.trim().length).toBeGreaterThan(0);
-    expect(result.readNow).toBe(1);
+    // A nota tem duas frases e o contrato le uma frase por bloco.
+    expect(result.readNow).toBe(2);
     expect(result.rejected).toBe(0);
   });
 
