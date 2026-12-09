@@ -113,7 +113,19 @@ aparelho baixa sozinho. O que muda codigo nativo exige APK novo — nesse caso o
 - **Keystore:** o updater exige a mesma assinatura do EAS. Exporte
   `DYARIUM_ANDROID_KEYSTORE`, `DYARIUM_ANDROID_KEYSTORE_PASSWORD`,
   `DYARIUM_ANDROID_KEY_ALIAS` e `DYARIUM_ANDROID_KEY_PASSWORD`; sem isso o
-  release sai com a debug e o app recusa a instalacao.
+  release sai com a debug e o app recusa a instalacao. Para obte-la:
+  `eas credentials -p android` → perfil `production` → *credentials.json:
+  Upload/Download credentials between EAS servers and your local json* →
+  *Download credentials*. O `.jks` sai em `credentials/android/keystore.jks`;
+  mova para fora do repositorio (`~/.config/dyarium/`, modo 600) e apague o
+  `credentials.json`. Confira o SHA-256 do certificado com o que o menu do EAS
+  mostra (`4B:C1:AF:...`); assinatura errada so aparece na hora de instalar.
+- **Tempo:** o primeiro build local leva ~35 min (compila o `llama.cpp` nas tres
+  variantes); reassinar ou trocar so o bundle leva minutos, com os caches
+  intactos. O `mergeExtDexRelease` precisa de `-Xmx2048m` — com 1024m ele morre
+  de `OutOfMemoryError` depois de ~37 min de trabalho.
+- **Disco:** o build completo consome ~5 GB. Antes de comecar, `docker image
+  prune -a` e a fonte mais segura de espaco (nao toca container nem volume).
 - **Publique** com `pnpm publish:android <apk>`: grava o `update.json` e sobe o
   APK + manifesto no release `mobile-latest` (producao) ou `mobile-latest-dev`
   (dev). O app mostra o banner, baixa e abre o instalador; ninguem baixa arquivo
