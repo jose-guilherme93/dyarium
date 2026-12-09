@@ -104,6 +104,32 @@ describe('AnalysisView', () => {
     ).toBeTruthy();
   });
 
+  it('mostra andamento real com medidor por bloco no topo', () => {
+    render(
+      <AnalysisView
+        visible
+        title="Nota"
+        analysis={null}
+        analysisEnabled
+        analysisReady
+        analysisBusy
+        analysisStage="reading"
+        analysisProgress={{ read: 3, total: 10 }}
+        analysisLive={{ elapsedMs: 0, tokens: 42, battery: 0.8 }}
+        onAnalyzeLocal={jest.fn()}
+        onClose={jest.fn()}
+      />,
+    );
+
+    expect(screen.getByTestId('analysis-live')).toBeTruthy();
+    expect(screen.getByText(/3 de 10/)).toBeTruthy();
+    expect(screen.getByTestId('analysis-live-track').props.accessibilityValue).toMatchObject({
+      min: 0,
+      max: 100,
+      now: 30,
+    });
+  });
+
   it('mostra a frase de andamento enquanto a passada roda', () => {
     render(
       <AnalysisView

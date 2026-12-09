@@ -106,7 +106,7 @@ jest.mock('@/components/NoteBody', () => {
           onBlur: () => props.onEditingChange?.(false),
         }),
         transcript ? React.createElement(Text, { testID: 'audio-transcript' }, transcript) : null,
-        props.canTranscribe
+        props.onTranscribe
           ? React.createElement(
               Pressable,
               {

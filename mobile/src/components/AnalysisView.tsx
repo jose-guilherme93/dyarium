@@ -450,6 +450,19 @@ export function AnalysisView({
       ? Math.max(0, now - analysisStartedAt)
       : (analysisLive?.elapsedMs ?? 0);
   const serverElapsedMs = serverStartedAt !== null ? Math.max(0, now - serverStartedAt) : 0;
+  const busy = analysisBusy || analysisServerBusy || analysisServerPending;
+  const elapsedShown = analysisBusy ? elapsedMs : serverElapsedMs;
+  const stageText = analysisBusy
+    ? stageLabel({
+        stage: analysisStage,
+        read: analysisProgress?.read ?? 0,
+        total: analysisProgress?.total ?? 0,
+      })
+    : stageLabel({ stage: null, serverElapsedMs });
+  const meterTotal = analysisProgress?.total ?? analysis?.coverage?.blocksTotal ?? 0;
+  const meterRead = analysisProgress?.read ?? analysis?.coverage?.blocksRead ?? 0;
+  const meterPercent =
+    meterTotal > 0 ? Math.min(100, Math.max(0, Math.round((meterRead / meterTotal) * 100))) : null;
   // Tom e frase podem existir sem nenhum item: o modelo respondeu, mas nao
   // reconheceu pessoas, emocoes, temas nem frases. Melhor dizer isso do que
   // deixar a tela parecer quebrada.
@@ -502,6 +515,43 @@ export function AnalysisView({
           contentContainerStyle={styles.content}
           showsVerticalScrollIndicator={false}
         >
+          {busy ? (
+            // Mesmo desenho do andamento no web: rotulo que muda, medidor por
+            // bloco, tempo e custo. Nada de spinner mudo.
+            <View style={styles.liveCard} testID="analysis-live">
+              <View style={styles.liveHead}>
+                <ActivityIndicator size="small" color={colors.text} />
+                <Text style={styles.liveLabel} numberOfLines={2}>
+                  {stageText}
+                </Text>
+                {elapsedShown > 0 ? (
+                  <Text style={styles.liveTime}>{formatDuration(elapsedShown)}</Text>
+                ) : null}
+              </View>
+              {meterPercent !== null ? (
+                <View
+                  testID="analysis-live-track"
+                  style={styles.liveTrack}
+                  accessibilityRole="progressbar"
+                  accessibilityValue={{ min: 0, max: 100, now: meterPercent }}
+                >
+                  <View style={[styles.liveFill, { width: `${Math.max(2, meterPercent)}%` }]} />
+                </View>
+              ) : null}
+              <View style={styles.liveFoot}>
+                <Text style={styles.liveHint}>
+                  {analysisBusy
+                    ? `${analysisLive ? (analysisLive.tokens / Math.max(1, elapsedShown / 1000)).toFixed(1) + ' tok/s' : 'no aparelho'} · CPU ${analysisLowPower ? 1 : 2} threads`
+                    : 'no servidor'}
+                </Text>
+                {analysisLive?.battery !== null && analysisLive?.battery !== undefined ? (
+                  <Text style={styles.liveHint}>
+                    bateria {Math.round(analysisLive.battery * 100)}%
+                  </Text>
+                ) : null}
+              </View>
+            </View>
+          ) : null}
           <View style={styles.analysisHead}>
             {analysisOrigin ? (
               <Text style={styles.analysisOrigin}>{analysisOrigin}</Text>
@@ -538,7 +588,7 @@ export function AnalysisView({
             </Text>
           ) : null}
 
-          {analysisLoading && !analysis ? (
+          {analysisLoading || (busy && !analysis) ? (
             <AnalysisSkeleton />
           ) : analysis ? (
             <AnalysisContent
@@ -591,30 +641,7 @@ export function AnalysisView({
                   <Text style={styles.modelChange}>Trocar modelo</Text>
                 </Press>
               ) : null}
-              {analysisBusy ? (
-                <View style={styles.stageRow}>
-                  <ActivityIndicator size="small" color={colors.textSecondary} />
-                  <Text style={styles.stageText} numberOfLines={2}>
-                    {stageLabel({
-                      stage: analysisStage,
-                      read: analysisProgress?.read ?? 0,
-                      total: analysisProgress?.total ?? 0,
-                    })}
-                  </Text>
-                </View>
-              ) : null}
-              {analysisBusy && analysisLive ? (
-                <Text style={styles.analyzeStats}>
-                  {formatDuration(elapsedMs)} ·{' '}
-                  {(
-                    analysisLive.tokens / Math.max(1, elapsedMs / 1000)
-                  ).toFixed(1)}{' '}
-                  tok/s · CPU {analysisLowPower ? 1 : 2} threads
-                  {analysisLive.battery !== null
-                    ? ` · bateria ${Math.round(analysisLive.battery * 100)}%`
-                    : ''}
-                </Text>
-              ) : null}
+
               {!analysisBusy && analysisLast ? (
                 <Text style={styles.analyzeStats}>
                   Última análise: {formatDuration(analysisLast.elapsedMs)} ·{' '}
@@ -667,15 +694,6 @@ export function AnalysisView({
                   )}
                 </Press>
               </View>
-              {analysisServerPending ? (
-                <View style={styles.stageRow}>
-                  <ActivityIndicator size="small" color={colors.textSecondary} />
-                  <Text style={styles.stageText} numberOfLines={2}>
-                    {stageLabel({ stage: null, serverElapsedMs })}
-                  </Text>
-                  <Text style={styles.stageTime}>{formatDuration(serverElapsedMs)}</Text>
-                </View>
-              ) : null}
               {analysisServerInfo ? (
                 <Text style={styles.analyzePrivacy}>{analysisServerInfo}</Text>
               ) : null}
@@ -727,6 +745,31 @@ const baseStyles = defineStyles({
     paddingTop: spacing.md,
     paddingBottom: spacing.xxxl,
   },
+  liveCard: {
+    borderWidth: 1,
+    borderColor: baseColors.border,
+    borderRadius: radius.md,
+    backgroundColor: baseColors.surfaceElevated,
+    padding: spacing.md,
+    gap: spacing.sm,
+  },
+  liveHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  liveLabel: { flex: 1, color: baseColors.text, fontSize: fontSize.sm, fontWeight: '600' },
+  liveTime: { color: baseColors.textSecondary, fontSize: fontSize.xs, fontVariant: ['tabular-nums'] },
+  liveTrack: {
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: baseColors.surface,
+    overflow: 'hidden',
+  },
+  liveFill: { height: 4, borderRadius: 2, backgroundColor: baseColors.accent },
+  liveFoot: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  liveHint: { color: baseColors.textSecondary, fontSize: fontSize.xs },
   analysisHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   analysisOrigin: { color: baseColors.textTertiary, fontSize: fontSize.xs },
   muted: { color: baseColors.textSecondary, fontSize: fontSize.sm, lineHeight: 19 },
