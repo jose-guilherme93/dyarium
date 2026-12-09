@@ -102,6 +102,15 @@ module.exports = ({ config }) => {
     googleWebClientId: (process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID ?? '').trim(),
     sentryDsn: (process.env.EXPO_PUBLIC_SENTRY_DSN ?? '').trim(),
   };
+  // O build local precisa de um versionCode explicito: o EAS remoto so
+  // incrementa no build de nuvem, e o updater nativo compara esse numero.
+  const versionCode = Number(process.env.DYARIUM_ANDROID_VERSION_CODE ?? '');
+  if (Number.isInteger(versionCode) && versionCode > 0) {
+    expo.android = { ...(expo.android ?? {}), versionCode };
+  }
+  if (!expo.plugins.includes('./plugins/withLocalAndroidBuild')) {
+    expo.plugins.push('./plugins/withLocalAndroidBuild');
+  }
   // O build de desenvolvimento se identifica na gaveta do aparelho: nome,
   // pacote e icone proprios, para conviver com o app publicado no mesmo celular
   // sem um sobrescrever o outro. So os perfis de dev recebem.

@@ -32,6 +32,7 @@ function setup(overrides: Partial<React.ComponentProps<typeof HomeHeader>> = {})
     query: '',
     onToggleSearch: jest.fn(),
     onChangeQuery: jest.fn(),
+    onPressSort: jest.fn(),
     onOpenNotebooks: jest.fn(),
     onOpenSync: jest.fn(),
     onOpenMap: jest.fn(),
@@ -55,6 +56,14 @@ describe('HomeHeader, duas linhas', () => {
     expect(within(notebookRow).getByText('Viagem')).toBeTruthy();
     expect(within(notebookRow).queryByLabelText('Sincronização')).toBeNull();
     expect(within(actionsRow).getByLabelText('Sincronização')).toBeTruthy();
+    expect(within(actionsRow).queryByLabelText('Ordenar notas')).toBeNull();
+  });
+
+  it('deixa a ordem na linha do caderno', () => {
+    const props = setup();
+
+    fireEvent.press(screen.getByLabelText('Ordenar notas'));
+    expect(props.onPressSort).toHaveBeenCalled();
   });
 
   it('mostra o nome inteiro do caderno, sem limite de linhas que corte o texto', () => {

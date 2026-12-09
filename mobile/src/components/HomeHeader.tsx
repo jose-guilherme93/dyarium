@@ -33,6 +33,7 @@ interface HomeHeaderProps {
   accountState?: 'connected' | 'expired' | 'off';
   onToggleSearch(): void;
   onChangeQuery(value: string): void;
+  onPressSort(): void;
   onOpenNotebooks(): void;
   onOpenSync(): void;
   onOpenMap(): void;
@@ -62,6 +63,7 @@ export function HomeHeader({
   accountState = 'off',
   onToggleSearch,
   onChangeQuery,
+  onPressSort,
   onOpenNotebooks,
   onOpenSync,
   onOpenMap,
@@ -84,29 +86,40 @@ export function HomeHeader({
   })();
 
   return (
-    <View>
+    <View style={[styles.root, { borderBottomColor: colors.line }]}>
       <View style={styles.header}>
-        <Press
-          testID="home-header-notebook"
-          style={styles.notebook}
-          onPress={onOpenNotebooks}
-          accessibilityRole="button"
-          accessibilityLabel={
-            recent
-              ? 'Recentes. Escolher caderno'
-              : `Caderno ${notebook.name}. Trocar de caderno`
-          }
-        >
-          <Icon
-            name={recent ? 'clock' : 'book'}
-            size={designIcon.box}
-            color={colors.textMuted}
-          />
-          <Text style={[styles.notebookName, { color: colors.text }]}>
-            {notebook?.name ?? 'Recentes'}
-          </Text>
-          <Icon name="chevron" size={designIcon.sm} color={colors.textMuted} />
-        </Press>
+        <View style={styles.topRow}>
+          <Press
+            testID="home-header-notebook"
+            style={styles.notebook}
+            onPress={onOpenNotebooks}
+            accessibilityRole="button"
+            accessibilityLabel={
+              recent
+                ? 'Recentes. Escolher caderno'
+                : `Caderno ${notebook.name}. Trocar de caderno`
+            }
+          >
+            <Icon
+              name={recent ? 'clock' : 'book'}
+              size={designIcon.box}
+              color={colors.textMuted}
+            />
+            <Text style={[styles.notebookName, { color: colors.text }]}>
+              {notebook?.name ?? 'Recentes'}
+            </Text>
+            <Icon name="chevron" size={designIcon.sm} color={colors.textMuted} />
+          </Press>
+          <Press
+            testID="home-header-sort"
+            style={styles.sortButton}
+            onPress={onPressSort}
+            accessibilityRole="button"
+            accessibilityLabel="Ordenar notas"
+          >
+            <Icon name="sort" size={designIcon.box} color={colors.textMuted} />
+          </Press>
+        </View>
 
         <View testID="home-header-actions" style={styles.actions}>
           <Press
@@ -246,18 +259,34 @@ export function HomeHeader({
 }
 
 const styles = StyleSheet.create({
+  root: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
   header: {
     paddingHorizontal: designSpace.s8,
     paddingTop: designSpace.s8,
     gap: designSpace.s2,
   },
+  topRow: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: designSpace.s2,
+  },
   notebook: {
+    flex: 1,
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
     gap: designSpace.s6,
     alignSelf: 'stretch' as const,
     minHeight: designRow.touch,
     borderRadius: designRadius.control,
+  },
+  sortButton: {
+    width: designRow.touch,
+    height: designRow.touch,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+    flexShrink: 0,
   },
   notebookName: {
     flex: 1,

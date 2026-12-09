@@ -435,6 +435,7 @@ export type TranscriptionFailure =
   | 'invalid_key'
   | 'provider'
   | 'unsupported'
+  | 'decode'
   | 'cancelled'
   | 'engine';
 
@@ -453,6 +454,18 @@ function failureReason(error: unknown): TranscriptionFailure {
     if (error.code === 'invalid_key') return 'invalid_key';
     if (error.code === 'forbidden') return 'invalid_key';
     return 'provider';
+  }
+  // O decoder nativo recusa quando nao acha uma faixa/frame de audio. Para o
+  // usuario isso e formato nao suportado, nao uma falha generica do motor.
+  const message = error instanceof Error ? error.message.toLowerCase() : '';
+  if (
+    message.includes('frame aac') ||
+    message.includes('decod') ||
+    message.includes('codec') ||
+    message.includes('audio de origem') ||
+    message.includes('audio track')
+  ) {
+    return 'decode';
   }
   return 'engine';
 }
@@ -845,6 +858,8 @@ async function runTranscription(
       cancelActivity(activity, 'Transcrição interrompida');
     } else if (reason === 'invalid_key') {
       failActivity(activity, 'Chave do provedor inválida');
+    } else if (reason === 'decode') {
+      failActivity(activity, 'Formato de áudio não suportado');
     } else {
       failActivity(activity, 'Não foi possível transcrever');
     }

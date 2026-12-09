@@ -177,9 +177,12 @@ a forma resolve sozinha para quem não distingue verde de vermelho.
 ### Linha
 
 Web: 44 de altura, nome 13/600, prévia 12 e data em mono 11, com o menu da nota
-(`⋯`) sempre visível, nunca escondido atrás do hover. App: 44 de altura, duas
-linhas (nome e meta em mono), marca à esquerda e um dado à direita. Selecionada
-ganha degrau tonal e barra de 2px de primária na borda de ataque.
+(`⋯`) sempre visível, nunca escondido atrás do hover. App, home: cartão de raio
+7, sem marca à esquerda; título 13/600, data 9 mono no canto superior direito,
+primeira linha 12, meta 9 mono e a tag micro no canto inferior direito. Card de
+8 de respiro, 6 entre cartões. App, demais listas: 44 de altura, duas linhas
+(nome e meta em mono), marca à esquerda e um dado à direita. Selecionada ganha
+degrau tonal e barra de 2px de primária na borda de ataque.
 
 ### Superfície
 
@@ -193,7 +196,9 @@ Histórico) são cartões `surface-alt` com borda de 1px, raio 7 e 8 de respiro.
 20 de altura no web e 18 no cartão da ficha (26 no app), raio 999, rótulo curto
 com contorno. Ativo usa `primary-soft` e texto primário. Chip de status usa a cor
 do estado no contorno, nunca preenchimento. Os filtros da lista (Arquivadas,
-Tags, Recentes) e o sentimento da análise são chips circulares.
+Tags, Recentes) e o sentimento da análise são chips circulares. A tag da home é
+micro: 10 de altura, rótulo 6,5, ponto 2, no canto do cartão; ela também é o
+filtro da lista.
 
 ### Segmentado e abas
 
@@ -319,14 +324,18 @@ Fichas já levantadas:
 
 ```
 tela:        home do app (index)
-mostra:      caderno atual e troca, estado de sync, atividade com ponto,
-             calendário, mapa, busca (campo que abre), opções,
-             filtros por tag com contagem, ordem da lista,
-             linhas com marca, título, meta, status e progresso,
-             FAB com link, imagem, áudio e texto,
-             folhas de caderno, atividade, ordem e ações da nota,
-             gesto de arquivar/apagar, faixa de Drive expirado
-estados:     pronto, carregando (esqueleto), vazio, offline, busca ativa
+mostra:      caderno atual e troca, ordenar no cabeçalho, estado de sync,
+             atividade com ponto, calendário, mapa, busca (campo que abre),
+             opções, perfil, cartões sem marca à esquerda com título, data,
+             primeira linha, meta e tags micro no canto, tags como filtro,
+             pílula de captura com áudio e texto, folhas de caderno,
+             atividade, ordem e ações da nota, gesto de arquivar/apagar,
+             alerta de interrupção, faixas de Drive expirado e atualização
+estados:     pronto, carregando (esqueleto), vazio, sem resultado, offline,
+             busca ativa, tag selecionada
+não muda:    toque longo abre ações; áudio cria rascunho e abre a gravação;
+             texto cria a nota já no modo texto; livros e projetos continuam
+             na mesma lista
 ```
 
 ```

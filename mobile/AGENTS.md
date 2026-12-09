@@ -64,10 +64,10 @@ O app nao vai para loja: o JS e entregue pelo EAS Update (`expo-updates`) e o
 aparelho baixa sozinho. O que muda codigo nativo exige APK novo — nesse caso o
 `runtimeVersion` sobe e o update de JS daquele runtime para de valer.
 
-- `runtimeVersion` e uma string fixa (`native-3`), e nao o fingerprint do Expo:
+- `runtimeVersion` e uma string fixa (`native-4`), e nao o fingerprint do Expo:
   o fingerprint muda com `NODE_ENV`, com o `eas.json` e com o ambiente do
   `eas update`, e build e update deixavam de casar. Regra: **suba o numero
-  (`native-3`, `native-4`) sempre que mudar algo nativo** — dependencia nova com
+  (`native-4`, `native-5`) sempre que mudar algo nativo** — dependencia nova com
   codigo nativo, plugin, permissao, atualizacao do SDK. Update de JS puro nao
   mexe nesse numero.
 - Canais: `device` (o app de dev no celular), `emulator-ota` (release x86_64 no
@@ -80,10 +80,12 @@ aparelho baixa sozinho. O que muda codigo nativo exige APK novo — nesse caso o
   reinicio fica com o usuario (ou no proximo cold start).
 - O update so funciona em build de release: dev client e Expo Go tem
   `expo-updates` desligado.
-- Para validar mudanca nativa no emulador, use o perfil `emulator-ota`
-  (`eas build --profile emulator-ota --platform android`): e um release
-  x86_64 com identidade de dev, instala por `adb install -r` e nao depende de
-  Metro. O perfil `emulator` e development client: so serve com Metro no ar.
+- Para validar mudanca nativa no emulador, use o perfil `emulator-ota` com
+  build local: `eas build --local --profile emulator-ota --platform android`
+  (ou `REACT_NATIVE_ARCHITECTURES=x86_64 DYARIUM_EMULATOR=1 pnpm build:local`).
+  E um release x86_64 com identidade de dev, instala por `adb install -r` e nao
+  depende de Metro. O perfil `emulator` e development client: so serve com
+  Metro no ar. Nao gaste build na nuvem para isso.
 - **Atualizacao nativa dentro do app:** o modulo local `modules/apk-installer`
   baixa o APK do canal `mobile-latest` (dev: `mobile-latest-dev`), confere
   SHA-256, pacote e assinatura contra o app instalado e abre o instalador do
@@ -95,6 +97,35 @@ aparelho baixa sozinho. O que muda codigo nativo exige APK novo — nesse caso o
   tabela, coluna e indice; nao remova nem mude o significado do que ja existe,
   senao um bundle antigo (ou a atualizacao embutida no binario) abre um banco que
   nao entende.
+
+## Builds nativos (regra)
+
+- **Nunca gaste build na nuvem do EAS sem pedido.** O free tem 15 Android e 15
+  iOS por mes; o build local nao consome essa cota.
+- **JS/UI vai por EAS Update** (`pnpm update:device`), que nao e build. So
+  codigo nativo exige APK: Kotlin/C++, manifesto, permissao, plugin ou SDK.
+- **Nativo entra em lote e local.** Use `pnpm build:local` (ou
+  `scripts/android-build.sh`) na VPS; o hp240 e fallback. O `android/` gerado, o
+  `GRADLE_USER_HOME` e o `.cxx` ficam entre builds; `prebuild --clean` so quando
+  a config nativa mudar.
+- **Teto de RAM:** cgroup de 3 GiB + 2 GiB de zram, 1 worker, `-Xmx1024m`,
+  CMake 1 job, `CPUQuota=300%`. Nunca rode junto com outro trabalho pesado.
+- **Keystore:** o updater exige a mesma assinatura do EAS. Exporte
+  `DYARIUM_ANDROID_KEYSTORE`, `DYARIUM_ANDROID_KEYSTORE_PASSWORD`,
+  `DYARIUM_ANDROID_KEY_ALIAS` e `DYARIUM_ANDROID_KEY_PASSWORD`; sem isso o
+  release sai com a debug e o app recusa a instalacao.
+- **Publique** com `pnpm publish:android <apk>`: grava o `update.json` e sobe o
+  APK + manifesto no release `mobile-latest` (producao) ou `mobile-latest-dev`
+  (dev). O app mostra o banner, baixa e abre o instalador; ninguem baixa arquivo
+  manualmente.
+- **Version code:** o build local nao incrementa sozinho. Producao exige
+  `ANDROID_VERSION_CODE` maior que o instalado (hoje 30), senao o Android recusa
+  a instalacao.
+- **Variantes:** no build do dia a dia use
+  `RNLLAMA_VARIANTS=rnllama_v8_2_dotprod_i8mm`; o APK publico leva as tres.
+- **Toolchain:** uma vez, `pnpm setup:android` (sem sudo, tudo no `$HOME`). O disco precisa de cerca de
+  20 GB livres.
+- `android/` e `ios/` nao sao commitados.
 
 ## Seguranca
 

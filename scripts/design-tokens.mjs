@@ -121,7 +121,7 @@ for (const key of ['sm', 'md', 'lg', 'box', 'stroke', 'strokeDetail']) {
 }
 for (const [section, keys] of [
   ['row', ['touch', 'dense', 'list']],
-  ['chip', ['height', 'small', 'radius']],
+  ['chip', ['height', 'small', 'tiny', 'tinyFont', 'tinyDot', 'radius']],
   ['tree', ['cell', 'rail', 'guide']],
   ['mark', ['size', 'stroke', 'tick']],
   ['layout', ['page', 'measure', 'gutter', 'sidebar', 'rail', 'toolbar', 'appbar', 'editbar', 'aside', 'tab', 'spread', 'phone']],
@@ -229,6 +229,9 @@ function scaleBlock() {
   lines.push(`  --dy-row-list: ${tokens.row.list}px;`);
   lines.push(`  --dy-chip-height: ${tokens.chip.height}px;`);
   lines.push(`  --dy-chip-small: ${tokens.chip.small}px;`);
+  lines.push(`  --dy-chip-tiny: ${tokens.chip.tiny}px;`);
+  lines.push(`  --dy-chip-tiny-font: ${tokens.chip.tinyFont}px;`);
+  lines.push(`  --dy-chip-tiny-dot: ${tokens.chip.tinyDot}px;`);
   lines.push(`  --dy-chip-radius: ${tokens.chip.radius}px;`);
   lines.push(`  --dy-tree-cell: ${tokens.tree.cell}px;`);
   lines.push(`  --dy-tree-rail: ${tokens.tree.rail}px;`);
@@ -423,6 +426,9 @@ export const designRow = {
 export const designChip = {
   height: ${tokens.chip.height},
   small: ${tokens.chip.small},
+  tiny: ${tokens.chip.tiny},
+  tinyFont: ${tokens.chip.tinyFont},
+  tinyDot: ${tokens.chip.tinyDot},
   radius: ${tokens.chip.radius},
 } as const;
 
@@ -934,6 +940,7 @@ section > .dy-label{margin:0 0 var(--dy-space-6)}
 }
 .gchip.is-on{background:var(--dy-primary-soft);border-color:var(--dy-primary);color:var(--dy-primary);font-weight:600}
 .gchip--sm{height:var(--dy-chip-small)}
+.gchip--tiny{height:var(--dy-chip-tiny);padding:0 var(--dy-space-4);font-size:var(--dy-chip-tiny-font);letter-spacing:0;text-transform:none}
 .note + .note{border-top:1px solid var(--dy-line)}
 .note .note-name{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .note .date{margin-left:auto;padding-left:var(--dy-space-8);color:var(--dy-text-muted);white-space:nowrap}
@@ -1222,6 +1229,7 @@ ${BUTTON_VARIANTS_HTML}
         <span class="gchip">tags</span>
         <span class="gchip is-on">recentes</span>
         <span class="gchip gchip--sm">positivo</span>
+        <span class="gchip gchip--tiny">prazo</span>
       </div>
     </section>
 

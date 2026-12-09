@@ -165,6 +165,9 @@
   --dy-row-list: 40px;
   --dy-chip-height: 20px;
   --dy-chip-small: 18px;
+  --dy-chip-tiny: 10px;
+  --dy-chip-tiny-font: 6.5px;
+  --dy-chip-tiny-dot: 2px;
   --dy-chip-radius: 999px;
   --dy-tree-cell: 14px;
   --dy-tree-rail: 6px;
@@ -552,6 +555,7 @@ section > .dy-label{margin:0 0 var(--dy-space-6)}
 }
 .gchip.is-on{background:var(--dy-primary-soft);border-color:var(--dy-primary);color:var(--dy-primary);font-weight:600}
 .gchip--sm{height:var(--dy-chip-small)}
+.gchip--tiny{height:var(--dy-chip-tiny);padding:0 var(--dy-space-4);font-size:var(--dy-chip-tiny-font);letter-spacing:0;text-transform:none}
 .note + .note{border-top:1px solid var(--dy-line)}
 .note .note-name{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .note .date{margin-left:auto;padding-left:var(--dy-space-8);color:var(--dy-text-muted);white-space:nowrap}
@@ -1201,6 +1205,7 @@ section > .dy-label{margin:0 0 var(--dy-space-6)}
         <span class="gchip">tags</span>
         <span class="gchip is-on">recentes</span>
         <span class="gchip gchip--sm">positivo</span>
+        <span class="gchip gchip--tiny">prazo</span>
       </div>
     </section>
 
