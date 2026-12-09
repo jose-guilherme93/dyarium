@@ -19,6 +19,7 @@ import { normalizeSearch } from "../lib/search";
 import { formatShortDateTime } from "../lib/format";
 import { tagColor } from "../lib/tags";
 import { noteTitle } from "../lib/noteTitle";
+import { plainPreview } from "../lib/notePreview";
 import { noteDate, sortNotesByDate, type NoteOrder } from "../lib/noteOrder";
 import { useEscape } from "../lib/useEscape";
 import type { Entry, Notebook } from "../types";
@@ -403,6 +404,7 @@ export function NoteList({
 
   const row = (entry: Entry) => {
     const title = noteTitle(entry);
+    const preview = plainPreview(entry.preview);
     const isSelected = selected.has(entry.id);
     const className = [
       "note-row",
@@ -452,8 +454,8 @@ export function NoteList({
               {/* Sem titulo, a linha usa a previa como titulo: repetir o mesmo
                   trecho abaixo duplicava o texto. A previa divide a linha com a
                   data para a linha caber em 44. */}
-              <span className={entry.preview && entry.preview !== title ? "note-row-preview" : "note-row-preview note-row-preview--empty"}>
-                {entry.preview && entry.preview !== title ? entry.preview : null}
+              <span className={preview && preview !== title ? "note-row-preview" : "note-row-preview note-row-preview--empty"}>
+                {preview && preview !== title ? preview : null}
               </span>
               <span className="note-row-line-meta">
                 {(failures[entry.id] || entry.status === "failed") && (

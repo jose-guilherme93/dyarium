@@ -34,6 +34,37 @@ describe('displayTitle', () => {
     expect(displayTitle({})).toBe('Sem título');
   });
 
+  it('usa a data e a hora como titulo provisorio quando so ha audio', () => {
+    const d = new Date(2026, 9, 10, 21, 5);
+    expect(displayTitle({ text: '!audio[attachment:att_123]', recordedAt: d.toISOString() })).toBe(
+      formatTitle(d),
+    );
+  });
+
+  it('ignora titulo que e o marcador de midia', () => {
+    const d = new Date(2026, 9, 10, 21, 5);
+    expect(
+      displayTitle({
+        title: '!audio[attachment:att_123]{d=19.81}',
+        recordedAt: d.toISOString(),
+      }),
+    ).toBe(formatTitle(d));
+  });
+
+  it('data automatica em ingles vira o formato do produto', () => {
+    const d = new Date(2024, 11, 10, 13, 0);
+    expect(displayTitle({ title: 'Dec 10, 1.00 PM', recordedAt: d.toISOString() })).toBe(
+      '10/12/2024 13:00',
+    );
+  });
+
+  it('nota so com imagem usa a data como titulo', () => {
+    const d = new Date(2026, 9, 10, 21, 5);
+    expect(
+      displayTitle({ text: '![foto](attachment:att_9){w=50}', recordedAt: d.toISOString() }),
+    ).toBe(formatTitle(d));
+  });
+
   it('acompanha a nova identidade da nota', () => {
     const note = { text: '**Primeira** linha' };
     expect(displayTitle(note)).toBe('Primeira linha');
