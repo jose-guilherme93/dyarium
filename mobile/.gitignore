@@ -45,3 +45,7 @@ example
 # build de modulo local (ex.: apk-installer)
 modules/*/android/build/
 modules/*/android/.cxx/
+
+# credenciais do EAS (segredo: nunca no repositorio)
+credentials.json
+credentials/
