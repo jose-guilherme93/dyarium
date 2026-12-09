@@ -22,10 +22,13 @@ case "$RELEASE" in
 esac
 
 SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}"
+JAVA_HOME="${JAVA_HOME:-$HOME/jdk-17}"
 BUILD_TOOLS="${ANDROID_BUILD_TOOLS:-36.0.0}"
+export PATH="$JAVA_HOME/bin:$PATH"
 AAPT="$SDK/build-tools/$BUILD_TOOLS/aapt"
 APKSIGNER="$SDK/build-tools/$BUILD_TOOLS/apksigner"
 [ -x "$AAPT" ] || { echo "aapt nao encontrado em $AAPT; rode scripts/android-setup.sh" >&2; exit 2; }
+[ -x "$APKSIGNER" ] || { echo "apksigner nao encontrado em $APKSIGNER" >&2; exit 2; }
 command -v gh >/dev/null 2>&1 || { echo "gh ausente: instale o GitHub CLI e autentique" >&2; exit 2; }
 
 VERSION_CODE="$("$AAPT" dump badging "$APK" | sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p" | head -1)"
@@ -35,12 +38,19 @@ PACKAGE="$("$AAPT" dump badging "$APK" | sed -n "s/^package: name='\([^']*\)'.*/
 [ "$PACKAGE" = "com.dyarium.app" ] || { echo "pacote inesperado: $PACKAGE" >&2; exit 2; }
 
 # A assinatura precisa ser a mesma do app instalado; a debug keystore nunca
-# serve. Em producao o certificado e o do EAS.
-if [ -x "$APKSIGNER" ]; then
-  if "$APKSIGNER" verify --print-certs "$APK" 2>/dev/null | grep -q 'Android Debug'; then
-    echo "APK assinado com a debug keystore; o updater recusa. Exporte DYARIUM_ANDROID_KEYSTORE*." >&2
-    exit 2
-  fi
+# serve. Em producao o certificado e o do EAS. Se o apksigner nao conseguir
+# ler, o script para: nao publica APK de assinatura desconhecida.
+CERT="$("$APKSIGNER" verify --print-certs "$APK" 2>&1)" || {
+  echo "nao consegui ler a assinatura do APK: $CERT" >&2; exit 2;
+}
+if printf '%s' "$CERT" | grep -q 'Android Debug'; then
+  echo "APK assinado com a debug keystore; o updater recusa. Exporte DYARIUM_ANDROID_KEYSTORE*." >&2
+  exit 2
+fi
+EXPECTED="${DYARIUM_ANDROID_CERT_SHA256:-}"
+if [ -n "$EXPECTED" ] && ! printf '%s' "$CERT" | grep -qi "$EXPECTED"; then
+  echo "assinatura diferente da esperada ($EXPECTED)" >&2
+  exit 2
 fi
 
 RUNTIME="$(node -p "require('$ROOT/mobile/app.json').expo.runtimeVersion")"
