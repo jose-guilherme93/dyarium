@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { SettingsView } from "./SettingsView";
 import { api } from "../api";
 import { readTelemetryEnabled, setTelemetryEnabled, telemetryConfigured } from "../lib/telemetry";
+import { CURRENT_RELEASE } from "../lib/releaseNotes";
 import type { McpProject, Settings } from "../types";
 
 vi.mock("../api", () => ({
@@ -149,9 +150,20 @@ describe("SettingsView navegação", () => {
       "Autor",
       "Cofre",
       "Lixeira",
+      "Novidades",
     ]);
     expect(screen.getByRole("tab", { name: "Análise" })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByRole("tab", { name: "Transcrição" })).toHaveAttribute("aria-selected", "false");
+  });
+
+  it("mostra as novidades da versão", async () => {
+    await renderSettings();
+    fireEvent.click(screen.getByRole("tab", { name: "Novidades" }));
+
+    const block = screen.getByTestId("release-notes");
+    expect(block).toHaveTextContent(CURRENT_RELEASE.title);
+    expect(block).toHaveTextContent(CURRENT_RELEASE.version);
+    expect(block).toHaveTextContent(CURRENT_RELEASE.items[0]);
   });
 
   it("troca o conteúdo sem acordeão nem segunda navegação", async () => {

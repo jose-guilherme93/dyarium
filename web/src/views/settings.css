@@ -700,3 +700,46 @@
   color: var(--dy-text);
   text-decoration: underline;
 }
+
+/* ---------- novidades da versao ---------- */
+.cfg-news-title {
+  margin: 0 0 var(--dy-space-4);
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  color: var(--dy-text);
+}
+
+.cfg-news-version {
+  margin: 0 0 var(--dy-space-12);
+  font-family: var(--dy-font-mono);
+  font-size: 11.5px;
+  color: var(--dy-text-muted);
+}
+
+.cfg-news {
+  display: grid;
+  gap: var(--dy-space-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cfg-news li {
+  position: relative;
+  padding-left: 14px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--dy-text);
+}
+
+.cfg-news li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0.55em;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--dy-primary);
+}

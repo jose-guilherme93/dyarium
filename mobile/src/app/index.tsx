@@ -17,6 +17,7 @@ import type { NoteProperty } from '@/components/NoteMenu';
 import { NotebookPicker } from '@/components/NotebookPicker';
 import { Screen } from '@/components/Screen';
 import { UpdateBanner } from '@/components/UpdateBanner';
+import { ReleaseNotesBanner } from '@/components/ReleaseNotesBanner';
 import { DriveExpiredBanner } from '@/components/DriveExpiredBanner';
 import { STATUS_LABELS } from '@/components/StatusChip';
 import { RecentCard } from '@/components/RecentCard';
@@ -518,6 +519,7 @@ export default function NotebookScreen() {
 
       <DriveExpiredBanner />
       <UpdateBanner />
+      <ReleaseNotesBanner />
 
       {interrupted > 0 ? (
         <Press

@@ -13,6 +13,7 @@ import {
   WaveIcon,
 } from "../components/icons";
 import { lastSyncSummary } from "../local/folderSync";
+import { CURRENT_RELEASE } from "../lib/releaseNotes";
 import { connectAccount } from "../local/accountConnect";
 import { restoreVaultFromDrive, syncVaultToDrive } from "../local/vaultCloud";
 import {
@@ -52,7 +53,14 @@ interface DownloadProgress {
   error: string;
 }
 
-export type SettingsTabId = "transcricao" | "analise" | "projetos" | "autor" | "cofre" | "dados";
+export type SettingsTabId =
+  | "transcricao"
+  | "analise"
+  | "projetos"
+  | "autor"
+  | "cofre"
+  | "dados"
+  | "novidades";
 type TabId = SettingsTabId;
 
 type FetchStatus = "idle" | "loading" | "ready" | "error" | "needs-key";
@@ -66,6 +74,7 @@ const TABS: { id: TabId; label: string; icon: React.ReactNode }[] = [
   { id: "autor", label: "Autor", icon: <UserIcon size={12} /> },
   { id: "cofre", label: "Cofre", icon: <KeyIcon size={12} /> },
   { id: "dados", label: "Lixeira", icon: <TrashIcon size={12} /> },
+  { id: "novidades", label: "Novidades", icon: <SparkIcon size={12} /> },
 ];
 
 const SUMMARY_DETAIL_OPTIONS: { value: SummaryDetail; label: string }[] = [
@@ -1449,6 +1458,19 @@ export function SettingsView({
     if (tab === "projetos") return renderProjects();
     if (tab === "autor") return renderAuthor(s);
     if (tab === "cofre") return renderVault();
+    if (tab === "novidades") {
+      return (
+        <div className="cfg-block" data-testid="release-notes">
+          <h2 className="cfg-news-title">{CURRENT_RELEASE.title}</h2>
+          <p className="cfg-news-version">Versão {CURRENT_RELEASE.version}</p>
+          <ul className="cfg-news">
+            {CURRENT_RELEASE.items.map((item) => (
+              <li key={item}>{item}</li>
+            ))}
+          </ul>
+        </div>
+      );
+    }
     return (
       <>
         <div className="cfg-block">
