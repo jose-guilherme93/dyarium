@@ -47,6 +47,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 const PENDING_STATUSES = ['recorded', 'queued', 'uploading', 'failed'];
 /** Recortes da lista: 570 notas nao podem virar 570 cards no primeiro frame. */
 const PAGE_SIZE = 30;
+/** Cada toque em "mais" acrescenta um bloco; sem auto-load no scroll. */
+const LOAD_MORE = 50;
 
 interface SwipeRowProps {
   children: React.ReactNode;
@@ -295,7 +297,7 @@ export default function NotebookScreen() {
     setVisibleCount(PAGE_SIZE);
   }, [query, selectedTag, scopeId, noteOrder]);
   const showMore = useCallback(() => {
-    setVisibleCount((count) => Math.min(itemList.length, count + PAGE_SIZE));
+    setVisibleCount((count) => Math.min(itemList.length, count + LOAD_MORE));
   }, [itemList.length]);
   const notebookNames = useMemo(
     () => new Map(notebooks.map((notebook) => [notebook.id, notebook.name])),
@@ -567,12 +569,9 @@ export default function NotebookScreen() {
         // monta um Swipeable e o icone da capa. Montar 50 no boot segurava o
         // primeiro toque do usuario.
         initialNumToRender={10}
-        maxToRenderPerBatch={6}
-        windowSize={5}
-        updateCellsBatchingPeriod={80}
-        removeClippedSubviews
-        onEndReached={showMore}
-        onEndReachedThreshold={0.4}
+        maxToRenderPerBatch={8}
+        windowSize={7}
+        updateCellsBatchingPeriod={50}
         ListFooterComponent={
           visibleCount < itemList.length ? (
             <Press
