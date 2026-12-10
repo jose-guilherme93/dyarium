@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { StyleSheet } from 'react-native';
+import { FlatList, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import type { Notebook } from '@/core/notebooks';
@@ -208,7 +208,7 @@ beforeEach(() => {
 });
 
 describe('home misturada (Recentes)', () => {
-  it('nao monta a biblioteca inteira no primeiro frame', async () => {
+  it('deixa a virtualizacao montar poucas linhas, sem recortar celulas', async () => {
     mockRecordings = Array.from({ length: 90 }, (_, index) =>
       rec(`n${String(index).padStart(2, '0')}`, {
         notebookId: 'notas-ao-acaso',
@@ -220,9 +220,10 @@ describe('home misturada (Recentes)', () => {
 
     await renderScreen();
 
-    // A mais nova (n89) abre o recorte; a nota 35 fica fora dele.
-    expect(screen.getByText('n89')).toBeTruthy();
-    expect(screen.queryByText('n35')).toBeNull();
+    const list = screen.UNSAFE_getByType(FlatList);
+    expect(list.props.initialNumToRender).toBe(10);
+    expect(list.props.removeClippedSubviews).toBe(false);
+    expect(list.props.data.length).toBeGreaterThanOrEqual(90);
   });
 
   it('mostra nota, livro e projeto na mesma lista', async () => {

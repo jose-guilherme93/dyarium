@@ -12,6 +12,7 @@ import { AppState } from 'react-native';
 import { driveSessionState, loadDriveSession } from './driveAuth';
 import { openDriveVault, type VaultOpenResult } from './driveVault';
 import { onLocalChange } from './localChange';
+import { backgroundPaused } from './noteVisibility';
 
 /** Uma pausa curta para uma rajada de autosave virar um envio so. */
 const DEBOUNCE_MS = 15_000;
@@ -25,6 +26,8 @@ const DEBOUNCE_MS = 15_000;
  * cabe com folga na cota gratuita da API do Drive.
  */
 const PERIODIC_MS = 5 * 60_000;
+/** Nota/mapa aberto: tenta de novo quando a tela livre voltar. */
+const BUSY_RETRY_MS = 20_000;
 
 type Listener = (result: VaultOpenResult) => void;
 
@@ -38,6 +41,7 @@ let pendingLocal = false;
 let paused = false;
 let started = false;
 let periodic: ReturnType<typeof setInterval> | null = null;
+let retryArmed = false;
 
 /** Avisa quem mostra o resumo do Drive que um envio automatico terminou. */
 export function onDriveAutoSync(listener: Listener): () => void {
@@ -57,10 +61,30 @@ function notify(result: VaultOpenResult): void {
   }
 }
 
+function armRetry(): void {
+  if (retryArmed) return;
+  retryArmed = true;
+  if (timer) clearTimeout(timer);
+  timer = setTimeout(() => {
+    timer = null;
+    retryArmed = false;
+    void drain();
+  }, BUSY_RETRY_MS);
+}
+
 async function run(apply: boolean, local: boolean): Promise<void> {
-  pending = false;
   await loadDriveSession();
-  if (driveSessionState() !== 'connected') return;
+  if (driveSessionState() !== 'connected') {
+    pending = false;
+    return;
+  }
+  // Com nota/mapa aberto, o cofre inteiro nao pode baixar nem aplicar: so
+  // espera a tela livre. A intencao (`pending`) continua guardada.
+  if (backgroundPaused()) {
+    armRetry();
+    return;
+  }
+  pending = false;
   let result: VaultOpenResult;
   try {
     // Sem mudanca local, primeiro plano so revalida os metadados do Drive:
@@ -82,6 +106,10 @@ async function run(apply: boolean, local: boolean): Promise<void> {
 
 async function drain(): Promise<void> {
   if (current) return current;
+  if (backgroundPaused()) {
+    if (pending) armRetry();
+    return Promise.resolve();
+  }
   const apply = pendingApply;
   const local = pendingLocal;
   pendingApply = false;
@@ -90,7 +118,7 @@ async function drain(): Promise<void> {
     if (pending) await run(apply, local);
   })().finally(() => {
     current = null;
-    if (pending && !paused) void drain();
+    if (pending && !paused && !retryArmed) void drain();
   });
   return current;
 }
@@ -104,6 +132,9 @@ export function scheduleDriveSync(apply = false, delay = DEBOUNCE_MS): void {
   if (timer) clearTimeout(timer);
   timer = setTimeout(() => {
     timer = null;
+    // Um agendamento normal cancela um retry de tela ocupada; sem isto a
+    // flag ficaria presa e o cofre nunca voltaria a tentar.
+    retryArmed = false;
     void drain();
   }, delay);
 }

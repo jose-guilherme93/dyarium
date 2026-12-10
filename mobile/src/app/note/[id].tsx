@@ -145,7 +145,6 @@ import { getAppFlag } from '@/services/db';
 import { transcribeRecordingOnServer } from '@/services/transcripts';
 import { transcriptionPlace } from '@/services/whisper';
 import { fetchTheirs, syncNoteForcing } from '@/services/noteSync';
-import { pushTranscript } from '@/services/transcriptSync';
 import { markSpan } from '@/services/trace';
 import { useLibrary } from '@/state/LibraryContext';
 import { useRecording } from '@/state/RecordingContext';
@@ -1268,27 +1267,6 @@ export default function NoteScreen() {
       clearTimeout(timer);
     };
   }, [localNoteId, noteEntryId]);
-
-  // Transcricao feita no aparelho antes do audio subir (ou antes desta versao
-  // existir): garante que o servidor receba o texto ligado ao audio certo.
-  // `pushTranscript` compara o texto e nao reenvia quando ja esta igual.
-  useEffect(() => {
-    if (!noteId || !note?.entryId) return;
-    // Qualquer transcricao guardada no aparelho e candidata: a nota pode ter
-    // sido transcrita numa versao antiga, antes de existir a marca de origem.
-    if (note.transcriptOrigin === 'server') return;
-    const hasText =
-      (note.transcript ?? '').trim() !== '' ||
-      (note.transcriptSegments?.length ?? 0) > 0;
-    if (!hasText) return;
-    void pushTranscript(noteId);
-  }, [
-    noteId,
-    note?.entryId,
-    note?.transcriptOrigin,
-    note?.transcript,
-    note?.transcriptSegments?.length,
-  ]);
 
   // A tela nao pede analise ao servidor para exibir: a ficha le sempre o banco
   // local. O sync (pull) guarda as atualizacoes e avisa por aqui.

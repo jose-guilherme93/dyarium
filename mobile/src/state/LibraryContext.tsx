@@ -193,15 +193,30 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     recordingsRef.current = recordings;
   }, [recordings]);
 
-  const refresh = useCallback(async () => {
+  const refreshInFlight = useRef<Promise<Recording[]> | null>(null);
+  const refresh = useCallback(() => {
+    // Single-flight: a cadeia de boot chama refresh varias vezes em sequencia
+    // (kick, transcripts, push, pull). Sem isto cada uma relia 570 notas.
+    if (refreshInFlight.current) return refreshInFlight.current;
     bumpRender('refresh.called');
-    const list = await listRecordings();
-    // Reutiliza os itens inalterados: so o card que mudou re-renderiza.
-    // Devolve a lista ja mesclada, e nao a do banco: quem aquece cache com ela
-    // (o Painel de metricas) precisa dos mesmos objetos que vao ser desenhados.
-    const merged = mergeRecordings(recordingsRef.current, list);
-    setRecordings((prev) => (prev === recordingsRef.current ? merged : mergeRecordings(prev, list)));
-    return merged;
+    const task = (async () => {
+      const list = await listRecordings();
+      // Reutiliza os itens inalterados: so o card que mudou re-renderiza.
+      // Devolve a lista ja mesclada, e nao a do banco: quem aquece cache com ela
+      // (o Painel de metricas) precisa dos mesmos objetos que vao ser desenhados.
+      const merged = mergeRecordings(recordingsRef.current, list);
+      setRecordings((prev) =>
+        prev === recordingsRef.current ? merged : mergeRecordings(prev, list),
+      );
+      return merged;
+    })();
+    refreshInFlight.current = task;
+    task
+      .finally(() => {
+        if (refreshInFlight.current === task) refreshInFlight.current = null;
+      })
+      .catch(() => undefined);
+    return task;
   }, []);
 
   const refreshNotebooks = useCallback(async () => {
@@ -223,9 +238,11 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     return pushNotebooks()
       .then(refreshNotebooks)
       .catch(() => undefined)
-      .then(() => runUploadQueueOnce().then(refresh))
+      // A fila ja emite cada nota alterada por `observeUploads`; reler a
+      // biblioteca inteira aqui era o custo de sair de qualquer nota.
+      .then(() => runUploadQueueOnce())
       .catch(() => undefined);
-  }, [refresh, refreshNotebooks]);
+  }, [refreshNotebooks]);
 
   const readLibrary = useCallback(async () => {
     const startedAt = Date.now();
@@ -305,7 +322,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     if (backgroundPaused()) return Promise.resolve();
     bumpRender('transcripts.called');
     return fetchTranscriptsOnce()
-      .then(refresh)
+      .then((changed) => (changed > 0 ? refresh() : undefined))
       .catch(() => undefined);
   }, [refresh]);
 
@@ -318,10 +335,10 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     if (backgroundPaused()) return Promise.resolve();
     // O envio pode adotar a transcricao refeita no servidor: recarrega a lista
     // para o texto certo aparecer sem esperar o proximo ciclo.
-    return pushPendingTranscriptsOnce()
-      .then(refresh)
-      .catch(() => undefined);
-  }, [refresh]);
+    // Sem refresh aqui: a adocao de uma transcricao do servidor chega pelo
+    // pull de transcricoes; reler a biblioteca inteira a cada envio era caro.
+    return pushPendingTranscriptsOnce().catch(() => undefined);
+  }, []);
 
   // Uma revisao interrompida (app morto no meio) retoma no boot, como a
   // transcricao. Sem isso o chip ficava em "revisando" para sempre e o texto
@@ -339,6 +356,9 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       if (recording.transcriptOrigin === 'server') continue;
       if (!recording.transcriptSegments?.length) continue;
       if (!reviewNeedsResume(recording.transcriptReview, recording.transcriptOrigin)) continue;
+      // A nota pode ter aberto durante a leitura da lista: nao inicia llama
+      // com a tela na frente.
+      if (backgroundPaused()) return;
       try {
         await reviewRecording(recording, model, {
           literal: literalTranscript,

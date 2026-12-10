@@ -45,10 +45,6 @@ import { useDesign } from '@/ui/useDesign';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const PENDING_STATUSES = ['recorded', 'queued', 'uploading', 'failed'];
-/** Recortes da lista: 570 notas nao podem virar 570 cards no primeiro frame. */
-const PAGE_SIZE = 30;
-/** Cada toque em "mais" acrescenta um bloco; sem auto-load no scroll. */
-const LOAD_MORE = 50;
 
 interface SwipeRowProps {
   children: React.ReactNode;
@@ -204,7 +200,6 @@ export default function NotebookScreen() {
   }, [activities]);
 
   const [query, setQuery] = useState('');
-  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [searchOpen, setSearchOpen] = useState(false);
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
   // A lista vazia por filtro oferece a saida em um toque, sem paragrafo.
@@ -258,16 +253,26 @@ export default function NotebookScreen() {
 
   const notebookId = targetNotebook?.id ?? DEFAULT_NOTEBOOK_ID;
 
-  const pending = diaryRecordings.filter(
-    (r) => PENDING_STATUSES.includes(r.status) || needsNoteSync(r),
-  ).length;
-  const interrupted = diaryRecordings.filter((r) => r.status === 'interrupted').length;
-
-  const syncState: 'ok' | 'syncing' | 'error' = diaryRecordings.some((r) => r.status === 'failed')
-    ? 'error'
-    : pending > 0
-      ? 'syncing'
-      : 'ok';
+  // Um unico passe por mudanca da lista: antes eram tres varreduras por render,
+  // inclusive a cada tick de progresso de atividade.
+  const { interrupted, syncState } = useMemo(() => {
+    let pendingCount = 0;
+    let interruptedCount = 0;
+    let failed = false;
+    for (const recording of diaryRecordings) {
+      if (recording.status === 'failed') failed = true;
+      if (recording.status === 'interrupted') interruptedCount += 1;
+      if (PENDING_STATUSES.includes(recording.status) || needsNoteSync(recording)) {
+        pendingCount += 1;
+      }
+    }
+    const state: 'ok' | 'syncing' | 'error' = failed
+      ? 'error'
+      : pendingCount > 0
+        ? 'syncing'
+        : 'ok';
+    return { interrupted: interruptedCount, syncState: state };
+  }, [diaryRecordings]);
 
   const recentItems = useMemo(
     () => buildRecentItems({ recordings, notebooks }),
@@ -285,20 +290,6 @@ export default function NotebookScreen() {
       ),
     [recentItems, query, selectedTag, scopeNotebook, noteOrder],
   );
-  // O FlatList so recebe um recorte. Mesmo que a virtualizacao falhe num
-  // aparelho pequeno, o custo e o do recorte, nunca o da biblioteca inteira.
-  const visibleItems = useMemo(
-    () => itemList.slice(0, visibleCount),
-    [itemList, visibleCount],
-  );
-  // Filtro/ordem/caderno novos comecam do primeiro recorte.
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setVisibleCount(PAGE_SIZE);
-  }, [query, selectedTag, scopeId, noteOrder]);
-  const showMore = useCallback(() => {
-    setVisibleCount((count) => Math.min(itemList.length, count + LOAD_MORE));
-  }, [itemList.length]);
   const notebookNames = useMemo(
     () => new Map(notebooks.map((notebook) => [notebook.id, notebook.name])),
     [notebooks],
@@ -559,7 +550,7 @@ export default function NotebookScreen() {
       ) : null}
 
       <FlatList
-        data={visibleItems}
+        data={itemList}
         keyExtractor={keyExtractor}
         contentContainerStyle={styles.list}
         ItemSeparatorComponent={NoteSeparator}
@@ -572,18 +563,9 @@ export default function NotebookScreen() {
         maxToRenderPerBatch={8}
         windowSize={7}
         updateCellsBatchingPeriod={50}
-        ListFooterComponent={
-          visibleCount < itemList.length ? (
-            <Press
-              style={styles.more}
-              onPress={showMore}
-              accessibilityLabel="Carregar mais notas"
-            >
-              <Ionicons name="chevron-down" size={16} color={designColors.textMuted} />
-              <Text style={[styles.moreText, { color: designColors.textMuted }]}>mais</Text>
-            </Press>
-          ) : null
-        }
+        // O default do FlatList no Android e true; sem `getItemLayout` (alturas
+        // variaveis por tags) isso some com celulas no scroll rapido.
+        removeClippedSubviews={false}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}

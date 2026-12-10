@@ -14,6 +14,7 @@ import {
 
 const mockAppListeners: ((state: string) => void)[] = [];
 const mockOpenVault = jest.fn();
+const mockBusy = jest.fn(() => false);
 const mockSessionState = jest.fn<ReturnType<typeof import('../driveAuth').driveSessionState>, []>(
   () => 'connected',
 );
@@ -26,6 +27,8 @@ jest.mock('../driveAuth', () => ({
 jest.mock('../driveVault', () => ({
   openDriveVault: (options: unknown) => mockOpenVault(options),
 }));
+
+jest.mock('../noteVisibility', () => ({ backgroundPaused: () => mockBusy() }));
 
 
 const result = {
@@ -41,6 +44,7 @@ describe('envio automatico do Drive', () => {
   beforeEach(() => {
     jest.useFakeTimers();
     mockOpenVault.mockReset().mockResolvedValue(result);
+    mockBusy.mockReturnValue(false);
     mockSessionState.mockReturnValue('connected');
     mockAppListeners.length = 0;
     removeListener = jest
@@ -55,6 +59,17 @@ describe('envio automatico do Drive', () => {
     removeListener.mockRestore();
     jest.clearAllTimers();
     jest.useRealTimers();
+  });
+
+  it('nao abre o cofre com nota aberta e tenta quando a tela libera', async () => {
+    mockBusy.mockReturnValue(true);
+    scheduleDriveSync(true, 0);
+    await jest.advanceTimersByTimeAsync(10);
+    expect(mockOpenVault).not.toHaveBeenCalled();
+
+    mockBusy.mockReturnValue(false);
+    await jest.advanceTimersByTimeAsync(20_010);
+    expect(mockOpenVault).toHaveBeenCalledTimes(1);
   });
 
   it('junta uma rajada de mudancas num unico envio, sem reaplicar o retrato', async () => {

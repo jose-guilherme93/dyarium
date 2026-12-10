@@ -140,12 +140,13 @@ export async function sendPendingTranscriptsToServer(): Promise<{ sent: number; 
   return { sent, failed };
 }
 
-export async function fetchTranscriptsOnce(): Promise<void> {
-  if (running) return;
+export async function fetchTranscriptsOnce(): Promise<number> {
+  if (running) return 0;
   running = true;
+  let changed = 0;
   try {
     const config = await loadServerConfig();
-    if (!config) return;
+    if (!config) return 0;
     const api = new DyariumApi(config, doFetch);
     const recordings = await listRecordings();
     for (const recording of recordings) {
@@ -183,6 +184,7 @@ export async function fetchTranscriptsOnce(): Promise<void> {
         };
         await upsertRecording(updated);
         emitRecording(updated);
+        changed += 1;
         finishServerTranscription(recording.id);
         retryAt.delete(entryId);
         retryDelay.delete(entryId);
@@ -205,6 +207,7 @@ export async function fetchTranscriptsOnce(): Promise<void> {
   } finally {
     running = false;
   }
+  return changed;
 }
 
 /**

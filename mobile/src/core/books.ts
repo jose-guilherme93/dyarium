@@ -68,12 +68,22 @@ export function chapterNumber(chapters: Recording[], id: string): number {
   return 0;
 }
 
+/** Contagem por capitulo: a home recompoe o livro a cada mudanca de nota. */
+const wordsByChapter = new WeakMap<Recording, number>();
+
 /** Soma a prosa do livro, ignorando as partes. */
 export function bookWords(chapters: Recording[]): number {
   let words = 0;
   for (const chapter of chapters) {
     if (chapter.chapterKind === 'part') continue;
-    words += noteStats(chapter.text ?? '').words;
+    const cached = wordsByChapter.get(chapter);
+    if (cached !== undefined) {
+      words += cached;
+      continue;
+    }
+    const count = noteStats(chapter.text ?? '').words;
+    wordsByChapter.set(chapter, count);
+    words += count;
   }
   return words;
 }

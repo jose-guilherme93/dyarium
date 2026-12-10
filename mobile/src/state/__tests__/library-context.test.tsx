@@ -97,16 +97,17 @@ let latest: {
   reload: () => Promise<void>;
   refresh: () => Promise<Recording[]>;
   updateNote: (id: string, patch: { title?: string; text?: string }) => Promise<void>;
+  kick: () => void;
   remove: (id: string) => Promise<void>;
   restoreFromTrash: (id: string) => Promise<void>;
 } | null = null;
 
 function Probe() {
-  const { recordings, ready, loadError, reload, refresh, remove, restoreFromTrash, updateNote } =
+  const { recordings, ready, loadError, reload, refresh, remove, restoreFromTrash, updateNote, kick } =
     useLibrary();
   useEffect(() => {
-    latest = { recordings, ready, loadError, reload, refresh, remove, restoreFromTrash, updateNote };
-  }, [recordings, ready, loadError, reload, refresh, remove, restoreFromTrash, updateNote]);
+    latest = { recordings, ready, loadError, reload, refresh, remove, restoreFromTrash, updateNote, kick };
+  }, [recordings, ready, loadError, reload, refresh, remove, restoreFromTrash, updateNote, kick]);
   return <Text>{recordings.map((item) => item.text).join('|')}</Text>;
 }
 
@@ -184,6 +185,17 @@ describe('LibraryProvider.refresh', () => {
     expect(returned[0]).toBe(first);
     expect(latest!.recordings[0]).toBe(returned[0]);
     expect(screen.getByText('um')).toBeTruthy();
+  });
+
+  it('kick sem item na fila nao rele a biblioteca inteira', async () => {
+    await mount([note({ id: 'a', text: 'um' })]);
+    mockListRecordings.mockClear();
+
+    await act(async () => {
+      await latest!.kick();
+    });
+
+    expect(mockListRecordings).not.toHaveBeenCalled();
   });
 
   it('autosave identico nao grava nem acorda o auto-sync do Drive', async () => {
