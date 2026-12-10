@@ -40,6 +40,7 @@ import { deleteSessionFiles } from './files';
 import { syncEntities } from './entitySync';
 import { pullNotebooks } from './notebookSync';
 import { loadServerConfig } from './secure';
+import { traced } from './trace';
 
 const doFetch = globalThis.fetch as unknown as FetchLike;
 
@@ -50,7 +51,7 @@ export async function pullServerEntries(): Promise<number> {
   if (pulling) return 0;
   pulling = true;
   try {
-    return await pullOnce();
+    return await traced('sync.pull', 'sync', pullOnce);
   } finally {
     pulling = false;
   }
@@ -85,20 +86,24 @@ async function pullOnce(): Promise<number> {
   if (!config) return 0;
   // Cadernos primeiro: a entrada pode apontar para um caderno novo, e a lista
   // local precisa dele para exibir nome/cor.
-  await pullNotebooks().catch(() => undefined);
+  await traced('sync.pull.notebooks', 'sync', () => pullNotebooks()).catch(() => undefined);
   // Nome do dono e o padrao das notas viajam juntos: a analise local precisa
   // deles mesmo sem rede e sem reabrir as configuracoes.
-  await refreshAuthorSettings().catch(() => undefined);
+  await traced('sync.pull.settings', 'sync', () => refreshAuthorSettings()).catch(
+    () => undefined,
+  );
   // Nomes, icones e "sou eu" do mapa: a outbox local sobe e o catalogo do
   // servidor desce antes das notas, para a lista ja refletir as duas pontas.
-  await syncEntities().catch(() => undefined);
+  await traced('sync.pull.entities', 'sync', () => syncEntities()).catch(() => undefined);
   const api = new DyariumApi(config, doFetch);
   // Pagina ate o fim: antes o pull parava em 2000 notas e as mais antigas
   // nunca chegavam ao aparelho.
-  const entriesPage = await listAllPages((cursor) => api.listEntriesPage(PULL_PAGE_SIZE, cursor));
+  const entriesPage = await traced('sync.pull.entries', 'sync', () =>
+    listAllPages((cursor) => api.listEntriesPage(PULL_PAGE_SIZE, cursor)),
+  );
   const entries = entriesPage.items;
   // pull enquanto o servidor ainda nao confirmou a exclusao.
-  const local = await listRecordings(true);
+  const local = await traced('sync.pull.local', 'sync', () => listRecordings(true));
 
   let changed = 0;
   const removed = new Set<string>();
@@ -116,8 +121,8 @@ async function pullOnce(): Promise<number> {
   // veio completa (nao truncada). Se a lixeira nao puder ser lida, nao apagamos
   // nada: na duvida, o dado fica. A nota entra na lixeira local pelo mesmo
   // prazo, em vez de sumir de vez.
-  const deletedPage = await listAllPages((cursor) =>
-    api.listDeletedEntriesPage(PULL_PAGE_SIZE, cursor),
+  const deletedPage = await traced('sync.pull.deleted', 'sync', () =>
+    listAllPages((cursor) => api.listDeletedEntriesPage(PULL_PAGE_SIZE, cursor)),
   ).catch(() => null);
   if (deletedPage?.complete) {
     const deletedAt = new Map<string, string>();
@@ -149,6 +154,7 @@ async function pullOnce(): Promise<number> {
     }
   }
 
+  await traced('sync.pull.apply', 'sync', async () => {
   for (const entry of entries) {
     if (!entry.id) continue;
     // O relogio local aprende as versoes antes de o merge decidir: o carimbo de
@@ -224,12 +230,17 @@ async function pullOnce(): Promise<number> {
     await updateChapterFields(recording.id, chapterFieldsOf(entry));
     changed += 1;
   }
+  });
 
   // Transcricoes e analises novas do servidor: `transcript_at` e `analysis_at`
   // sao os sinais. Guarda no banco e avisa a nota aberta; nao e o caminho de
   // exibicao.
-  await syncServerTranscripts(entries, [...localById.values()]).catch(() => undefined);
-  await syncServerAnalyses(entries).catch(() => undefined);
+  await traced('sync.pull.transcripts', 'sync', () =>
+    syncServerTranscripts(entries, [...localById.values()]),
+  ).catch(() => undefined);
+  await traced('sync.pull.analyses', 'sync', () => syncServerAnalyses(entries)).catch(
+    () => undefined,
+  );
 
   return changed;
 }

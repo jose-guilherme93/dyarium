@@ -34,6 +34,7 @@ import type { AnalysisStage } from '@/core/analysisStages';
 import { analysisContentHash } from '@/core/analysisPrompt';
 import { applyCues } from '@/core/analysisCues';
 import { completeOnline } from './onlineCompletion';
+import { traced } from './trace';
 import {
   buildEntityMemory,
   canonicalNameMap,
@@ -217,9 +218,18 @@ export function isAnalysisModelLoaded(modelId: string): boolean {
 }
 
 /** Carrega (ou reaproveita) o contexto do modelo. */
-export async function loadAnalysisContext(
+export function loadAnalysisContext(
   model: AnalysisModelInfo,
   options: { lowPower?: boolean; contextSize?: number } = {},
+): Promise<void> {
+  // Carregar o GGUF aloca centenas de MB e e um dos pontos que mais engasga o
+  // aparelho: o span diz quanto custou e em que fase o processo parou.
+  return traced('llama.load', 'model', () => loadAnalysisContextInner(model, options));
+}
+
+async function loadAnalysisContextInner(
+  model: AnalysisModelInfo,
+  options: { lowPower?: boolean; contextSize?: number },
 ): Promise<void> {
   const threads = analysisThreads(options.lowPower);
   if (loaded?.modelId === model.id && loaded.threads === threads) {

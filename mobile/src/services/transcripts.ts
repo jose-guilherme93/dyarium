@@ -15,6 +15,7 @@ import {
   setTranscriptSyncAt,
   getTranscriptSyncAt,
   getTranscriptSyncAtEnv,
+  loadTranscriptSyncMarkers,
   setTranscriptSyncAtEnv,
   upsertRecording,
 } from './db';
@@ -226,10 +227,12 @@ export async function syncServerTranscripts(
   }
 
   let changed = 0;
+  // Uma leitura para a biblioteca inteira em vez de uma consulta por entrada.
+  const marcadoresPorEntrada = await loadTranscriptSyncMarkers();
   for (const entry of entries) {
     if (!entry.id || !entry.transcript_at) continue;
     const sourceAt = entry.transcript_at;
-    const last = await getTranscriptSyncAt(entry.id);
+    const last = marcadoresPorEntrada.get(entry.id) ?? null;
     if (last === sourceAt) continue;
     const recording = byEntry.get(entry.id);
     if (!recording) {

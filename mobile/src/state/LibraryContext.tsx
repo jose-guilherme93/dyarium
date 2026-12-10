@@ -32,6 +32,7 @@ import { pushLocalAnalyses } from '@/services/analysis';
 import { isAnalysisModelInstalled } from '@/services/analysisModels';
 import { localAnalysisAvailable } from '@/services/localAnalysis';
 import { maybeTranscribeLocally, transcribePendingLocally } from '@/services/localTranscription';
+import { markSpan } from '@/services/trace';
 import { reviewRecording } from '@/services/transcriptReview';
 import { backgroundPaused } from '@/services/noteVisibility';
 import { pullServerEntries } from '@/services/pull';
@@ -226,7 +227,14 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   }, [refresh, refreshNotebooks]);
 
   const readLibrary = useCallback(async () => {
+    const startedAt = Date.now();
     const [list, notebooksRead] = await Promise.all([listRecordings(), listNotebooks()]);
+    // A biblioteca inteira sai em duas consultas grandes; o numero de notas e
+    // cadernos diz se a lentidao escala com a biblioteca ou e fixa.
+    markSpan('library.load', 'db', startedAt, Date.now(), {
+      notas: list.length,
+      cadernos: notebooksRead.length,
+    });
     return { list, notebooks: notebooksRead };
   }, []);
 

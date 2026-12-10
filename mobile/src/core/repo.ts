@@ -1541,6 +1541,41 @@ export async function setAnalysisSyncAt(entryId: string, sourceAt: string): Prom
 }
 
 /**
+ * Todos os marcadores de transcricao de uma vez.
+ *
+ * O pull percorre a biblioteca inteira: uma consulta por entrada virava
+ * milhares de idas ao SQLite na thread de JS e segurava a abertura do app.
+ */
+export async function loadTranscriptSyncMarkers(): Promise<Map<string, string>> {
+  const db = await getDb();
+  const rows = await db.getAllAsync<{ entry_id: string; source_at: string }>(
+    'SELECT entry_id, source_at FROM transcript_sync',
+  );
+  return new Map(rows.map((row) => [row.entry_id, row.source_at]));
+}
+
+/** Todos os marcadores de analise de uma vez (mesmo motivo). */
+export async function loadAnalysisSyncMarkers(): Promise<Map<string, string>> {
+  const db = await getDb();
+  const rows = await db.getAllAsync<{ entry_id: string; source_at: string }>(
+    'SELECT entry_id, source_at FROM analysis_sync',
+  );
+  return new Map(rows.map((row) => [row.entry_id, row.source_at]));
+}
+
+/**
+ * Origem das analises guardadas, por entrada. O pull so precisa saber se
+ * existe e se veio do aparelho; o JSON inteiro nunca e lido nesse caminho.
+ */
+export async function loadAnalysisCacheOrigins(): Promise<Map<string, string>> {
+  const db = await getDb();
+  const rows = await db.getAllAsync<{ entry_id: string; origin: string }>(
+    'SELECT entry_id, origin FROM analyses',
+  );
+  return new Map(rows.map((row) => [row.entry_id, row.origin]));
+}
+
+/**
  * Uma linha do historico do centro de atividade. Sem funcoes: as acoes
  * (`parar`, `tentar de novo`) so existem enquanto o processo esta vivo.
  */

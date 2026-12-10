@@ -26,6 +26,8 @@ import {
   getAnalysisSyncAt,
   getAnalysisSyncAtEnv,
   getCachedAnalysis,
+  loadAnalysisCacheOrigins,
+  loadAnalysisSyncMarkers,
   listCachedAnalyses,
   saveCachedAnalyses,
   setAnalysisSyncAt,
@@ -107,19 +109,23 @@ export async function syncServerAnalyses(entries: ServerEntry[]): Promise<number
   // a conexao do SQLite por segundos e travava a leitura do mapa que abria.
   const pending: CachedAnalysis[] = [];
   const markers: { id: string; at: string }[] = [];
+  // Uma leitura para a biblioteca inteira: uma consulta por entrada virava
+  // milhares de idas ao SQLite na thread de JS a cada pull.
+  const marcadoresPorEntrada = await loadAnalysisSyncMarkers();
+  const origens = await loadAnalysisCacheOrigins();
 
   for (const entry of entries) {
     if (!entry.id || !entry.analysis_at) continue;
     const sourceAt = entry.analysis_at;
-    const last = await getAnalysisSyncAt(entry.id);
+    const last = marcadoresPorEntrada.get(entry.id) ?? null;
     if (last === sourceAt) {
       marcados += 1;
       continue;
     }
 
     // Analise feita no aparelho vence: nao vale gastar rede nem sobrescrever.
-    const cached = await getCachedAnalysis(entry.id).catch(() => null);
-    if (cached?.origin === 'local') {
+    const origem = origens.get(entry.id);
+    if (origem === 'local') {
       locais += 1;
       await setAnalysisSyncAt(entry.id, sourceAt);
       continue;
@@ -127,7 +133,7 @@ export async function syncServerAnalyses(entries: ServerEntry[]): Promise<number
     // Analise do servidor ja guardada, sem marcador (backup restaurado): a
     // copia local e a deste ambiente. Carimba em vez de baixar de novo; quando
     // `analysis_at` mudar, a versao nova e buscada normalmente.
-    if (!last && cached) {
+    if (!last && origem) {
       await setAnalysisSyncAt(entry.id, sourceAt);
       continue;
     }

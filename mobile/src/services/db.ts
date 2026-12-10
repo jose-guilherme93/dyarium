@@ -20,18 +20,69 @@ import { resetRepositoryState } from '@/core/repo';
 import { applyMigrations } from '@/core/schema';
 
 import { deviceIdentity } from './device';
+import { instrumentDb, type SlowQuery } from './dbSpans';
+import { markBoot, markSpan, traced } from './trace';
 
 let dbPromise: Promise<SQLite.SQLiteDatabase> | null = null;
+
+/**
+ * Consulta acima disto vira span. Abaixo, o custo de medir nao paga o evento:
+ * a lista sai com centenas de leituras curtas por abertura.
+ */
+const SLOW_QUERY_MS = 80;
+/** Teto por execucao: uma consulta patologica nao pode inundar o painel. */
+const SLOW_QUERY_BUDGET = 40;
+/** Repeticoes da mesma consulta sao agrupadas; so as primeiras viram span. */
+const SLOW_QUERY_REPEAT = 3;
+
+const slowSeen = new Map<string, number>();
+let slowSent = 0;
+
+/**
+ * Registra a consulta lenta como span com o horario real da execucao.
+ *
+ * O nome leva verbo e tabela (`SELECT recordings`): diz onde esta o custo sem
+ * levar id, texto ou qualquer valor da nota.
+ */
+function reportSlowQuery({ method, label, ms }: SlowQuery): void {
+  if (slowSent >= SLOW_QUERY_BUDGET) return;
+  const seen = slowSeen.get(label) ?? 0;
+  if (seen >= SLOW_QUERY_REPEAT) return;
+  slowSeen.set(label, seen + 1);
+  slowSent += 1;
+  const endedAt = Date.now();
+  markSpan('db.slow', 'db', endedAt - ms, endedAt, { sql: label, ms, metodo: method });
+}
+
+/**
+ * Embrulha a conexao com rede de seguranca.
+ *
+ * Uma consulta trivial atravessa o embrulho antes de valer: driver que nao
+ * aceitasse o proxy devolveria "SELECT 1" com erro aqui, e o app seguiria com a
+ * conexao crua. Perder o medidor e melhor do que perder o banco.
+ */
+async function instrumentSafe(db: SQLite.SQLiteDatabase): Promise<SQLite.SQLiteDatabase> {
+  const wrapped = instrumentDb(db, reportSlowQuery, SLOW_QUERY_MS);
+  try {
+    await wrapped.getFirstAsync('SELECT 1');
+    return wrapped;
+  } catch {
+    return db;
+  }
+}
 
 
 export async function migrate(db: SQLite.SQLiteDatabase): Promise<void> {
   // O SQLite web nao suporta transacao exclusiva; a comum serve para migrar e
   // tambem mantem o banco consistente se algo falhar.
-  await applyMigrations(db, (task) =>
-    Platform.OS === 'web'
-      ? db.withTransactionAsync(task)
-      : db.withExclusiveTransactionAsync(async () => task()),
+  await traced('db.migrate', 'db', () =>
+    applyMigrations(db, (task) =>
+      Platform.OS === 'web'
+        ? db.withTransactionAsync(task)
+        : db.withExclusiveTransactionAsync(async () => task()),
+    ),
   );
+  markBoot('db.migrate');
 }
 
 
@@ -79,7 +130,7 @@ async function openDatabaseForUI(): Promise<SQLite.SQLiteDatabase> {
     // Leitura de UI nao pode esperar 30s pelo lock do pull. Espera no maximo
     // 1s e segue com o que tem.
     await db.execAsync('PRAGMA busy_timeout = 1000;');
-    return db;
+    return await instrumentSafe(db);
   } catch (error) {
     await db.closeAsync().catch(() => undefined);
     throw error;
@@ -104,27 +155,32 @@ async function openWithRetry(): Promise<SQLite.SQLiteDatabase> {
 }
 
 async function openDatabase(): Promise<SQLite.SQLiteDatabase> {
-  const db = await SQLite.openDatabaseAsync('dyarium.db');
-  try {
-    // O SQLite web (wasm) nao implementa WAL; no aparelho ele e essencial.
-    // Melhor-esforco: num reload a conexao anterior pode estar viva por um
-    // instante e este PRAGMA pede trava exclusiva. A base ja esta em WAL, entao
-    // falhar aqui nao pode impedir o app de abrir e ler as notas.
-    if (Platform.OS !== 'web') {
-      await db.execAsync('PRAGMA journal_mode = WAL;').catch(() => undefined);
+  return traced('db.open', 'db', async () => {
+    const db = await SQLite.openDatabaseAsync('dyarium.db');
+    try {
+      // O SQLite web (wasm) nao implementa WAL; no aparelho ele e essencial.
+      // Melhor-esforco: num reload a conexao anterior pode estar viva por um
+      // instante e este PRAGMA pede trava exclusiva. A base ja esta em WAL, entao
+      // falhar aqui nao pode impedir o app de abrir e ler as notas.
+      if (Platform.OS !== 'web') {
+        await db.execAsync('PRAGMA journal_mode = WAL;').catch(() => undefined);
+      }
+      // Espera a trava liberar em vez de falhar na hora: em desenvolvimento um
+      // reload pode deixar a conexao anterior presa por um instante, o que
+      // antes virava "database is locked" ao iniciar a gravacao.
+      await db.execAsync('PRAGMA busy_timeout = 30000;');
+      await migrate(db);
+      markBoot('db.open');
+      // Toda leitura e escrita do app passa por aqui: e o unico ponto em que
+      // uma consulta lenta e vista mesmo em tela que ninguem instrumentou.
+      return await instrumentSafe(db);
+    } catch (error) {
+      // Nao deixa a conexao aberta segurando o arquivo: a proxima tentativa abriria
+      // a mesma base e o WAL continuaria travado.
+      await db.closeAsync().catch(() => undefined);
+      throw error;
     }
-    // Espera a trava liberar em vez de falhar na hora: em desenvolvimento um
-    // reload pode deixar a conexao anterior presa por um instante, o que
-    // antes virava "database is locked" ao iniciar a gravacao.
-    await db.execAsync('PRAGMA busy_timeout = 30000;');
-    await migrate(db);
-    return db;
-  } catch (error) {
-    // Nao deixa a conexao aberta segurando o arquivo: a proxima tentativa abriria
-    // a mesma base e o WAL continuaria travado.
-    await db.closeAsync().catch(() => undefined);
-    throw error;
-  }
+  });
 }
 
 

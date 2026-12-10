@@ -14,9 +14,9 @@ const mockDeleteCachedServerAnalysis = jest.fn<Promise<void>, [string]>();
 const mockLoadServerConfig = jest.fn();
 const mockPutAnalysis = jest.fn();
 const mockListCachedAnalyses = jest.fn();
-const mockGetAnalysisSyncAt = jest.fn<Promise<string | null>, [string]>();
 const mockSetAnalysisSyncAt = jest.fn<Promise<void>, [string, string]>();
-const mockGetCachedAnalysis = jest.fn();
+const mockLoadMarkers = jest.fn<Promise<Map<string, string>>, []>();
+const mockLoadOrigins = jest.fn<Promise<Map<string, string>>, []>();
 const mockRequestAnalysis = jest.fn();
 
 jest.mock('@/core/api', () => {
@@ -42,9 +42,9 @@ jest.mock('../db', () => ({
   saveCachedAnalyses: async (...args: [unknown[]]) => mockSaveCachedAnalyses(...args),
   deleteCachedServerAnalysis: async (...args: [string]) =>
     mockDeleteCachedServerAnalysis(...args),
-  getAnalysisSyncAt: (...args: [string]) => mockGetAnalysisSyncAt(...args),
+  loadAnalysisSyncMarkers: () => mockLoadMarkers(),
   setAnalysisSyncAt: (...args: [string, string]) => mockSetAnalysisSyncAt(...args),
-  getCachedAnalysis: (...args: [string]) => mockGetCachedAnalysis(...args),
+  loadAnalysisCacheOrigins: () => mockLoadOrigins(),
 }));
 
 jest.mock('../secure', () => ({
@@ -181,11 +181,12 @@ describe('syncServerAnalyses', () => {
     mockSaveCachedAnalyses.mockResolvedValue(undefined);
     mockSetAnalysisSyncAt.mockResolvedValue(undefined);
     mockDeleteCachedServerAnalysis.mockResolvedValue(undefined);
-    mockGetCachedAnalysis.mockResolvedValue(null);
+    mockLoadMarkers.mockResolvedValue(new Map());
+    mockLoadOrigins.mockResolvedValue(new Map());
   });
 
   it('busca uma vez quando o analysis_at mudou e marca o sinal', async () => {
-    mockGetAnalysisSyncAt.mockResolvedValue('2026-10-20T10:00:00.000Z');
+    mockLoadMarkers.mockResolvedValue(new Map([['e1', '2026-10-20T10:00:00.000Z']]));
 
     await expect(syncServerAnalyses([entry])).resolves.toBe(1);
     expect(mockGetAnalysis).toHaveBeenCalledWith('e1');
@@ -193,15 +194,14 @@ describe('syncServerAnalyses', () => {
   });
 
   it('nao busca de novo quando o sinal e o mesmo', async () => {
-    mockGetAnalysisSyncAt.mockResolvedValue(entry.analysis_at);
+    mockLoadMarkers.mockResolvedValue(new Map([['e1', entry.analysis_at]]));
 
     await expect(syncServerAnalyses([entry])).resolves.toBe(0);
     expect(mockGetAnalysis).not.toHaveBeenCalled();
   });
 
   it('analise local vence: marca o sinal sem pedir nada', async () => {
-    mockGetAnalysisSyncAt.mockResolvedValue(null);
-    mockGetCachedAnalysis.mockResolvedValue({ origin: 'local' });
+    mockLoadOrigins.mockResolvedValue(new Map([['e1', 'local']]));
 
     await expect(syncServerAnalyses([entry])).resolves.toBe(0);
     expect(mockGetAnalysis).not.toHaveBeenCalled();
@@ -209,8 +209,7 @@ describe('syncServerAnalyses', () => {
   });
 
   it('analise do servidor ja guardada sem marcador e carimbada sem baixar', async () => {
-    mockGetAnalysisSyncAt.mockResolvedValue(null);
-    mockGetCachedAnalysis.mockResolvedValue({ origin: 'server' });
+    mockLoadOrigins.mockResolvedValue(new Map([['e1', 'server']]));
 
     await expect(syncServerAnalyses([entry])).resolves.toBe(0);
     expect(mockGetAnalysis).not.toHaveBeenCalled();
@@ -218,7 +217,6 @@ describe('syncServerAnalyses', () => {
   });
 
   it('404 apaga a copia e nao retenta o mesmo sinal', async () => {
-    mockGetAnalysisSyncAt.mockResolvedValue(null);
     mockGetAnalysis.mockRejectedValue(new ApiError(404, 'not_found', 'analise indisponivel'));
 
     await expect(syncServerAnalyses([entry])).resolves.toBe(0);
@@ -227,11 +225,25 @@ describe('syncServerAnalyses', () => {
   });
 
   it('falha de rede deixa o sinal para o proximo pull', async () => {
-    mockGetAnalysisSyncAt.mockResolvedValue(null);
     mockGetAnalysis.mockRejectedValue(new TypeError('network request failed'));
 
     await expect(syncServerAnalyses([entry])).resolves.toBe(0);
     expect(mockSetAnalysisSyncAt).not.toHaveBeenCalled();
+  });
+
+  it('le os marcadores uma vez para a biblioteca inteira', async () => {
+    const entries = [
+      entry,
+      { ...entry, id: 'e2', analysis_at: '2026-10-20T10:06:00.000Z' },
+      { ...entry, id: 'e3', analysis_at: '2026-10-20T10:07:00.000Z' },
+    ];
+    mockGetAnalysis.mockResolvedValue(analysis);
+
+    await syncServerAnalyses(entries);
+
+    expect(mockLoadMarkers).toHaveBeenCalledTimes(1);
+    expect(mockLoadOrigins).toHaveBeenCalledTimes(1);
+    expect(mockGetAnalysis).toHaveBeenCalledTimes(3);
   });
 
   it('entrada sem analise nao e consultada', async () => {
