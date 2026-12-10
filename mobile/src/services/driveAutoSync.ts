@@ -33,6 +33,8 @@ let timer: ReturnType<typeof setTimeout> | null = null;
 let current: Promise<void> | null = null;
 let pending = false;
 let pendingApply = false;
+/** Mudanca local agendada: precisa subir, entao o retrato tem que ser lido. */
+let pendingLocal = false;
 let paused = false;
 let started = false;
 let periodic: ReturnType<typeof setInterval> | null = null;
@@ -55,27 +57,32 @@ function notify(result: VaultOpenResult): void {
   }
 }
 
-async function run(apply: boolean): Promise<void> {
+async function run(apply: boolean, local: boolean): Promise<void> {
   pending = false;
   await loadDriveSession();
   if (driveSessionState() !== 'connected') return;
   let result: VaultOpenResult;
   try {
-    result = await openDriveVault({ apply });
+    // Sem mudanca local, primeiro plano so revalida os metadados do Drive:
+    // arquivos iguais nao baixam a biblioteca inteira.
+    result = await openDriveVault({ apply, skipUnchanged: apply && !local });
   } catch {
     // Sessao vencida ja atualizou o estado do Drive; falha de rede espera a
     // proxima mudanca. Nada e apagado e o cache local continua valendo.
     return;
   }
+  if (result.unchanged) return;
   notify(result);
 }
 
 async function drain(): Promise<void> {
   if (current) return current;
   const apply = pendingApply;
+  const local = pendingLocal;
   pendingApply = false;
+  pendingLocal = false;
   current = (async () => {
-    if (pending) await run(apply);
+    if (pending) await run(apply, local);
   })().finally(() => {
     current = null;
     if (pending && !paused) void drain();
@@ -88,6 +95,7 @@ export function scheduleDriveSync(apply = false, delay = DEBOUNCE_MS): void {
   if (paused) return;
   pending = true;
   pendingApply = pendingApply || apply;
+  if (!apply) pendingLocal = true;
   if (timer) clearTimeout(timer);
   timer = setTimeout(() => {
     timer = null;

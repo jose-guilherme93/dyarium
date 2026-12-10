@@ -333,7 +333,15 @@ export default function NoteScreen() {
   // transcricao. Tocar em um deles troca a fonte do mesmo player.
   // O cache JSON so e lido depois do primeiro frame; o hook sincroniza quando
   // ele chega, em vez de parsear no caminho de abrir a nota.
-  const stack = useAudioStack(note?.entryId, mediaReady ? note?.serverAudios : undefined);
+  const stack = useAudioStack(
+    note &&
+      (note.contentType?.startsWith('audio/') ||
+        (note.serverAudios?.length ?? 0) > 0 ||
+        /(^|\n)!audio\[/.test(body))
+      ? note.entryId
+      : undefined,
+    mediaReady ? note?.serverAudios : undefined,
+  );
   const player = usePlayback();
   const playAt = usePlayAt();
   /** Referencia do audio que esta no player (no do corpo ou id da pilha). */

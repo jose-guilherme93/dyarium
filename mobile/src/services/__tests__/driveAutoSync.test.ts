@@ -65,7 +65,7 @@ describe('envio automatico do Drive', () => {
 
     await jest.advanceTimersByTimeAsync(200);
     expect(mockOpenVault).toHaveBeenCalledTimes(1);
-    expect(mockOpenVault).toHaveBeenCalledWith({ apply: false });
+    expect(mockOpenVault).toHaveBeenCalledWith({ apply: false, skipUnchanged: false });
   });
 
   it('ao voltar ao primeiro plano le o retrato remoto e aplica', async () => {
@@ -77,7 +77,7 @@ describe('envio automatico do Drive', () => {
     await jest.advanceTimersByTimeAsync(0);
 
     expect(mockOpenVault).toHaveBeenCalledTimes(1);
-    expect(mockOpenVault).toHaveBeenCalledWith({ apply: true });
+    expect(mockOpenVault).toHaveBeenCalledWith({ apply: true, skipUnchanged: true });
     stop();
   });
 
@@ -91,7 +91,7 @@ describe('envio automatico do Drive', () => {
     await jest.advanceTimersByTimeAsync(10);
 
     expect(mockOpenVault).toHaveBeenCalledTimes(1);
-    expect(mockOpenVault).toHaveBeenCalledWith({ apply: true });
+    expect(mockOpenVault).toHaveBeenCalledWith({ apply: true, skipUnchanged: true });
     stop();
   });
 

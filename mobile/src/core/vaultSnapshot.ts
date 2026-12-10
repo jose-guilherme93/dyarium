@@ -618,6 +618,49 @@ export function mergeSnapshotNotes(
 }
 
 /** A mesma uniao do v1, para as notas do `state.enc`. */
+function hasStateTranscript(note: VaultStateNote): boolean {
+  return (note.transcript ?? '').trim() !== '' || (note.transcriptSegments?.length ?? 0) > 0;
+}
+
+/**
+ * A nota escolhida pelo `updated_at` pode nao ter a transcricao que o outro
+ * lado tem (o web editou o texto sem reenviar o audio). A uniao nunca descarta
+ * o texto: o campo de transcricao do lado que tem vence.
+ */
+function keepStateTranscript(chosen: VaultStateNote, other: VaultStateNote): VaultStateNote {
+  if (!hasStateTranscript(other)) return chosen;
+  if (!hasStateTranscript(chosen)) {
+    return {
+      ...chosen,
+      ...(other.transcript !== undefined ? { transcript: other.transcript } : {}),
+      ...(other.transcriptLanguage !== undefined
+        ? { transcriptLanguage: other.transcriptLanguage }
+        : {}),
+      ...(other.transcriptSegments !== undefined
+        ? { transcriptSegments: other.transcriptSegments }
+        : {}),
+      transcriptStatus: chosen.transcriptStatus ?? other.transcriptStatus ?? 'ready',
+      ...(chosen.transcriptOrigin ?? other.transcriptOrigin
+        ? { transcriptOrigin: chosen.transcriptOrigin ?? other.transcriptOrigin }
+        : {}),
+      hasTranscript: true,
+    };
+  }
+  // Os dois tem transcricao, mas um pode ter so o texto (ou so os segmentos).
+  // Cada lado completa o campo que falta no outro.
+  const chosenText = (chosen.transcript ?? '').trim();
+  const otherText = (other.transcript ?? '').trim();
+  const chosenSegments = chosen.transcriptSegments ?? [];
+  const otherSegments = other.transcriptSegments ?? [];
+  if (chosenSegments.length === 0 && otherSegments.length > 0) {
+    return { ...chosen, transcriptSegments: otherSegments };
+  }
+  if (chosenText === '' && otherText !== '') {
+    return { ...chosen, transcript: other.transcript };
+  }
+  return chosen;
+}
+
 export function mergeStateNotes(
   local: readonly VaultStateNote[],
   remote: readonly VaultStateNote[],
@@ -626,7 +669,12 @@ export function mergeStateNotes(
   for (const note of remote) byId.set(note.id, note);
   for (const note of local) {
     const other = byId.get(note.id);
-    if (!other || time(note.updatedAt) >= time(other.updatedAt)) byId.set(note.id, note);
+    if (!other) {
+      byId.set(note.id, note);
+      continue;
+    }
+    const chosen = time(note.updatedAt) >= time(other.updatedAt) ? note : other;
+    byId.set(note.id, keepStateTranscript(chosen, chosen === note ? other : note));
   }
   return [...byId.values()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
@@ -682,6 +730,42 @@ export function recordingFromSnapshotNote(
   };
   // No v1 esses campos nunca existem; no v2 vem a transcricao e o capitulo.
   const state = note as VaultStateNote;
+  const remoteHasTranscript = Boolean(
+    (state.transcript ?? '').trim() !== '' || (state.transcriptSegments?.length ?? 0) > 0,
+  );
+  const localHasTranscript = Boolean(
+    (base.transcript ?? '').trim() !== '' || (base.transcriptSegments?.length ?? 0) > 0,
+  );
+  // O retrato do web pode nao ter a transcricao que o aparelho ja produziu.
+  // Aplicar o vazio por cima apagava justamente o texto que o usuario via na
+  // lista; quando o retrato nao traz texto, o local vence.
+  const keepLocalTranscript = localHasTranscript && !remoteHasTranscript;
+  // Texto no retrato mas segmentos vazios: a tela da nota le os segmentos e
+  // ficava em branco mesmo com a previa certa na lista. Mantem os locais.
+  const keepLocalSegments =
+    (state.transcriptSegments?.length ?? 0) === 0 &&
+    (base.transcriptSegments?.length ?? 0) > 0;
+  const transcriptFields: Partial<Recording> = keepLocalTranscript
+    ? {}
+    : {
+        ...(state.transcript !== undefined ? { transcript: state.transcript } : {}),
+        ...(state.transcriptLanguage !== undefined
+          ? { transcriptLanguage: state.transcriptLanguage }
+          : {}),
+        ...(state.transcriptSegments !== undefined && !keepLocalSegments
+          ? { transcriptSegments: state.transcriptSegments }
+          : {}),
+        ...(state.transcriptStatus !== undefined
+          ? { transcriptStatus: state.transcriptStatus }
+          : remoteHasTranscript
+            ? { transcriptStatus: 'ready' as const }
+            : {}),
+        ...(state.transcriptOrigin !== undefined
+          ? { transcriptOrigin: state.transcriptOrigin }
+          : {}),
+        ...(state.hasTranscript !== undefined ? { hasTranscript: state.hasTranscript } : {}),
+        ...(remoteHasTranscript && !state.hasTranscript ? { hasTranscript: true } : {}),
+      };
   return {
     ...base,
     id: note.id,
@@ -697,20 +781,8 @@ export function recordingFromSnapshotNote(
     deletedAt: undefined,
     updatedAt: note.updatedAt,
     updatedHlc,
-    ...(state.transcript !== undefined ? { transcript: state.transcript } : {}),
-    ...(state.transcriptLanguage !== undefined
-      ? { transcriptLanguage: state.transcriptLanguage }
-      : {}),
-    ...(state.transcriptSegments !== undefined
-      ? { transcriptSegments: state.transcriptSegments }
-      : {}),
-    ...(state.transcriptStatus !== undefined
-      ? { transcriptStatus: state.transcriptStatus }
-      : {}),
-    ...(state.transcriptOrigin !== undefined
-      ? { transcriptOrigin: state.transcriptOrigin }
-      : {}),
-    ...(state.hasTranscript !== undefined ? { hasTranscript: state.hasTranscript } : {}),
+    ...transcriptFields,
+    ...(keepLocalTranscript && base.hasTranscript ? { hasTranscript: true } : {}),
     ...(state.chapterKind !== undefined ? { chapterKind: state.chapterKind } : {}),
     ...(state.chapterPosition !== undefined ? { chapterPosition: state.chapterPosition } : {}),
     ...(state.chapterStatus !== undefined ? { chapterStatus: state.chapterStatus } : {}),
