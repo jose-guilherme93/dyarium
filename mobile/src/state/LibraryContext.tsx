@@ -10,6 +10,7 @@ import {
 import { buildDraftNote, buildTextNote, noteHasContent } from '@/core/note';
 import { attachAudioToNote, audioRefFromPath, canFreeLocalAudio } from '@/core/noteAudio';
 import type { NoteInsertPosition } from '@/core/noteDocument';
+import { sameNoteContent } from '@/core/noteDocument';
 import { markQueued } from '@/core/queue';
 import { isUploadable, needsNoteSync, needsTranscript, type AuthorRole, type Recording, type SummaryDetail } from '@/core/types';
 import { bumpRender } from '@/dev/perf';
@@ -552,8 +553,32 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     async (id: string, patch: { title?: string; text?: string }) => {
       // Update direcionado: o autosave nao pode ler e reescrever a linha inteira
       // (transcricao, segmentos e anexos) a cada pausa da digitacao.
+      const existing = recordingsRef.current.find((item) => item.id === id);
+      if (existing) {
+        const titleSame = patch.title === undefined || patch.title === existing.title;
+        const textSame =
+          patch.text === undefined ||
+          (existing.text !== undefined && sameNoteContent(patch.text, existing.text));
+        // O editor reemite o documento normalizado ao montar; gravar isso sem
+        // mudanca real acordava o auto-sync do Drive e baixava o cofre inteiro
+        // toda vez que uma nota era aberta.
+        if (titleSame && textSame) return;
+      }
       await updateRecordingNote(id, patch);
       notifyLocalChange();
+      // Mantem a copia em memoria igual ao que acabou de ser gravado, senao a
+      // proxima emissao identica volta a parecer uma edicao.
+      if (existing) {
+        recordingsRef.current = recordingsRef.current.map((item) =>
+          item.id === id
+            ? {
+                ...item,
+                ...(patch.title !== undefined ? { title: patch.title } : {}),
+                ...(patch.text !== undefined ? { text: patch.text } : {}),
+              }
+            : item,
+        );
+      }
     },
     [],
   );

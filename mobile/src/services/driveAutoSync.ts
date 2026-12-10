@@ -14,7 +14,7 @@ import { openDriveVault, type VaultOpenResult } from './driveVault';
 import { onLocalChange } from './localChange';
 
 /** Uma pausa curta para uma rajada de autosave virar um envio so. */
-const DEBOUNCE_MS = 2500;
+const DEBOUNCE_MS = 15_000;
 
 /**
  * Rede de seguranca enquanto o app esta aberto. O envio por mudanca local ja
@@ -64,8 +64,13 @@ async function run(apply: boolean, local: boolean): Promise<void> {
   let result: VaultOpenResult;
   try {
     // Sem mudanca local, primeiro plano so revalida os metadados do Drive:
-    // arquivos iguais nao baixam a biblioteca inteira.
-    result = await openDriveVault({ apply, skipUnchanged: apply && !local });
+    // arquivos iguais nao baixam a biblioteca inteira. Num envio local, se os
+    // metadados tambem nao mudaram, sobe a uniao sem baixar o retrato.
+    result = await openDriveVault({
+      apply,
+      skipUnchanged: apply && !local,
+      reuseRemoteIfUnchanged: true,
+    });
   } catch {
     // Sessao vencida ja atualizou o estado do Drive; falha de rede espera a
     // proxima mudanca. Nada e apagado e o cache local continua valendo.

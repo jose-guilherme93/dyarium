@@ -744,9 +744,13 @@ export default function NoteScreen() {
   }, [flushEditor, navigation]);
   // Handlers estaveis: o editor (memoizado) nao pode re-renderizar a cada tecla.
   const handleTitleChange = useCallback((value: string) => {
+    const next = value.replace(/\n/g, ' ');
+    // O campo reemite o titulo ao montar; sem isto abrir a nota a marcava como
+    // suja e acordava o auto-sync do Drive.
+    if (next === titleRef.current) return;
     dirtyRef.current = true;
     // O titulo quebra linha visualmente, mas continua sendo uma linha logica.
-    setTitle(value.replace(/\n/g, ' '));
+    setTitle(next);
   }, []);
 
   const handleBodyChange = useCallback(

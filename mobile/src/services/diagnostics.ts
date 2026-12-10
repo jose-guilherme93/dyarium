@@ -40,7 +40,10 @@ let route = '';
 const STALL_TICK_MS = 500;
 const STALL_MIN_MS = 250;
 /** Acima disto o travamento vira evento no Sentry, nao so span de trace. */
-const STALL_ALERT_MS = 1_000;
+const STALL_ALERT_MS = 3_000;
+/** Um aviso por rota a cada cinco minutos; o span continua registrando todos. */
+const STALL_ALERT_COOLDOWN_MS = 5 * 60_000;
+const stallAlertAt = new Map<string, number>();
 /** Atraso maior que isto veio de segundo plano, nao de trabalho na tela. */
 const STALL_BACKGROUND_MS = 10_000;
 const STALL_BUDGET = 40;
@@ -68,11 +71,15 @@ function startStallMonitor(): void {
     // Um span so aparece para quem abre Performance. O travamento que o
     // usuario sente precisa chegar como problema, com a tela onde ocorreu.
     if (lag >= STALL_ALERT_MS) {
+      const key = route || 'boot';
+      const last = stallAlertAt.get(key) ?? 0;
+      if (now - last < STALL_ALERT_COOLDOWN_MS) return;
+      stallAlertAt.set(key, now);
       Sentry.captureMessage('thread de JS travada', {
         level: 'warning',
-        tags: { rota: route || 'boot' },
+        tags: { rota: key },
         extra: { ms: Math.round(lag), operacoes: operationSnapshot() },
-        fingerprint: ['js-stall', route || 'boot'],
+        fingerprint: ['js-stall', key],
       });
     }
   }, STALL_TICK_MS);

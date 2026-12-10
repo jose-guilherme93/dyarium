@@ -94,6 +94,10 @@ export const SUMMARY_FLAG = 'drive.summary';
 export const VAULT_ID_FLAG = 'drive.vaultId';
 /** Assinatura dos arquivos remotos do ultimo retrato lido/aplicado. */
 const REMOTE_REVISION_FLAG = 'drive.remoteRevision';
+/** Hora da ultima assinatura; evita reutilizar um retrato velho no envio. */
+const REMOTE_REVISION_AT_FLAG = 'drive.remoteRevisionAt';
+/** Janela em que reutilizar o retrato local no envio e seguro. */
+const REUSE_REMOTE_MS = 15 * 60_000;
 
 const MAX_KEY_BYTES = 4096;
 const MAX_BACKUP_BYTES = 32 * 1024 * 1024;
@@ -318,6 +322,7 @@ async function readFiles(
   options: VaultOptions,
   adoptRemote = false,
   skipUnchanged = false,
+  reuseRemoteIfUnchanged = false,
 ): Promise<VaultFiles> {
   // Metadados primeiro, antes ate de ler a chave: o Drive devolve
   // `modifiedTime` e `size` sem baixar o corpo. Se os tres arquivos estao
@@ -329,6 +334,11 @@ async function readFiles(
     .map((file) => (file ? `${file.id}:${file.modifiedTime ?? ''}:${file.size ?? ''}` : '-'))
     .join('|');
   const lastRevision = await getAppFlag(REMOTE_REVISION_FLAG);
+  const lastRevisionAt = Number((await getAppFlag(REMOTE_REVISION_AT_FLAG)) ?? 0);
+  const revisionIsCurrent =
+    revision !== '-|-' &&
+    lastRevision === revision &&
+    Date.now() - lastRevisionAt < REUSE_REMOTE_MS;
   if (skipUnchanged && revision !== '-|-' && lastRevision === revision) {
     return {
       rootId,
@@ -369,6 +379,45 @@ async function readFiles(
 
   notifyStage(options, 'decrypting');
   notifyProgress(options, { stage: 'decrypting', done: 0, total: 1 });
+
+  if (reuseRemoteIfUnchanged && revisionIsCurrent) {
+    // Envio local com o Drive inalterado desde a ultima leitura: o banco local
+    // ja contem o retrato remoto, entao nao baixa 3 MB para juntar de novo.
+    // O manifest continua sendo lido porque ele descreve a midia do cofre.
+    let manifest: VaultManifest | null = null;
+    let manifestCorrupt = false;
+    if (manifestFile) {
+      try {
+        manifest = parseVaultManifest(
+          decoder.decode(await client.download(manifestFile.id, MAX_MANIFEST_BYTES)),
+        );
+      } catch {
+        manifest = null;
+        manifestCorrupt = true;
+      }
+    }
+    return {
+      rootId,
+      code,
+      key,
+      vaultId,
+      notes: [],
+      legacyNotes: [],
+      notebooks: [],
+      analyses: undefined,
+      settings: undefined,
+      mobileKnowledge: undefined,
+      manifest,
+      manifestCorrupt,
+      created,
+      keyWritten: !created,
+      backupWritten: Boolean(backup),
+      stateWritten: Boolean(stateFile),
+      legacyBytes: 0,
+      stateBytes: 0,
+      remoteRevision: revision,
+    };
+  }
 
   // O v1 e o arquivo que o app antigo entende. Le primeiro para o caso de o
   // `state.enc` ainda nao existir (cofre criado por uma versao anterior).
@@ -1208,6 +1257,12 @@ export interface VaultOpenOptions extends VaultOptions {
    */
   skipUnchanged?: boolean;
   /**
+   * Num envio local, se os arquivos remotos estao iguais aos do ultimo retrato
+   * lido ha menos de 15 min, sobe a uniao local sem baixar `state.enc` e
+   * `backup.enc` de novo. O banco local ja contem o retrato anterior.
+   */
+  reuseRemoteIfUnchanged?: boolean;
+  /**
    * Espera o envio do retrato antes de voltar. O login passa `false`: a tela
    * abre com as notas e o envio (com o resumo novo) segue no auto-sync.
    */
@@ -1314,6 +1369,7 @@ async function openDriveVaultLocked(options: VaultOpenOptions): Promise<VaultOpe
       tracked,
       options.adoptRemote === true,
       options.skipUnchanged === true,
+      options.reuseRemoteIfUnchanged === true,
     );
 
     let restored: VaultRestoreCounts = {
@@ -1325,6 +1381,7 @@ async function openDriveVaultLocked(options: VaultOpenOptions): Promise<VaultOpe
     };
     if (files.unchanged) {
       // Nada mudou no Drive: devolve o resumo guardado sem aplicar nem subir.
+      await setAppFlag(REMOTE_REVISION_AT_FLAG, String(Date.now()));
       const stored = await getAppFlag(SUMMARY_FLAG).catch(() => null);
       let summary: VaultSummary = {
         notes: 0,
@@ -1386,6 +1443,7 @@ async function openDriveVaultLocked(options: VaultOpenOptions): Promise<VaultOpe
       ? await remoteRevision(client, rootId).catch(() => null)
       : files.remoteRevision;
     if (revision) await setAppFlag(REMOTE_REVISION_FLAG, revision);
+    if (revision) await setAppFlag(REMOTE_REVISION_AT_FLAG, String(Date.now()));
 
     lastFailure = null;
     return { summary, restored, pushed, created: files.created };

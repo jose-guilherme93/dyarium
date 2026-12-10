@@ -60,12 +60,12 @@ describe('envio automatico do Drive', () => {
   it('junta uma rajada de mudancas num unico envio, sem reaplicar o retrato', async () => {
     scheduleDriveSync(false);
     scheduleDriveSync(false);
-    await jest.advanceTimersByTimeAsync(2400);
+    await jest.advanceTimersByTimeAsync(14_900);
     expect(mockOpenVault).not.toHaveBeenCalled();
 
     await jest.advanceTimersByTimeAsync(200);
     expect(mockOpenVault).toHaveBeenCalledTimes(1);
-    expect(mockOpenVault).toHaveBeenCalledWith({ apply: false, skipUnchanged: false });
+    expect(mockOpenVault).toHaveBeenCalledWith({ apply: false, skipUnchanged: false, reuseRemoteIfUnchanged: true });
   });
 
   it('ao voltar ao primeiro plano le o retrato remoto e aplica', async () => {
@@ -77,7 +77,7 @@ describe('envio automatico do Drive', () => {
     await jest.advanceTimersByTimeAsync(0);
 
     expect(mockOpenVault).toHaveBeenCalledTimes(1);
-    expect(mockOpenVault).toHaveBeenCalledWith({ apply: true, skipUnchanged: true });
+    expect(mockOpenVault).toHaveBeenCalledWith({ apply: true, skipUnchanged: true, reuseRemoteIfUnchanged: true });
     stop();
   });
 
@@ -91,7 +91,7 @@ describe('envio automatico do Drive', () => {
     await jest.advanceTimersByTimeAsync(10);
 
     expect(mockOpenVault).toHaveBeenCalledTimes(1);
-    expect(mockOpenVault).toHaveBeenCalledWith({ apply: true, skipUnchanged: true });
+    expect(mockOpenVault).toHaveBeenCalledWith({ apply: true, skipUnchanged: true, reuseRemoteIfUnchanged: true });
     stop();
   });
 
@@ -111,7 +111,7 @@ describe('envio automatico do Drive', () => {
   it('sem sessao conectada nao toca no Drive nem apaga nada', async () => {
     mockSessionState.mockReturnValue('expired');
     scheduleDriveSync(false);
-    await jest.advanceTimersByTimeAsync(3000);
+    await jest.advanceTimersByTimeAsync(15_010);
 
     expect(mockOpenVault).not.toHaveBeenCalled();
   });
@@ -119,12 +119,12 @@ describe('envio automatico do Drive', () => {
   it('pausa durante o sair e volta a aceitar envio depois', async () => {
     await pauseDriveAutoSync();
     scheduleDriveSync(false);
-    await jest.advanceTimersByTimeAsync(5000);
+    await jest.advanceTimersByTimeAsync(5_000);
     expect(mockOpenVault).not.toHaveBeenCalled();
 
     resumeDriveAutoSync();
     scheduleDriveSync(false);
-    await jest.advanceTimersByTimeAsync(3000);
+    await jest.advanceTimersByTimeAsync(15_010);
     expect(mockOpenVault).toHaveBeenCalledTimes(1);
   });
 });

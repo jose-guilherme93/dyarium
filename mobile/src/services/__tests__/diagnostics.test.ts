@@ -139,7 +139,7 @@ describe('diagnostico anonimo', () => {
     expect(options.beforeSend({ message: 'erro' })).toBeNull();
   });
 
-  it('travamento de mais de 1s vira evento com a rota', async () => {
+  it('travamento de mais de 3s vira evento com a rota', async () => {
     jest.useFakeTimers();
     try {
       Object.defineProperty(AppState, 'currentState', { value: 'active', configurable: true });
@@ -148,8 +148,8 @@ describe('diagnostico anonimo', () => {
       await diagnostics.initDiagnostics();
       diagnostics.setDiagnosticsRoute('note/[id]');
 
-      // JS bloqueado por 2 s: o relogio anda, mas o timer de 500 ms nao roda.
-      jest.setSystemTime(Date.now() + 2_000);
+      // JS bloqueado por 4 s: o relogio anda, mas o timer de 500 ms nao roda.
+      jest.setSystemTime(Date.now() + 4_000);
       jest.advanceTimersByTime(500);
 
       expect(mockCaptureMessage).toHaveBeenCalledWith(
@@ -157,7 +157,7 @@ describe('diagnostico anonimo', () => {
         expect.objectContaining({
           level: 'warning',
           tags: { rota: 'note/[id]' },
-          extra: expect.objectContaining({ ms: 2_000 }),
+          extra: expect.objectContaining({ ms: 4_000 }),
           fingerprint: ['js-stall', 'note/[id]'],
         }),
       );
