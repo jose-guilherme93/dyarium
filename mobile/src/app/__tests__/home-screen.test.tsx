@@ -208,6 +208,23 @@ beforeEach(() => {
 });
 
 describe('home misturada (Recentes)', () => {
+  it('nao monta a biblioteca inteira no primeiro frame', async () => {
+    mockRecordings = Array.from({ length: 90 }, (_, index) =>
+      rec(`n${String(index).padStart(2, '0')}`, {
+        notebookId: 'notas-ao-acaso',
+        title: `n${String(index).padStart(2, '0')}`,
+        text: 'texto',
+        recordedAt: new Date(Date.UTC(2026, 10, 30, 12, 0, index)).toISOString(),
+      }),
+    );
+
+    await renderScreen();
+
+    // A mais nova (n89) abre o recorte; a nota 35 fica fora dele.
+    expect(screen.getByText('n89')).toBeTruthy();
+    expect(screen.queryByText('n35')).toBeNull();
+  });
+
   it('mostra nota, livro e projeto na mesma lista', async () => {
     mockRecordings = fullSet();
     await renderScreen();

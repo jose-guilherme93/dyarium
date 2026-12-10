@@ -45,6 +45,8 @@ import { useDesign } from '@/ui/useDesign';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const PENDING_STATUSES = ['recorded', 'queued', 'uploading', 'failed'];
+/** Recortes da lista: 570 notas nao podem virar 570 cards no primeiro frame. */
+const PAGE_SIZE = 30;
 
 interface SwipeRowProps {
   children: React.ReactNode;
@@ -200,6 +202,7 @@ export default function NotebookScreen() {
   }, [activities]);
 
   const [query, setQuery] = useState('');
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [searchOpen, setSearchOpen] = useState(false);
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
   // A lista vazia por filtro oferece a saida em um toque, sem paragrafo.
@@ -280,6 +283,20 @@ export default function NotebookScreen() {
       ),
     [recentItems, query, selectedTag, scopeNotebook, noteOrder],
   );
+  // O FlatList so recebe um recorte. Mesmo que a virtualizacao falhe num
+  // aparelho pequeno, o custo e o do recorte, nunca o da biblioteca inteira.
+  const visibleItems = useMemo(
+    () => itemList.slice(0, visibleCount),
+    [itemList, visibleCount],
+  );
+  // Filtro/ordem/caderno novos comecam do primeiro recorte.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setVisibleCount(PAGE_SIZE);
+  }, [query, selectedTag, scopeId, noteOrder]);
+  const showMore = useCallback(() => {
+    setVisibleCount((count) => Math.min(itemList.length, count + PAGE_SIZE));
+  }, [itemList.length]);
   const notebookNames = useMemo(
     () => new Map(notebooks.map((notebook) => [notebook.id, notebook.name])),
     [notebooks],
@@ -540,7 +557,7 @@ export default function NotebookScreen() {
       ) : null}
 
       <FlatList
-        data={itemList}
+        data={visibleItems}
         keyExtractor={keyExtractor}
         contentContainerStyle={styles.list}
         ItemSeparatorComponent={NoteSeparator}
@@ -550,9 +567,24 @@ export default function NotebookScreen() {
         // monta um Swipeable e o icone da capa. Montar 50 no boot segurava o
         // primeiro toque do usuario.
         initialNumToRender={10}
-        maxToRenderPerBatch={8}
-        windowSize={7}
-        updateCellsBatchingPeriod={50}
+        maxToRenderPerBatch={6}
+        windowSize={5}
+        updateCellsBatchingPeriod={80}
+        removeClippedSubviews
+        onEndReached={showMore}
+        onEndReachedThreshold={0.4}
+        ListFooterComponent={
+          visibleCount < itemList.length ? (
+            <Press
+              style={styles.more}
+              onPress={showMore}
+              accessibilityLabel="Carregar mais notas"
+            >
+              <Ionicons name="chevron-down" size={16} color={designColors.textMuted} />
+              <Text style={[styles.moreText, { color: designColors.textMuted }]}>mais</Text>
+            </Press>
+          ) : null
+        }
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -693,6 +725,14 @@ const baseStyles = defineStyles({
   screen: { paddingHorizontal: 0 },
   list: { padding: designSpace.s8, paddingBottom: 110 },
   separator: { height: designSpace.s6 },
+  more: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: designSpace.s2,
+    paddingVertical: designSpace.s8,
+  },
+  moreText: { fontSize: fontSize.sm, fontWeight: '600' },
   skeleton: { padding: designSpace.s8, gap: designSpace.s6 },
   skeletonCard: {
     borderWidth: 1,
