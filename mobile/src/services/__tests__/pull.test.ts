@@ -302,4 +302,14 @@ describe('pull de uma entrada com capitulo', () => {
     expect(mockSyncServerAnalyses).toHaveBeenCalled();
   });
 
+  it('para no 304 sem reler a biblioteca nem baixar transcricao', async () => {
+    mockListEntriesPage.mockResolvedValue({ entries: [], notModified: true });
+
+    await pullServerEntries();
+
+    expect(mockListRecordings).not.toHaveBeenCalled();
+    expect(mockSyncServerTranscripts).not.toHaveBeenCalled();
+    expect(mockSyncServerAnalyses).not.toHaveBeenCalled();
+  });
+
 });

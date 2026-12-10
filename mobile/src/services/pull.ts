@@ -65,17 +65,40 @@ interface PagedResult {
   items: ServerEntry[];
   /** false quando o teto de paginas foi atingido: a lista veio incompleta. */
   complete: boolean;
+  /** O servidor respondeu 304: nada mudou desde o ultimo pull. */
+  notModified?: boolean;
+  /** ETag da unica pagina, quando a lista coube numa so. */
+  etag?: string;
 }
 
+/**
+ * ETag da ultima lista completa de uma pagina. Vive no modulo porque cada pull
+ * cria um `DyariumApi` novo; sem isso o servidor devolveria o JSON inteiro a
+ * cada 20 s. So vale quando a lista coube numa pagina (sem `next_cursor`).
+ */
+let entriesEtag: string | null = null;
+
 async function listAllPages(
-  load: (cursor?: string) => Promise<{ entries: ServerEntry[]; next_cursor?: string }>,
+  load: (
+    cursor?: string,
+    etag?: string,
+  ) => Promise<{
+    entries: ServerEntry[];
+    next_cursor?: string;
+    notModified?: boolean;
+    etag?: string;
+  }>,
+  firstEtag?: string | null,
 ): Promise<PagedResult> {
   const items: ServerEntry[] = [];
   let cursor: string | undefined;
   for (let page = 0; page < PULL_MAX_PAGES; page += 1) {
-    const result = await load(cursor);
+    const result = await load(cursor, cursor ? undefined : firstEtag ?? undefined);
+    if (result.notModified) {
+      return { items, complete: true, notModified: true, etag: result.etag };
+    }
     items.push(...result.entries);
-    if (!result.next_cursor) return { items, complete: true };
+    if (!result.next_cursor) return { items, complete: true, etag: result.etag };
     cursor = result.next_cursor;
   }
   return { items, complete: false };
@@ -99,9 +122,29 @@ async function pullOnce(): Promise<number> {
   // Pagina ate o fim: antes o pull parava em 2000 notas e as mais antigas
   // nunca chegavam ao aparelho.
   const entriesPage = await traced('sync.pull.entries', 'sync', () =>
-    listAllPages((cursor) => api.listEntriesPage(PULL_PAGE_SIZE, cursor)),
+    listAllPages(
+      (cursor, etag) => api.listEntriesPage(PULL_PAGE_SIZE, cursor, etag),
+      entriesEtag,
+    ),
   );
-  const entries = entriesPage.items;
+  let entries = entriesPage.items;
+  let deletedPage: PagedResult | null = null;
+  if (entriesPage.notModified) {
+    // 304 na lista viva. A lixeira ainda pode ter mudado (nota arquivada
+    // apagada no dashboard nao aparece na lista viva), entao ela e lida; sem
+    // tombstone novo, o pull inteiro para aqui e nao custa os 400 KB de antes.
+    deletedPage = await traced('sync.pull.deleted', 'sync', () =>
+      listAllPages((cursor) => api.listDeletedEntriesPage(PULL_PAGE_SIZE, cursor)),
+    ).catch(() => null);
+    if (!deletedPage?.complete || deletedPage.items.length === 0) {
+      entriesEtag = entriesPage.etag ?? entriesEtag;
+      return 0;
+    }
+    entries = [];
+  }
+  // So reaproveita o ETag quando a lista inteira veio numa pagina. Com mais de
+  // uma, um 304 na primeira esconderia mudanca numa pagina seguinte.
+  entriesEtag = entriesPage.complete && entriesPage.etag ? entriesPage.etag : null;
   // pull enquanto o servidor ainda nao confirmou a exclusao.
   const local = await traced('sync.pull.local', 'sync', () => listRecordings(true));
 
@@ -121,7 +164,7 @@ async function pullOnce(): Promise<number> {
   // veio completa (nao truncada). Se a lixeira nao puder ser lida, nao apagamos
   // nada: na duvida, o dado fica. A nota entra na lixeira local pelo mesmo
   // prazo, em vez de sumir de vez.
-  const deletedPage = await traced('sync.pull.deleted', 'sync', () =>
+  deletedPage ??= await traced('sync.pull.deleted', 'sync', () =>
     listAllPages((cursor) => api.listDeletedEntriesPage(PULL_PAGE_SIZE, cursor)),
   ).catch(() => null);
   if (deletedPage?.complete) {

@@ -62,6 +62,19 @@ O upload precisa de `SENTRY_AUTH_TOKEN` no ambiente ou em `mobile/.env.local`
 (ignorado pelo git). Sem o token o update continua valido, so a pilha chega
 minificada.
 
+## Requisicoes HTTP
+
+O SDK mede span de rede, mas span nao responde "por que abrir esta nota baixou
+1,5 MB" e nao aparece como problema. O app instala um vigia no `fetch` global:
+conta requisicoes e bytes numa janela de um segundo e, quando passa de 10
+requisicoes ou 1 MB, manda um evento `rajada de requisicoes` com os caminhos
+normalizados (`/api/v1/entries/:id`), o total e a mais lenta. Sem id, sem query,
+sem corpo. O mesmo limite vale para uma unica resposta grande.
+
+O servidor tambem registra `status`, `bytes` e `ms` em cada linha `msg=http` do
+log, entao o mesmo episodio pode ser conferido em `docker logs` sem instrumentar
+o aparelho.
+
 ## Ler os dados
 
 O painel do Sentry mostra issues, traces e sessao. Pela API, use um token com

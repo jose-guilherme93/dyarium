@@ -96,6 +96,10 @@ aditiva (campo/endpoint novo) nao sobe o major; mudanca de semantica sobe.
   transcricao sao buscados pelos endpoints normais quando o hash/versao difere.
 - `GET /api/v1/entries` e `GET /api/v1/entries?deleted=1` continuam valendo; o
   manifesto e a forma compacta e estavel.
+- A listagem responde com `ETag` e o app manda `If-None-Match`: num `304` o pull
+  para sem reler a biblioteca. O ETag so e reaproveitado quando a lista anterior
+  coube numa unica pagina; com mais de uma, um 304 esconderia mudanca na pagina
+  seguinte.
 - `kind=notebooks` inclui `kind` (`notes`/`book`) e os metadados do livro. Nao ha
   tipo novo de manifesto; cliente antigo ignora os campos desconhecidos.
 - `kind=entries` inclui `chapter_kind` e `chapter_position` (e o status/sinopse

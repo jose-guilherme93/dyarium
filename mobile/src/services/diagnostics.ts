@@ -15,6 +15,7 @@ import Constants from 'expo-constants';
 import { AppState } from 'react-native';
 
 import { getAppFlag, setAppFlag } from './db';
+import { installHttpMonitor, type HttpBurstReport } from './httpMonitor';
 import { setCurrentRoute } from './routeStore';
 import { markSpan } from './trace';
 
@@ -136,6 +137,7 @@ export async function initDiagnostics(): Promise<void> {
     },
   });
   started = true;
+  installHttpMonitor(reportHttpBurst);
   if (route) Sentry.setTag('rota', route);
   // O vigia comeeca depois do init: antes dele nao ha cliente para receber o
   // span, e medir travamento na abertura nao ajudaria (o boot ja tem marcos).
@@ -218,5 +220,32 @@ export function captureTranscriptionFailure(
       passada_ms: Math.round(report.elapsedMs),
     });
     Sentry.captureException(cause);
+  });
+}
+
+/**
+ * Rajada de requisicoes: muitas chamadas ou uma resposta grande demais.
+ *
+ * E o unico jeito de "abrir uma nota de 5 KB virou 1,5 MB" aparecer no painel
+ * como problema, com os caminhos que causaram. Sem query, sem id, sem corpo.
+ */
+export function reportHttpBurst(report: HttpBurstReport): void {
+  if (!started) return;
+  Sentry.withScope((scope) => {
+    scope.setLevel('warning');
+    scope.setFingerprint(['http-burst']);
+    scope.setTag('rota', route || 'boot');
+    scope.setExtras({
+      requisicoes: report.count,
+      bytes: report.bytes,
+      janela_ms: report.windowMs,
+      mais_lenta_ms: report.slowestMs,
+    });
+    scope.setContext('rajada_http', {
+      caminhos: report.paths.map(
+        (item) => `${item.count}x ${item.path} (${item.bytes} bytes)`,
+      ),
+    });
+    Sentry.captureMessage('rajada de requisicoes', 'warning');
   });
 }

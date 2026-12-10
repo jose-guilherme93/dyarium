@@ -15,6 +15,22 @@ function resp(status: number, body: unknown): HttpResponse {
   };
 }
 
+/** Resposta com cabecalhos, para ETag/304. */
+function respWithHeaders(
+  status: number,
+  body: unknown,
+  headers: Record<string, string>,
+): HttpResponse {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    text: async () => JSON.stringify(body),
+    headers: {
+      get: (name: string) => headers[name.toLowerCase()] ?? null,
+    },
+  };
+}
+
 /** Resposta cujo corpo so pode ser lido uma vez, como uma Response real. */
 function respOnce(status: number, body: unknown): HttpResponse {
   let read = false;
@@ -353,6 +369,25 @@ describe('DyariumApi', () => {
 
     await api.listEntriesPage(500, '500');
     expect(calls[1].url).toBe('http://host:8080/api/v1/entries?limit=500&cursor=500');
+  });
+
+  it('revalida a lista de entradas por ETag e aceita 304', async () => {
+    let round = 0;
+    const { api, calls } = makeApi(() => {
+      round += 1;
+      if (round === 1) {
+        return respWithHeaders(200, { entries: [{ id: 'en1' }] }, { etag: '"abc"' });
+      }
+      return { ok: false, status: 304, text: async () => '' };
+    });
+
+    const first = await api.listEntriesPage(500);
+    expect(first.entries).toHaveLength(1);
+    expect(first.etag).toBe('"abc"');
+
+    const second = await api.listEntriesPage(500, undefined, first.etag);
+    expect(calls[1].init?.headers?.['If-None-Match']).toBe('"abc"');
+    expect(second).toEqual({ entries: [], notModified: true, etag: '"abc"' });
   });
 
   it('uploadAttachment envia X-Content-Sha256 e X-Attachment-Id quando sha256 informado', async () => {

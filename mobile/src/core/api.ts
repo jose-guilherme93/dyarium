@@ -25,6 +25,8 @@ export interface HttpResponse {
   ok: boolean;
   status: number;
   text(): Promise<string>;
+  /** Cabecalhos, quando o transporte expoe (usado para ETag). */
+  headers?: { get(name: string): string | null };
 }
 
 export interface RequestInitLike {
@@ -1356,18 +1358,32 @@ export class DyariumApi {
   async listEntriesPage(
     limit = 100,
     cursor?: string,
-  ): Promise<{ entries: ServerEntry[]; next_cursor?: string }> {
+    etag?: string,
+  ): Promise<{
+    entries: ServerEntry[];
+    next_cursor?: string;
+    notModified?: boolean;
+    /** ETag da pagina; o chamador guarda quando ela coube inteira. */
+    etag?: string;
+  }> {
     const params = `limit=${limit}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`;
     const res = await this.fetchImpl(this.url(`/api/v1/entries?${params}`), {
       method: 'GET',
-      headers: this.authHeaders(),
+      headers: this.authHeaders(etag ? { 'If-None-Match': etag } : undefined),
     });
+    if (res.status === 304) {
+      return { entries: [], notModified: true, etag };
+    }
     if (!res.ok) throw await this.parseError(res);
     const body = JSON.parse(await res.text()) as {
       entries?: ServerEntry[];
       next_cursor?: string;
     };
-    return { entries: body.entries ?? [], next_cursor: body.next_cursor };
+    return {
+      entries: body.entries ?? [],
+      next_cursor: body.next_cursor,
+      etag: res.headers?.get('etag') ?? undefined,
+    };
   }
 
   /**
