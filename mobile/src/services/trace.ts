@@ -21,11 +21,47 @@ const bootStart = Date.now();
 /** Fases ja concluidas, medidas antes de o SDK estar ligado. */
 const bootMarks = new Map<string, number>();
 
+/** Operacoes em andamento: o stall diz o que estava rodando durante o bloqueio. */
+const runningOperations = new Map<string, number>();
+/** Ultimas operacoes concluidas, para o caso de o bloqueio ter acabado de sair. */
+const recentOperations: { name: string; ms: number }[] = [];
+
+function beginOperation(name: string): void {
+  runningOperations.set(name, Date.now());
+}
+
+function endOperation(name: string, startedAt: number): void {
+  runningOperations.delete(name);
+  recentOperations.unshift({ name, ms: Date.now() - startedAt });
+  if (recentOperations.length > 10) recentOperations.length = 10;
+}
+
+/**
+ * O que estava rodando quando a thread de JS travou. Nomes fixos, sem id nem
+ * conteudo: `llama.load`, `db.open`, `sync.pull`.
+ */
+export function operationSnapshot(): string {
+  const now = Date.now();
+  const running = [...runningOperations.entries()].map(
+    ([name, startedAt]) => `${name} (rodando ha ${now - startedAt}ms)`,
+  );
+  const recent = recentOperations.slice(0, 6).map((item) => `${item.name} (${item.ms}ms)`);
+  return [...running, ...recent].join('; ');
+}
+
 export function traced<T>(name: string, op: string, run: () => Promise<T>): Promise<T> {
   const rota = currentRoute();
   return Sentry.startSpan(
     { name, op, ...(rota ? { attributes: { rota } } : {}) },
-    run,
+    async () => {
+      const startedAt = Date.now();
+      beginOperation(name);
+      try {
+        return await run();
+      } finally {
+        endOperation(name, startedAt);
+      }
+    },
   );
 }
 
@@ -52,6 +88,7 @@ export function markSpan(
     attributes: { ...(rota ? { rota } : {}), ...attributes },
   });
   span.end(endedAt);
+  endOperation(name, startedAt);
 }
 
 /**

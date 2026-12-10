@@ -17,7 +17,7 @@ import { AppState } from 'react-native';
 import { getAppFlag, setAppFlag } from './db';
 import { installHttpMonitor, type HttpBurstReport } from './httpMonitor';
 import { setCurrentRoute } from './routeStore';
-import { markSpan } from './trace';
+import { markSpan, operationSnapshot } from './trace';
 
 const FLAG = 'diagnostics.enabled';
 
@@ -71,7 +71,7 @@ function startStallMonitor(): void {
       Sentry.captureMessage('thread de JS travada', {
         level: 'warning',
         tags: { rota: route || 'boot' },
-        extra: { ms: Math.round(lag) },
+        extra: { ms: Math.round(lag), operacoes: operationSnapshot() },
         fingerprint: ['js-stall', route || 'boot'],
       });
     }
@@ -240,11 +240,11 @@ export function reportHttpBurst(report: HttpBurstReport): void {
       bytes: report.bytes,
       janela_ms: report.windowMs,
       mais_lenta_ms: report.slowestMs,
-    });
-    scope.setContext('rajada_http', {
-      caminhos: report.paths.map(
-        (item) => `${item.count}x ${item.path} (${item.bytes} bytes)`,
-      ),
+      // Caminhos no mesmo campo dos outros numeros: `setContext` com nome
+      // proprio nao apareceu no evento do RN.
+      caminhos: report.paths
+        .map((item) => `${item.count}x ${item.path} (${item.bytes} bytes)`)
+        .join('; '),
     });
     Sentry.captureMessage('rajada de requisicoes', 'warning');
   });

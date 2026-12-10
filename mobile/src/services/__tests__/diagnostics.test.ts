@@ -157,7 +157,7 @@ describe('diagnostico anonimo', () => {
         expect.objectContaining({
           level: 'warning',
           tags: { rota: 'note/[id]' },
-          extra: { ms: 2_000 },
+          extra: expect.objectContaining({ ms: 2_000 }),
           fingerprint: ['js-stall', 'note/[id]'],
         }),
       );

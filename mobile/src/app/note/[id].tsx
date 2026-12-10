@@ -146,6 +146,7 @@ import { transcribeRecordingOnServer } from '@/services/transcripts';
 import { transcriptionPlace } from '@/services/whisper';
 import { fetchTheirs, syncNoteForcing } from '@/services/noteSync';
 import { pushTranscript } from '@/services/transcriptSync';
+import { markSpan } from '@/services/trace';
 import { useLibrary } from '@/state/LibraryContext';
 import { useRecording } from '@/state/RecordingContext';
 import { useAudioStack } from '@/state/useAudioStack';
@@ -1102,6 +1103,9 @@ export default function NoteScreen() {
       ),
     );
     mark('note.ready_ms', Date.now() - openedAt);
+    markSpan('note.ready', 'ui', openedAt, Date.now(), {
+      chars: (note.text ?? '').length,
+    });
     if (__DEV__) {
       console.log('[perf] note.corpo', {
         bundle: BUILD_STAMP,
@@ -1147,6 +1151,7 @@ export default function NoteScreen() {
           : Promise.resolve(null),
     ).catch(() => undefined);
     mark('note.images_ms', Date.now() - openedAt);
+    markSpan('note.images', 'file', openedAt, Date.now());
     return undefined;
   }, [mediaReady, note, openedAt, queueImageSource]);
 
