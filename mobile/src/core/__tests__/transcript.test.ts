@@ -32,6 +32,10 @@ describe('needsTranscript', () => {
     expect(needsTranscript(base({ entryId: 'en1', transcriptStatus: 'ready' }))).toBe(false);
   });
 
+  it('nao fica pedindo transcricao de nota que falhou', () => {
+    expect(needsTranscript(base({ entryId: 'en1', transcriptStatus: 'failed' }))).toBe(false);
+  });
+
   it('nota do servidor sem pending nao entra na fila de transcricao', () => {
     // O texto de nota puxada do servidor chega por `transcript_at`
     // (syncServerTranscripts); a fila de poll nao pode pedir /transcript para
@@ -198,5 +202,15 @@ describe('shouldAutoTranscribe', () => {
 
   it('nao mexe em nota sem audio local', () => {
     expect(shouldAutoTranscribe(base({ entryId: 'en1' }))).toBe(false);
+  });
+
+  it('nao retenta sozinho uma passada que falhou', () => {
+    // O defeito que travava o app: a nota falhava, continuava `pending` e a
+    // abertura seguinte reabria o mesmo audio para falhar de novo, sem fim.
+    expect(
+      shouldAutoTranscribe(
+        base({ ...audio, entryId: 'en1', transcriptOrigin: 'local', transcriptStatus: 'failed' }),
+      ),
+    ).toBe(false);
   });
 });

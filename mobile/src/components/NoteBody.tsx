@@ -156,6 +156,7 @@ const NativeNoteBody = memo(
       ownTranscript,
       ownSegments,
       transcribingWait,
+      transcribingFailed,
       transcribingPercent,
       onTranscribe,
       onStopTranscribe,
@@ -907,11 +908,14 @@ const NativeNoteBody = memo(
           loadFailed={audioFailedRef === node.ref}
           transcribingPercent={own ? transcribingPercent : undefined}
           transcribingWait={own && transcribingWait}
+          transcribeError={own && transcribingFailed === true && !transcript?.trim()}
           // Todo audio sem transcricao pode pedir uma: o botao nao pode sumir
           // so porque o audio entrou depois que a nota ja existia (nota de
           // texto, anexo do dashboard). O progresso/parada seguem ligados ao
           // audio principal, que e quem o motor local transcreve.
-          canTranscribe={!transcript?.trim()}
+          canTranscribe={
+            !transcript?.trim() || (own && transcribingFailed === true)
+          }
           onTranscribe={onTranscribe}
           onStopTranscribe={own ? onStopTranscribe : undefined}
           onPlay={() => onPlayAudio?.(node.ref)}

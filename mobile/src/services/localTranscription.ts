@@ -24,6 +24,7 @@ import {
   updateForegroundTask,
 } from '../../modules/foreground-task';
 import { cancelActivity, failActivity, finishActivity, startActivity, updateActivity } from './activity';
+import { captureTranscriptionFailure } from './diagnostics';
 import { DeepgramError, transcribeDeepgramWindow } from './deepgram';
 import { getRecording, listRecordings, upsertRecording } from './db';
 import {
@@ -151,6 +152,26 @@ function setRunning(id: string, value: boolean): void {
 }
 
 /**
+ * Grava a parada manual. Sem isto a marca vivia so na memoria e a proxima
+ * abertura do app reabria a mesma nota — o laco que travava a digitacao.
+ */
+async function markTranscriptStopped(id: string): Promise<void> {
+  try {
+    const current = await getRecording(id);
+    if (!current || hasFinalTranscript(current)) return;
+    const updated: Recording = {
+      ...current,
+      transcriptStatus: 'failed',
+      updatedAt: new Date().toISOString(),
+    };
+    await upsertRecording(updated);
+    emitRecording(updated);
+  } catch {
+    // Sem banco agora: a marca em memoria ainda segura esta sessao.
+  }
+}
+
+/**
  * Para a transcricao desta gravacao.
  *
  * O checkpoint ja gravado fica valido: a proxima execucao (manual ou em
@@ -164,7 +185,10 @@ export async function stopTranscription(
   cancelled.add(id);
   // So a parada pedida pelo usuario marca a nota: uma pausa interna (watchdog,
   // analise) nao pode impedir a retomada no proximo boot.
-  if (options.manual !== false) manualStops.add(id);
+  if (options.manual !== false) {
+    manualStops.add(id);
+    await markTranscriptStopped(id);
+  }
   updateActivity(activityId(id), { detail: 'Parando após o trecho atual' });
   const run = activeRuns.get(id);
   if (!run) {
@@ -441,7 +465,7 @@ export type TranscriptionFailure =
   | 'engine';
 
 export interface TranscriptionOutcome {
-  status: 'ready' | 'pending' | 'skipped';
+  status: 'ready' | 'pending' | 'failed' | 'skipped';
   reason?: TranscriptionFailure;
 }
 
@@ -716,6 +740,7 @@ async function runTranscription(
 
   let wavPath = '';
   let chunkPath = '';
+  const passStartedAt = Date.now();
   try {
     wavPath = wavPathFor(id);
     chunkPath = chunkPathFor(id);
@@ -862,6 +887,10 @@ async function runTranscription(
     // Falhou no meio: guarda o que ja foi transcrito e o ponto de retomada.
     // A proxima abertura do app continua daqui em vez de recomecar do zero.
     const reason = failureReason(error);
+    // Parada interna (pausa para gravar/analisar) retoma no proximo boot;
+    // falha real ou parada do usuario vira `failed` e so o botao tenta de novo.
+    const manual = manualStops.has(id);
+    const failed = !cancelled.has(id) || manual;
     if (cancelled.has(id)) {
       cancelActivity(activity, 'Transcrição interrompida');
     } else if (reason === 'invalid_key') {
@@ -871,16 +900,31 @@ async function runTranscription(
     } else {
       failActivity(activity, 'Não foi possível transcrever');
     }
+    if (!cancelled.has(id)) {
+      // O Sentry nao via este laco: a falha era so uma atividade local. Sem
+      // este evento, "travou de novo" nao deixava rastro nenhum.
+      captureTranscriptionFailure(
+        {
+          engine,
+          reason,
+          stage: reason === 'decode' ? 'decode' : 'engine',
+          audioMs: knownDuration,
+          checkpointMs: checkpoint,
+          elapsedMs: Date.now() - passStartedAt,
+        },
+        error,
+      );
+    }
     await chain.catch(() => undefined);
     await persist(recording, {
       transcript: latestText || textOf(committed) || recording.transcript,
       transcriptSegments: committed,
       transcriptCheckpointMs: checkpoint,
-      transcriptStatus: 'pending',
+      transcriptStatus: failed ? 'failed' : 'pending',
       transcriptOrigin: 'local',
     });
     return {
-      status: 'pending',
+      status: failed ? 'failed' : 'pending',
       reason: cancelled.has(id) ? 'cancelled' : reason,
     };
   } finally {

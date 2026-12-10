@@ -309,6 +309,9 @@ export default function NoteScreen() {
     // O servidor pode estar transcrevendo sem atividade viva (app reaberto,
     // "parar de acompanhar"): a propria nota ainda diz que e dele e esta pendente.
     (note?.transcriptOrigin === 'server' && note?.transcriptStatus === 'pending');
+  // Passada encerrada sem texto final: o card mostra a falha e o botao de
+  // tentar de novo, em vez de parecer que ainda esta transcrevendo.
+  const transcribingFailed = note?.transcriptStatus === 'failed' && !note?.hasTranscript;
   const transcriptionPercent =
     liveTranscriptionPercent > 0
       ? liveTranscriptionPercent
@@ -2637,6 +2640,7 @@ export default function NoteScreen() {
             ownTranscript={note.transcript}
             ownSegments={note.transcriptSegments}
             transcribingWait={transcribingWait}
+            transcribingFailed={transcribingFailed}
             transcribingPercent={transcribing && !transcribingWait ? transcriptionPercent : undefined}
             onTranscribe={() => void handleTranscribe()}
             onStopTranscribe={handleStopTranscribe}

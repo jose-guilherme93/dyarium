@@ -76,6 +76,8 @@ export interface NoteBodyProps {
   ownSegments?: TranscriptSegment[];
   /** Transcricao pedida e ainda sem andamento (ex.: feita no servidor). */
   transcribingWait?: boolean;
+  /** A passada da propria nota falhou ou foi parada pelo usuario. */
+  transcribingFailed?: boolean;
   /** Progresso (0..100) da transcricao local da nota, enquanto ela roda. */
   transcribingPercent?: number;
   /** Ha audio sem transcricao e modelo local disponivel? */

@@ -34,6 +34,7 @@ import { resolveAudioSource } from '@/services/attachments';
 import { releaseAudioFocus } from '@/services/audioFocus';
 import { getRecording, upsertRecording } from '@/services/db';
 import { driveSessionState } from '@/services/driveAuth';
+import { retryTranscription } from '@/services/localTranscription';
 import { ensureAttachmentFromDrive } from '@/services/driveVault';
 import { loadServerConfig } from '@/services/secure';
 import { pushTranscript } from '@/services/transcriptSync';
@@ -692,10 +693,24 @@ export default function TranscriptScreen() {
         <View style={styles.empty}>
           <Text style={styles.emptyText}>
             {error ??
-              (note?.transcriptStatus === 'ready'
-                ? 'Sem segmentos.'
-                : `Transcrevendo${transcriptionPercent > 0 ? ` ${Math.round(transcriptionPercent)}%` : '...'}`)}
+              (note?.transcriptStatus === 'failed'
+                ? 'A transcrição falhou.'
+                : note?.transcriptStatus === 'ready'
+                  ? 'Sem segmentos.'
+                  : `Transcrevendo${transcriptionPercent > 0 ? ` ${Math.round(transcriptionPercent)}%` : '...'}`)}
           </Text>
+          {note?.transcriptStatus === 'failed' ? (
+            <Press
+              style={styles.emptyRetry}
+              onPress={() => {
+                if (note?.id) void retryTranscription(note.id);
+              }}
+              accessibilityLabel="Tentar transcrever de novo"
+            >
+              <Ionicons name="refresh" size={16} color={colors.textSecondary} />
+              <Text style={styles.emptyRetryText}>Tentar</Text>
+            </Press>
+          ) : null}
         </View>
       ) : (
         <FlatList
@@ -927,4 +942,13 @@ const baseStyles = defineStyles({
   menuLabel: { color: baseColors.text, fontSize: fontSize.sm, fontWeight: '600' },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.xl },
   emptyText: { color: baseColors.textSecondary, fontSize: fontSize.sm, textAlign: 'center' },
+  emptyRetry: {
+    marginTop: spacing.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+  },
+  emptyRetryText: { color: baseColors.textSecondary, fontSize: fontSize.sm, fontWeight: '600' },
 });

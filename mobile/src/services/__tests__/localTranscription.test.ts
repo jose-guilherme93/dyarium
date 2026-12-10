@@ -19,6 +19,7 @@ const mockLoadPrefs = jest.fn();
 const mockWillTranscribeLocally = jest.fn<Promise<boolean>, []>();
 const mockLoadWhisper = jest.fn();
 const mockDecode = jest.fn();
+const mockCaptureFailure = jest.fn();
 
 jest.mock('expo-file-system', () => {
   const WAV_MS = 60_000;
@@ -105,6 +106,9 @@ jest.mock('../transcriptionModels', () => ({
   installedModels: () => [{ id: 'tiny', bytes: 1 }],
 }));
 jest.mock('../transcriptSync', () => ({ pushTranscript: jest.fn(async () => true) }));
+jest.mock('../diagnostics', () => ({
+  captureTranscriptionFailure: (...args: unknown[]) => mockCaptureFailure(...args),
+}));
 
 // Sem o modulo nativo a transcricao para antes de tocar no audio: o teste
 // observa quais notas sequer foram lidas.
@@ -260,12 +264,39 @@ describe('transcribeLocally', () => {
 
     const outcome = await transcribeLocally('loc');
 
-    expect(outcome).toEqual({ status: 'pending', reason: 'decode' });
+    expect(outcome).toEqual({ status: 'failed', reason: 'decode' });
     expect(activity.failActivity as jest.Mock).toHaveBeenCalledWith(
       expect.any(String),
       'Formato de áudio não suportado',
     );
+    // A falha fica gravada: a proxima abertura nao reabre o audio para falhar
+    // de novo, e o poll do servidor para.
+    expect(mockUpsertRecording).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: 'loc', transcriptStatus: 'failed' }),
+    );
+    // Sem isto o travamento existiria sem aparecer no Sentry.
+    expect(mockCaptureFailure).toHaveBeenCalledWith(
+      expect.objectContaining({ engine: 'device', reason: 'decode' }),
+      expect.any(Error),
+    );
     await releaseTranscriptionContexts();
+  });
+
+  it('falha gravada nao e refeita sozinha no boot seguinte', async () => {
+    const failed = { ...localPending, transcriptStatus: 'failed' as const };
+    mockListRecordings.mockResolvedValue([failed]);
+
+    await transcribePendingLocally();
+
+    expect(mockLoadPrefs).not.toHaveBeenCalled();
+  });
+
+  it('parada manual fica gravada como falha para o proximo boot', async () => {
+    await stopTranscription('loc');
+
+    expect(mockUpsertRecording).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'loc', transcriptStatus: 'failed' }),
+    );
   });
 });
 
