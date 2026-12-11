@@ -17,13 +17,82 @@ import { useLibrary } from '@/state/LibraryContext';
 import { useSettings } from '@/state/SettingsContext';
 import { useDrive } from '@/state/useDrive';
 import { formatBytes } from '@/core/format';
-import { THEMES, THEME_OPTIONS, baseColors, fontSize, radius, spacing } from '@/theme/tokens';
-import { useTheme, useThemedStyles } from '@/theme/ThemeContext';
-import { defineStyles } from '@/theme/themedStyles';
+import { THEME_OPTIONS } from '@/theme/tokens';
+import {
+  designChip,
+  designControl,
+  designFocus,
+  designFont,
+  designIcon,
+  designMark,
+  designRadius,
+  designRow,
+  designSpace,
+  designState,
+  designType,
+  type DesignColors,
+} from '@/theme/design';
+import { useDesign } from '@/ui/useDesign';
+
+type StatusTone = 'success' | 'warning' | 'danger';
+
+function toneColor(colors: DesignColors, tone: StatusTone): string {
+  if (tone === 'success') return colors.success;
+  if (tone === 'warning') return colors.warning;
+  return colors.danger;
+}
+
+/** Chip de estado: altura 20, raio 999, contorno; so a cor do estado entra. */
+function StatusChip({ label, tone }: { label: string; tone: StatusTone }) {
+  const colors = useDesign();
+  const color = toneColor(colors, tone);
+  return (
+    <View style={[styles.chip, { borderColor: color }]}>
+      <Text style={[styles.chipLabel, { color }]} numberOfLines={1}>
+        {label}
+      </Text>
+    </View>
+  );
+}
+
+/**
+ * Item do segmentado: trilho em `surface-alt` e o escolhido em `surface` com a
+ * barra de 2px de primaria na borda de ataque. Sem pilula, sem cor decorativa.
+ */
+function SegmentItem({
+  label,
+  selected,
+  onPress,
+}: {
+  label: string;
+  selected: boolean;
+  onPress: () => void;
+}) {
+  const colors = useDesign();
+  return (
+    <Press
+      onPress={onPress}
+      hitSlop={designSpace.s8}
+      style={[styles.segmentItem, selected && { backgroundColor: colors.surface }]}
+      accessibilityRole="button"
+      accessibilityState={{ selected }}
+      accessibilityLabel={label}
+    >
+      {selected ? (
+        <View style={[styles.segmentBar, { backgroundColor: colors.primary }]} />
+      ) : null}
+      <Text
+        style={[styles.segmentLabel, { color: selected ? colors.text : colors.textMuted }]}
+        numberOfLines={1}
+      >
+        {label}
+      </Text>
+    </Press>
+  );
+}
 
 export default function SettingsScreen() {
-  const styles = useThemedStyles(baseStyles);
-  const { colors } = useTheme();
+  const colors = useDesign();
 
   const {
     config,
@@ -56,17 +125,19 @@ export default function SettingsScreen() {
 
   const renderRow = (
     icon: ComponentProps<typeof Ionicons>['name'],
-    iconColor: string,
     label: string,
     trailing: ReactNode,
     onPress?: () => void,
-    deEmphasized?: boolean,
     last?: boolean,
   ) => {
     const content = (
-      <View style={[styles.row, last && styles.rowLast]}>
-        <Ionicons name={icon} size={20} color={iconColor} />
-        <Text style={[styles.rowLabel, deEmphasized && styles.rowLabelMuted]}>{label}</Text>
+      <View
+        style={[styles.row, { borderBottomColor: colors.line }, last && styles.rowLast]}
+      >
+        <Ionicons name={icon} size={designIcon.md} color={colors.textMuted} />
+        <Text style={[styles.rowLabel, { color: colors.textMuted }]} numberOfLines={1}>
+          {label}
+        </Text>
         <View style={styles.trailing}>{trailing}</View>
       </View>
     );
@@ -80,7 +151,12 @@ export default function SettingsScreen() {
           accessibilityLabel={label}
         >
           {content}
-          <Ionicons name="chevron-forward" size={18} color={colors.textTertiary} style={styles.chevron} />
+          <Ionicons
+            name="chevron-forward"
+            size={designIcon.md}
+            color={colors.textMuted}
+            style={styles.chevron}
+          />
         </Press>
       );
     }
@@ -93,170 +169,140 @@ export default function SettingsScreen() {
 
   return (
     <Screen>
-      <View style={styles.header}>
+      <View style={[styles.header, { borderBottomColor: colors.line }]}>
         <Press
           onPress={() => back()}
           style={styles.iconButton}
           accessibilityLabel="Voltar"
         >
-          <Ionicons name="chevron-back" size={24} color={colors.text} />
+          <Ionicons name="chevron-back" size={designIcon.lg} color={colors.text} />
         </Press>
-        <Text style={styles.headerTitle}>Opções</Text>
-        <View style={styles.iconButton} />
+        <Text style={[styles.headerTitle, { color: colors.text }]}>Opções</Text>
+        <View style={styles.spacer} />
       </View>
 
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         {!ready || !settingsReady ? (
-          <ActivityIndicator size="large" color={colors.textSecondary} />
+          <ActivityIndicator size="large" color={colors.textMuted} />
         ) : (
           <>
-            <Text style={styles.sectionLabel}>Notas</Text>
+            <Text style={[styles.sectionLabel, styles.sectionFirst, { color: colors.textMuted }]}>
+              Notas
+            </Text>
             {renderRow(
               'file-tray-full-outline',
-              colors.info,
               'Arquivadas',
-              <Text style={styles.trailingValue}>{archived}</Text>,
+              <Text style={[styles.rowNumber, { color: colors.text }]}>{archived}</Text>,
               () => push('/archived'),
             )}
             {renderRow(
               'trash-outline',
-              colors.warning,
               'Lixeira',
-              <Text style={styles.trailingValue}>{trashCount}</Text>,
+              <Text style={[styles.rowNumber, { color: colors.text }]}>{trashCount}</Text>,
               () => push('/trash'),
-              false,
               true,
             )}
 
-            <Text style={styles.sectionLabel}>Preferências</Text>
-            <View style={styles.rowBlock}>
-              <View style={styles.rowHead}>
-                <Ionicons name="color-palette-outline" size={20} color={colors.textSecondary} />
-                <Text style={styles.rowLabel}>Tema</Text>
-                <Text style={styles.trailingValue}>{themeLabel}</Text>
+            <Text style={[styles.sectionLabel, { color: colors.textMuted }]}>Preferências</Text>
+            <View style={[styles.block, { borderBottomColor: colors.line }]}>
+              <View style={styles.blockHead}>
+                <Ionicons name="color-palette-outline" size={designIcon.md} color={colors.textMuted} />
+                <Text style={[styles.rowLabel, { color: colors.textMuted }]}>Tema</Text>
+                <Text style={[styles.rowValue, { color: colors.text }]}>{themeLabel}</Text>
               </View>
-              <View style={styles.swatchGroup}>
-                {THEME_OPTIONS.map((option) => {
-                  const active = theme === option.name;
-                  const palette = THEMES[option.name].colors;
-                  return (
-                    <Press
-                      key={option.name}
-                      onPress={() => void setTheme(option.name)}
-                      style={[styles.swatchButton, active && styles.swatchButtonActive]}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: active }}
-                      accessibilityLabel={option.label}
-                    >
-                      <View
-                        style={[
-                          styles.swatch,
-                          { backgroundColor: palette.bg, borderColor: palette.borderStrong },
-                        ]}
-                      >
-                        <View style={[styles.swatchBar, { backgroundColor: palette.surface }]} />
-                        <View style={[styles.swatchLine, { backgroundColor: palette.text }]} />
-                        {active ? (
-                          <Ionicons name="checkmark" size={12} color={palette.accent} style={styles.swatchCheck} />
-                        ) : null}
-                      </View>
-                    </Press>
-                  );
-                })}
+              <View
+                style={[
+                  styles.segment,
+                  { backgroundColor: colors.surfaceAlt, borderColor: colors.line },
+                ]}
+              >
+                {THEME_OPTIONS.map((option) => (
+                  <SegmentItem
+                    key={option.name}
+                    label={option.label}
+                    selected={theme === option.name}
+                    onPress={() => void setTheme(option.name)}
+                  />
+                ))}
               </View>
             </View>
-            <View style={styles.rowBlock}>
-              <View style={styles.rowHead}>
-                <Ionicons name="swap-horizontal-outline" size={20} color={colors.textSecondary} />
-                <Text style={styles.rowLabel}>Arrastar para o lado</Text>
-                <Text style={styles.trailingValue}>
+            <View style={[styles.block, { borderBottomColor: colors.line }]}>
+              <View style={styles.blockHead}>
+                <Ionicons name="swap-horizontal-outline" size={designIcon.md} color={colors.textMuted} />
+                <Text style={[styles.rowLabel, { color: colors.textMuted }]}>
+                  Arrastar para o lado
+                </Text>
+                <Text style={[styles.rowValue, { color: colors.text }]}>
                   {swipeAction === 'archive' ? 'Arquivar' : 'Apagar'}
                 </Text>
               </View>
-              <View style={styles.segment}>
-                <Press
+              <View
+                style={[
+                  styles.segment,
+                  { backgroundColor: colors.surfaceAlt, borderColor: colors.line },
+                ]}
+              >
+                <SegmentItem
+                  label="Apagar"
+                  selected={swipeAction === 'delete'}
                   onPress={() => void setSwipeAction('delete')}
-                  style={[styles.segmentItem, swipeAction === 'delete' && styles.segmentActive]}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: swipeAction === 'delete' }}
-                  accessibilityLabel="Apagar"
-                >
-                  <Text style={[styles.segmentText, swipeAction === 'delete' && styles.segmentTextActive]}>
-                    Apagar
-                  </Text>
-                </Press>
-                <Press
+                />
+                <SegmentItem
+                  label="Arquivar"
+                  selected={swipeAction === 'archive'}
                   onPress={() => void setSwipeAction('archive')}
-                  style={[styles.segmentItem, swipeAction === 'archive' && styles.segmentActive]}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: swipeAction === 'archive' }}
-                  accessibilityLabel="Arquivar"
-                >
-                  <Text style={[styles.segmentText, swipeAction === 'archive' && styles.segmentTextActive]}>
-                    Arquivar
-                  </Text>
-                </Press>
+                />
               </View>
             </View>
-            <Text style={styles.sectionLabel}>Processamento</Text>
+
+            <Text style={[styles.sectionLabel, { color: colors.textMuted }]}>Processamento</Text>
             {renderRow(
               'mic-outline',
-              transcriptionPlace === 'server' ? colors.info : colors.textSecondary,
               'Transcrição',
-              <Text style={styles.trailingValue}>{placeLabel(transcriptionPlace)}</Text>,
+              <Text style={[styles.rowValue, { color: colors.text }]}>
+                {placeLabel(transcriptionPlace)}
+              </Text>,
               () => push('/processing'),
             )}
             {renderRow(
               'sparkles-outline',
-              analysisPlace === 'server' ? colors.info : colors.textSecondary,
               'Análise',
-              <Text style={styles.trailingValue}>{placeLabel(analysisPlace)}</Text>,
+              <Text style={[styles.rowValue, { color: colors.text }]}>
+                {placeLabel(analysisPlace)}
+              </Text>,
               () => push('/processing'),
-              false,
               true,
             )}
 
-            <Text style={styles.sectionLabel}>Sistema</Text>
+            <Text style={[styles.sectionLabel, { color: colors.textMuted }]}>Sistema</Text>
             {renderRow(
               'cloud-outline',
-              config ? colors.success : colors.warning,
               'Servidor',
-              <Text style={[styles.trailingValue, { color: config ? colors.success : colors.warning }]}>
-                {config ? 'Conectado' : 'Não configurado'}
-              </Text>,
+              <StatusChip
+                label={config ? 'Conectado' : 'Não configurado'}
+                tone={config ? 'success' : 'warning'}
+              />,
               () => push('/server'),
-              false,
-              false,
             )}
             {renderRow(
               'save-outline',
-              colors.info,
               'Armazenamento',
               null,
               () => push('/storage'),
             )}
             {renderRow(
               'cloud-download-outline',
-              colors.info,
               'Backup local',
               null,
               () => push('/backup'),
             )}
             {renderRow(
               'logo-google',
-              colors.textSecondary,
               'Google Drive',
               drive.status === 'connected' ? (
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                  <View
-                    style={{
-                      width: 6,
-                      height: 6,
-                      borderRadius: 3,
-                      backgroundColor: colors.success,
-                    }}
-                  />
-                  <Text style={styles.trailingValue}>
+                <View style={styles.driveState}>
+                  <View style={[styles.stateDot, { backgroundColor: colors.success }]} />
+                  <Text style={[styles.rowValue, { color: colors.text }]}>
                     {drive.summary && drive.summary.notes > 0
                       ? `${drive.summary.notes} notas`
                       : drive.summary
@@ -265,41 +311,38 @@ export default function SettingsScreen() {
                   </Text>
                 </View>
               ) : drive.status === 'expired' ? (
-                <Text style={[styles.trailingValue, { color: colors.warning }]}>
-                  Sessão vencida
-                </Text>
+                <StatusChip label="Sessão vencida" tone="danger" />
               ) : drive.configured && drive.status !== 'unsupported' ? (
-                <Text style={styles.trailingValue}>Não conectado</Text>
+                <Text style={[styles.rowValueMuted, { color: colors.textMuted }]}>
+                  Não conectado
+                </Text>
               ) : (
-                <Text style={styles.trailingValue}>Indisponível</Text>
+                <Text style={[styles.rowValueMuted, { color: colors.textMuted }]}>
+                  Indisponível
+                </Text>
               ),
               () => push('/drive'),
             )}
             {renderRow(
               'mic-circle-outline',
-              colors.info,
               'Modelos no aparelho',
               null,
               () => push('/transcription'),
             )}
             {renderRow(
               'stats-chart-outline',
-              colors.info,
               'Painel',
               null,
               () => push('/dashboard'),
-              false,
               true,
             )}
 
-            <Text style={styles.sectionLabel}>Avançado</Text>
+            <Text style={[styles.sectionLabel, { color: colors.textMuted }]}>Avançado</Text>
             {renderRow(
               'pulse-outline',
-              colors.textSecondary,
               'Diagnóstico',
               null,
               () => push('/diagnostics'),
-              true,
               true,
             )}
           </>
@@ -309,88 +352,150 @@ export default function SettingsScreen() {
   );
 }
 
-const baseStyles = defineStyles({
+const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-  },
-  iconButton: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
-  headerTitle: { color: baseColors.text, fontSize: fontSize.lg, fontWeight: '700' },
-  content: { padding: spacing.xl, gap: spacing.xs },
-  sectionLabel: {
-    color: baseColors.textTertiary,
-    fontSize: fontSize.xs,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-    letterSpacing: 0.6,
-    marginTop: spacing.lg,
-    marginBottom: spacing.xs,
-  },
-  rowLine: { flexDirection: 'row', alignItems: 'center' },
-  rowBlock: {
-    paddingVertical: spacing.sm,
-    gap: spacing.sm,
+    height: designRow.touch,
+    paddingHorizontal: designSpace.s16,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: baseColors.border,
   },
-  rowHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 32 },
-  rowLast: { borderBottomWidth: 0 },
+  iconButton: {
+    width: designRow.touch,
+    height: designRow.touch,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginStart: -designSpace.s12,
+  },
+  spacer: { width: designRow.touch, height: designRow.touch },
+  headerTitle: {
+    flex: 1,
+    fontFamily: designFont.semibold,
+    fontSize: designType.title.size,
+    lineHeight: Math.round(designType.title.size * designType.title.lineHeight),
+    letterSpacing: designType.title.letterSpacing,
+    fontWeight: 'normal',
+    textAlign: 'center',
+  },
+  content: {
+    flexGrow: 1,
+    paddingHorizontal: designSpace.s16,
+    paddingBottom: designSpace.s16,
+  },
+  sectionLabel: {
+    marginTop: designSpace.s24,
+    marginBottom: designSpace.s6,
+    fontSize: designType.label.size,
+    lineHeight: Math.round(designType.label.size * designType.label.lineHeight),
+    letterSpacing: designType.label.letterSpacing,
+    fontWeight: '500',
+    textTransform: 'uppercase',
+  },
+  sectionFirst: { marginTop: designSpace.s8 },
+  rowLine: { flexDirection: 'row', alignItems: 'center' },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.md,
-    minHeight: 44,
-    paddingVertical: spacing.sm,
+    gap: designSpace.s8,
+    minHeight: designRow.touch,
+    paddingVertical: designSpace.s6,
     flex: 1,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: baseColors.border,
   },
-  rowLabel: { color: baseColors.text, fontSize: fontSize.md, fontWeight: '600', flex: 1 },
-  rowLabelMuted: { color: baseColors.textSecondary },
-  trailing: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  trailingValue: {
-    color: baseColors.textTertiary,
-    fontSize: fontSize.sm,
-    fontWeight: '600',
-    fontVariantNumeric: 'tabular-nums',
+  rowLast: { borderBottomWidth: 0 },
+  rowLabel: {
+    flex: 1,
+    fontSize: designType.mono.size,
+    lineHeight: Math.ceil(designType.mono.size * 1.3),
+    letterSpacing: designType.body.letterSpacing,
   },
-  chevron: { marginLeft: spacing.sm },
-  swatchGroup: { flexDirection: 'row', gap: spacing.sm, marginLeft: 'auto' },
-  swatchButton: {
-    padding: 2,
-    borderRadius: radius.sm,
-    borderWidth: 2,
-    borderColor: 'transparent',
+  rowValue: {
+    fontSize: designType.body.size,
+    lineHeight: Math.round(designType.body.size * designType.body.lineHeight),
+    letterSpacing: designType.body.letterSpacing,
+    flexShrink: 1,
+    textAlign: 'right',
   },
-  swatchButtonActive: { borderColor: baseColors.accent },
-  swatchCheck: { position: 'absolute', right: 2, bottom: 1 },
-  swatch: {
-    width: 28,
-    height: 20,
-    borderRadius: radius.sm,
-    borderWidth: StyleSheet.hairlineWidth,
-    padding: 3,
-    justifyContent: 'space-between',
+  rowValueMuted: {
+    fontSize: designType.body.size,
+    lineHeight: Math.round(designType.body.size * designType.body.lineHeight),
+    letterSpacing: designType.body.letterSpacing,
+    flexShrink: 1,
+    textAlign: 'right',
   },
-  swatchBar: { height: 3, borderRadius: 2, width: '70%' },
-  swatchLine: { height: 2, borderRadius: 2, width: '50%' },
+  rowNumber: {
+    fontFamily: designFont.monoStack,
+    fontSize: designType.mono.size,
+    lineHeight: Math.ceil(designType.mono.size * 1.3),
+    letterSpacing: designType.mono.letterSpacing,
+    fontVariant: ['tabular-nums'],
+    textAlign: 'right',
+  },
+  trailing: { flexDirection: 'row', alignItems: 'center', gap: designSpace.s6 },
+  chevron: { marginLeft: designSpace.s4 },
+  block: {
+    gap: designSpace.s6,
+    paddingBottom: designSpace.s8,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  blockHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: designSpace.s8,
+    minHeight: designRow.touch,
+  },
   segment: {
     flexDirection: 'row',
-    backgroundColor: baseColors.bgElevated,
-    borderRadius: radius.pill,
-    padding: 3,
-    gap: 3,
+    gap: designSpace.s2,
+    padding: designSpace.s2,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: designRadius.control,
   },
-  segmentItem: { flex: 1, alignItems: 'center', paddingVertical: spacing.sm, borderRadius: radius.pill, minWidth: 60 },
-  segmentActive: { backgroundColor: baseColors.accent },
-  segmentText: { color: baseColors.textSecondary, fontSize: fontSize.sm, fontWeight: '600' },
-  segmentTextActive: { color: baseColors.onAccent },
-  processingBlock: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: baseColors.border,
-    paddingTop: spacing.sm,
+  segmentItem: {
+    flex: 1,
+    height: designControl.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: designRadius.control,
+    overflow: 'hidden',
+  },
+  segmentBar: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    bottom: 0,
+    width: designState.bar,
+  },
+  segmentLabel: {
+    fontSize: designType.label.size,
+    lineHeight: Math.round(designType.label.size * designType.label.lineHeight),
+    letterSpacing: designType.label.letterSpacing,
+    fontWeight: '500',
+    textTransform: 'uppercase',
+  },
+  chip: {
+    height: designChip.height,
+    borderRadius: designChip.radius,
+    borderWidth: designFocus.width,
+    paddingHorizontal: designSpace.s8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  chipLabel: {
+    fontSize: designType.label.size,
+    lineHeight: Math.round(designType.label.size * designType.label.lineHeight),
+    letterSpacing: designType.label.letterSpacing,
+    fontWeight: '500',
+    textTransform: 'uppercase',
+  },
+  driveState: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: designSpace.s6,
+  },
+  stateDot: {
+    width: designMark.size,
+    height: designMark.size,
+    borderRadius: designMark.size / 2,
   },
 });
