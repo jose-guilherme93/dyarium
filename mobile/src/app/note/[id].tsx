@@ -30,6 +30,9 @@ import type { NoteBodyHandle } from '@/components/noteBodyTypes';
 import { NoteMetaRow } from '@/components/NoteMetaRow';
 import { AnalysisView } from '@/components/AnalysisView';
 import { NoteMenu, type NoteProperty } from '@/components/NoteMenu';
+import { NoteProperties } from '@/components/NoteProperties';
+import { buildNoteHistory, type NoteEdit } from '@/core/noteHistory';
+import { loadNoteRevisions } from '@/services/entries';
 import { NotebookPicker } from '@/components/NotebookPicker';
 import { TagPicker } from '@/components/TagPicker';
 import { ProcessingSheet } from '@/components/ProcessingSheet';
@@ -404,6 +407,10 @@ export default function NoteScreen() {
   const [imageLoading, setImageLoading] = useState<Record<string, boolean>>({});
   const [notebookPickerOpen, setNotebookPickerOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [propertiesOpen, setPropertiesOpen] = useState(false);
+  const [historyEdits, setHistoryEdits] = useState<NoteEdit[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState<string | undefined>(undefined);
   const [analysisOpen, setAnalysisOpen] = useState(false);
   const [processingOpen, setProcessingOpen] = useState(false);
   const [chapterReading, setChapterReading] = useState(() => chapterPaginable);
@@ -1856,6 +1863,27 @@ export default function NoteScreen() {
   // na tela. Sem isso os campos "Palavras" e "Caracteres" ficavam em "..." para
   // sempre. O trabalho sai do caminho da animacao.
   useEffect(() => {
+    if (!propertiesOpen || !noteId) return undefined;
+    let alive = true;
+    setHistoryLoading(true);
+    setHistoryError(undefined);
+    void loadNoteRevisions(noteId)
+      .then((revisions) => {
+        if (!alive) return;
+        setHistoryEdits(buildNoteHistory(revisions, bodyRef.current || '', new Date().toISOString()));
+      })
+      .catch(() => {
+        if (alive) setHistoryError('sem histórico agora');
+      })
+      .finally(() => {
+        if (alive) setHistoryLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [propertiesOpen, noteId]);
+
+  useEffect(() => {
     if (!menuOpen) return undefined;
     let alive = true;
     const timer = setTimeout(() => {
@@ -2771,6 +2799,35 @@ export default function NoteScreen() {
             setMenuOpen(false);
             void handleShare();
           }}
+          onOpenProperties={() => {
+            setMenuOpen(false);
+            setPropertiesOpen(true);
+          }}
+        />
+      ) : null}
+
+      {propertiesOpen ? (
+        <NoteProperties
+          visible
+          title={title.trim() || note.title}
+          dateText={noteDateText}
+          words={menuStats ? menuStats.words : null}
+          minutes={menuStats ? Math.max(1, Math.round(menuStats.words / 200)) : null}
+          analysis={analysisView}
+          notebookName={notebookName}
+          authorLabel={noteAuthorLabel}
+          tags={noteTags}
+          details={properties.filter((item) =>
+            ['Criada em', 'Importada em', 'Origem', 'Caracteres', 'Tamanho', 'Status'].includes(
+              item.label,
+            ),
+          )}
+          history={historyEdits}
+          historyLoading={historyLoading}
+          historyError={historyError}
+          onClose={() => setPropertiesOpen(false)}
+          onOpenNotebook={() => setNotebookPickerOpen(true)}
+          onOpenTags={() => setTagPickerOpen(true)}
         />
       ) : null}
 

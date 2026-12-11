@@ -36,6 +36,7 @@ interface NoteMenuProps {
   onChangeTypography(next: NoteTypography): void;
   onClose(): void;
   onShare(): void;
+  onOpenProperties?(): void;
   /** Caderno de projetos (MCP): libera o ajuste de resumo do projeto. */
   mcp?: boolean;
   isMcp?: boolean;
@@ -121,6 +122,7 @@ export function NoteMenu({
   onChangeTypography,
   onClose,
   onShare,
+  onOpenProperties,
   mcp = false,
   isMcp = false,
   project = false,
@@ -170,6 +172,17 @@ export function NoteMenu({
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
+          {onOpenProperties ? (
+            <Press
+              style={styles.action}
+              onPress={onOpenProperties}
+              accessibilityLabel="Propriedades da nota"
+            >
+              <Ionicons name="document-text-outline" size={19} color={colors.text} />
+              <Text style={styles.actionText}>Propriedades</Text>
+            </Press>
+          ) : null}
+
           <Press style={styles.action} onPress={onShare} accessibilityLabel="Compartilhar nota">
             <Ionicons name="share-outline" size={19} color={colors.text} />
             <Text style={styles.actionText}>Compartilhar nota</Text>
