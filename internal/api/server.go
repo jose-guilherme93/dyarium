@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/joseti/dyarium/internal/analyze"
 	"github.com/joseti/dyarium/internal/config"
@@ -487,10 +488,51 @@ func appendVary(header http.Header, value string) {
 	header.Add("Vary", value)
 }
 
+// countWriter guarda status e bytes da resposta para o log de requisicao.
+// `Flush` e repassado porque o stream de eventos (SSE) depende disso.
+type countWriter struct {
+	http.ResponseWriter
+	status int
+	bytes  int64
+}
+
+func (w *countWriter) WriteHeader(status int) {
+	if w.status != 0 {
+		return
+	}
+	w.status = status
+	w.ResponseWriter.WriteHeader(status)
+}
+
+func (w *countWriter) Write(body []byte) (int, error) {
+	if w.status == 0 {
+		w.status = http.StatusOK
+	}
+	written, err := w.ResponseWriter.Write(body)
+	w.bytes += int64(written)
+	return written, err
+}
+
+func (w *countWriter) Flush() {
+	if flusher, ok := w.ResponseWriter.(http.Flusher); ok {
+		flusher.Flush()
+	}
+}
+
 func (s *Server) withLogging(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		s.deps.Logger.Info("http", "method", r.Method, "path", r.URL.Path)
-		next.ServeHTTP(w, r)
+		started := time.Now()
+		tracked := &countWriter{ResponseWriter: w}
+		next.ServeHTTP(tracked, r)
+		// bytes e status no log: sem eles, "abrir uma nota baixou 1,5 MB" nao
+		// tinha como ser visto no servidor.
+		s.deps.Logger.Info("http",
+			"method", r.Method,
+			"path", r.URL.Path,
+			"status", tracked.status,
+			"bytes", tracked.bytes,
+			"ms", time.Since(started).Milliseconds(),
+		)
 	})
 }
 

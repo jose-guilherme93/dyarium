@@ -19,6 +19,7 @@ const mockLoadServerConfig = jest.fn();
 const mockEmitRecording = jest.fn();
 const mockNotify = jest.fn();
 const mockGetTranscriptSyncAt = jest.fn<Promise<string | null>, [string]>();
+const mockLoadMarkers = jest.fn<Promise<Map<string, string>>, []>();
 const mockSetTranscriptSyncAt = jest.fn<Promise<void>, [string, string]>();
 const mockTrackServer = jest.fn();
 const mockFinishServer = jest.fn();
@@ -29,6 +30,7 @@ jest.mock('../db', () => ({
   getRecording: (...args: [string]) => mockGetRecording(...args),
   upsertRecording: (...args: [Recording]) => mockUpsertRecording(...args),
   getTranscriptSyncAt: (...args: [string]) => mockGetTranscriptSyncAt(...args),
+  loadTranscriptSyncMarkers: () => mockLoadMarkers(),
   setTranscriptSyncAt: (...args: [string, string]) => mockSetTranscriptSyncAt(...args),
 }));
 
@@ -263,6 +265,7 @@ describe('syncServerTranscripts', () => {
     jest.clearAllMocks();
     mockLoadServerConfig.mockResolvedValue({ baseUrl: 'https://dyarium.test', token: 't' });
     mockGetTranscriptSyncAt.mockResolvedValue(null);
+    mockLoadMarkers.mockResolvedValue(new Map());
     mockSetTranscriptSyncAt.mockResolvedValue(undefined);
     mockUpsertRecording.mockResolvedValue(undefined);
   });
@@ -283,7 +286,7 @@ describe('syncServerTranscripts', () => {
   });
 
   it('nao busca de novo quando o sinal e o mesmo', async () => {
-    mockGetTranscriptSyncAt.mockResolvedValue(serverEntry.transcript_at);
+    mockLoadMarkers.mockResolvedValue(new Map([['e1', serverEntry.transcript_at]]));
 
     await expect(syncServerTranscripts([serverEntry], [recording])).resolves.toBe(0);
     expect(mockGetTranscript).not.toHaveBeenCalled();
@@ -298,8 +301,6 @@ describe('syncServerTranscripts', () => {
   });
 
   it('copia local sem marcador e carimbada sem baixar de novo', async () => {
-    mockGetTranscriptSyncAt.mockResolvedValue(null);
-
     await expect(
       syncServerTranscripts(
         [serverEntry],
@@ -319,7 +320,7 @@ describe('syncServerTranscripts', () => {
   });
 
   it('marcador antigo com copia local ainda busca a versao nova do servidor', async () => {
-    mockGetTranscriptSyncAt.mockResolvedValue('2026-10-20T10:30:00.000Z');
+    mockLoadMarkers.mockResolvedValue(new Map([['e1', '2026-10-20T10:30:00.000Z']]));
     mockGetTranscript.mockResolvedValue({
       model: 'whisper',
       language: 'pt',
@@ -346,6 +347,27 @@ describe('syncServerTranscripts', () => {
     mockGetTranscript.mockRejectedValue(new Error('network'));
     await syncServerTranscripts([serverEntry], [recording]);
     expect(mockSetTranscriptSyncAt).not.toHaveBeenCalled();
+  });
+
+  it('le os marcadores uma vez para a biblioteca inteira', async () => {
+    mockGetTranscript.mockResolvedValue({
+      model: 'whisper',
+      language: 'pt',
+      text: 'texto do servidor',
+      segments: [],
+    });
+    const entries = [
+      serverEntry,
+      { ...serverEntry, id: 'e2', transcript_at: '2026-10-20T11:05:00.000Z' },
+    ];
+
+    await syncServerTranscripts(entries, [
+      recording,
+      { ...recording, id: 'r2', entryId: 'e2' },
+    ]);
+
+    expect(mockLoadMarkers).toHaveBeenCalledTimes(1);
+    expect(mockGetTranscript).toHaveBeenCalledTimes(2);
   });
 });
 

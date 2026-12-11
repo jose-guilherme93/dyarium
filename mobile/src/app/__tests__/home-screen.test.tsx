@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { StyleSheet } from 'react-native';
+import { FlatList, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import type { Notebook } from '@/core/notebooks';
@@ -208,6 +208,24 @@ beforeEach(() => {
 });
 
 describe('home misturada (Recentes)', () => {
+  it('deixa a virtualizacao montar poucas linhas, sem recortar celulas', async () => {
+    mockRecordings = Array.from({ length: 90 }, (_, index) =>
+      rec(`n${String(index).padStart(2, '0')}`, {
+        notebookId: 'notas-ao-acaso',
+        title: `n${String(index).padStart(2, '0')}`,
+        text: 'texto',
+        recordedAt: new Date(Date.UTC(2026, 10, 30, 12, 0, index)).toISOString(),
+      }),
+    );
+
+    await renderScreen();
+
+    const list = screen.UNSAFE_getByType(FlatList);
+    expect(list.props.initialNumToRender).toBe(10);
+    expect(list.props.removeClippedSubviews).toBe(false);
+    expect(list.props.data.length).toBeGreaterThanOrEqual(90);
+  });
+
   it('mostra nota, livro e projeto na mesma lista', async () => {
     mockRecordings = fullSet();
     await renderScreen();
@@ -282,10 +300,19 @@ describe('home misturada (Recentes)', () => {
     fireEvent.press(screen.getByLabelText('Nova nota de áudio'));
     await drain();
     expect(mockStartRecording).toHaveBeenCalledTimes(1);
-    expect(mockPush).toHaveBeenLastCalledWith({
-      pathname: '/record',
-      params: { noteId: 'draft', from: 'home' },
-    });
+    // A tela entra antes da escrita no banco: o id nasce aqui e o rascunho e
+    // persistido com ele em seguida.
+    const audioPush = mockPush.mock.calls.at(-1)?.[0] as {
+      pathname: string;
+      params: { noteId: string; from: string };
+    };
+    expect(audioPush.pathname).toBe('/record');
+    expect(audioPush.params.from).toBe('home');
+    expect(audioPush.params.noteId).toMatch(/^note_/);
+    expect(mockCreateDraftNote).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ id: audioPush.params.noteId }),
+    );
 
     fireEvent.press(screen.getByLabelText('Nova nota de texto'));
     await drain();

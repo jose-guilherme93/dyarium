@@ -268,6 +268,8 @@ export interface Prefs {
   transcriptionModel?: string;
   /** Idioma da transcricao (pt fixo ou detectar). */
   transcriptionLanguage?: TranscriptionLanguage;
+  /** Transcrever enquanto grava (padrao: so depois de parar). */
+  liveTranscription?: boolean;
   /** Id do modelo de analise local escolhido. */
   analysisModel?: string;
   /** Menos threads na analise local: mais lento, menos CPU e bateria. */
@@ -334,6 +336,7 @@ const DEFAULT_PREFS: Prefs = {
   analysisOnlineModel: '',
   reviewTranscript: false,
   literalTranscript: false,
+  liveTranscription: false,
 };
 
 /**
@@ -408,6 +411,7 @@ export async function loadPrefs(): Promise<Prefs> {
           ? parsed.transcriptionModel
           : undefined,
       transcriptionLanguage: parsed.transcriptionLanguage === 'auto' ? 'auto' : 'pt',
+      liveTranscription: parsed.liveTranscription === true,
       analysisModel:
         typeof parsed.analysisModel === 'string' ? parsed.analysisModel : undefined,
       backupFolder: typeof parsed.backupFolder === 'string' ? parsed.backupFolder : undefined,

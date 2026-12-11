@@ -27,6 +27,12 @@ jest.mock('expo-audio', () => ({
 jest.mock('@/services/db', () => ({
   listRecordings: jest.fn(async () => []),
   upsertRecording: jest.fn(async () => undefined),
+  getRecording: jest.fn(async () => null),
+}));
+
+jest.mock('@/services/localTranscription', () => ({
+  startLiveTranscription: jest.fn(async () => undefined),
+  stopLiveTranscription: jest.fn(async () => undefined),
 }));
 
 jest.mock('@/services/files', () => ({

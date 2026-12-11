@@ -18,6 +18,10 @@ sem depender do servidor, mantendo um historico de meses e anos.
 - Transcricao em andamento (`transcriptStatus: pending`) nao sobe. Uma versao
   local com menos de 80% do texto que ja esta no servidor tambem nao substitui a
   completa.
+- Passada que falhou (`transcriptStatus: failed`) e terminal ate acao do
+  usuario: boot, volta ao primeiro plano e poll do servidor nao retentam
+  sozinhos. O card do audio mostra a falha e a atividade oferece "Tentar"; a
+  falha vai ao Sentry com motivo, motor e ponto da passada, sem id nem conteudo.
 - A analise e enxuta: metricas e listas, com **uma** frase de leitura por nota.
 - Tags sao tipadas: pessoa, lugar, tema e evento.
 - O historico usa a data da nota, nao a data da analise.

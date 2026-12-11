@@ -345,6 +345,34 @@ beforeEach(() => {
 });
 
 describe('abrir o cofre do Drive', () => {
+  it('nao baixa o retrato quando nada mudou no Drive', async () => {
+    mockLocal.notes.set('n1', recording({ title: 'local' }));
+
+    await openDriveVault();
+    mockStore.downloads.length = 0;
+
+    const second = await openDriveVault({ skipUnchanged: true });
+
+    expect(second.unchanged).toBe(true);
+    expect(mockStore.downloads).toEqual([]);
+  });
+
+  it('envio local reutiliza o retrato e nao baixa state.enc de novo', async () => {
+    mockLocal.notes.set('n1', recording({ title: 'local' }));
+    await openDriveVault();
+    mockStore.downloads.length = 0;
+    mockStore.puts.length = 0;
+
+    const second = await openDriveVault({
+      apply: false,
+      reuseRemoteIfUnchanged: true,
+    });
+
+    expect(second.pushed).toBeTruthy();
+    expect(mockStore.downloads).toEqual(['key.txt']);
+    expect(mockStore.puts.some((put) => put.name === 'state.enc')).toBe(true);
+  });
+
   it('restaura a nota remota mais nova, preserva a local e sobe a uniao', async () => {
     mockLocal.notes.set('n1', recording({ title: 'local antigo' }));
     mockLocal.notes.set('n2', recording({ id: 'n2', title: 'local novo', updatedAt: '2026-11-23T00:00:00.000Z' }));

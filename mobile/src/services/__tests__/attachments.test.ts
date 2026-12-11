@@ -1,5 +1,7 @@
 const mockFiles = new Set<string>();
 const mockList = jest.fn();
+const mockDownloads: string[] = [];
+const mockFetch = jest.fn();
 
 jest.mock('expo-file-system', () => {
   class MockFile {
@@ -12,6 +14,23 @@ jest.mock('expo-file-system', () => {
 
     get exists(): boolean {
       return mockFiles.has(this.uri);
+    }
+
+    get size(): number {
+      return 100;
+    }
+
+    delete(): void {
+      mockFiles.delete(this.uri);
+    }
+
+    static async downloadFileAsync(
+      _url: string,
+      destination: { uri: string },
+    ): Promise<MockFile> {
+      mockDownloads.push(destination.uri);
+      mockFiles.add(destination.uri);
+      return new MockFile(destination.uri);
     }
   }
 
@@ -51,6 +70,7 @@ jest.mock('../files', () => ({
 
 jest.mock('../secure', () => ({
   loadServerConfig: jest.fn(),
+  loadServers: async () => [{ baseUrl: 'https://srv.test', token: 't' }],
 }));
 
 type AttachmentsModule = typeof import('../attachments');
@@ -60,6 +80,17 @@ describe('attachments', () => {
   beforeEach(() => {
     mockFiles.clear();
     mockList.mockClear();
+    mockDownloads.length = 0;
+    mockFetch.mockReset();
+    globalThis.fetch = mockFetch as unknown as typeof fetch;
+    mockFetch.mockResolvedValue({
+      ok: true,
+      status: 200,
+      headers: {
+        get: (name: string) =>
+          name.toLowerCase() === 'content-type' ? 'application/octet-stream' : null,
+      },
+    });
     jest.resetModules();
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     attachments = require('../attachments') as AttachmentsModule;
@@ -98,6 +129,23 @@ describe('attachments', () => {
       'file:///cache/attachments/audio1.aac',
     );
     expect(mockList).not.toHaveBeenCalled();
+  });
+
+  it('baixa tipos desconhecidos como .bin e reusa o cache', async () => {
+    const first = await attachments.attachmentUri('bin1');
+
+    expect(first).toBe('file:///cache/attachments/bin1.bin');
+    expect(mockDownloads).toEqual(['file:///cache/attachments/bin1.bin']);
+    expect(mockFetch).toHaveBeenCalledTimes(1); // so o HEAD; o corpo e nativo
+    expect(mockFetch).toHaveBeenCalledWith(
+      'https://srv.test/api/v1/attachments/bin1',
+      expect.objectContaining({ method: 'HEAD' }),
+    );
+
+    const second = await attachments.attachmentUri('bin1');
+    expect(second).toBe(first);
+    expect(mockDownloads).toHaveLength(1);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
   });
 
   it('estima o Content-Type do audio pela extensao', () => {

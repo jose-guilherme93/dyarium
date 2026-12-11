@@ -1,44 +1,13 @@
-# Configuracao do pnpm para este pacote.
-# unrs-resolver (usado pelo eslint) compila um binario nativo; permitimos o build.
+# Scripts de build das dependencias nativas. O whisper.rn baixa as libs
+# pre-compiladas no postinstall; sem liberar, o APK sai sem as .so do motor.
 allowBuilds:
-  '@sentry/cli': false
+  '@sentry/cli': true
   '@shopify/react-native-skia': true
   llama.rn: true
   unrs-resolver: true
-minimumReleaseAgeExclude:
-  - '@10play/tentap-editor@1.1.0'
-# O editor fixa versoes antigas do Tiptap/DOMPurify com ReDoS e bypass de
-# sanitizacao. As correcoes sao compativeis dentro da mesma major; o pacote
-# nativo continua o 1.1.1 com o patch local de layout.
-overrides:
-  '@tiptap/core': 3.31.3
-  '@tiptap/pm': 3.31.3
-  '@tiptap/react': 3.31.3
-  '@tiptap/extensions': 3.31.3
-  '@tiptap/extension-blockquote': 3.31.3
-  '@tiptap/extension-bold': 3.31.3
-  '@tiptap/extension-code': 3.31.3
-  '@tiptap/extension-document': 3.31.3
-  '@tiptap/extension-heading': 3.31.3
-  '@tiptap/extension-history': 3.31.3
-  '@tiptap/extension-image': 3.31.3
-  '@tiptap/extension-italic': 3.31.3
-  '@tiptap/extension-link': 3.31.3
-  '@tiptap/extension-list': 3.31.3
-  '@tiptap/extension-paragraph': 3.31.3
-  '@tiptap/extension-strike': 3.31.3
-  '@tiptap/extension-text': 3.31.3
-  '@tiptap/extension-text-align': 3.31.3
-  '@tiptap/extension-underline': 3.31.3
-  dompurify: 3.5.1
-  # Dependencias do CLI do Expo (nao vao no bundle do aparelho), mas ficam
-  # marcadas como producao porque o expo e dependencia do app.
-  cross-spawn: 7.1.2
-  decode-uri-component: 0.5.1
-  node-forge: 1.4.4
-  terser: 5.51.3
-  'ws@^7': 7.5.14
-  'ws@>=8': 8.23.1
+  whisper.rn: true
+# Patches locais de codigo nativo: sem esta declaracao o pnpm nao aplica o
+# patch no install e os bugs voltam so no build nativo (editor e audio).
 patchedDependencies:
   expo-audio@57.0.5: patches/expo-audio@57.0.5.patch
   react-native-enriched-html@1.1.1: patches/react-native-enriched-html@1.1.1.patch

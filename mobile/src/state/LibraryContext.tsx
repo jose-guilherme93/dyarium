@@ -10,6 +10,7 @@ import {
 import { buildDraftNote, buildTextNote, noteHasContent } from '@/core/note';
 import { attachAudioToNote, audioRefFromPath, canFreeLocalAudio } from '@/core/noteAudio';
 import type { NoteInsertPosition } from '@/core/noteDocument';
+import { sameNoteContent } from '@/core/noteDocument';
 import { markQueued } from '@/core/queue';
 import { isUploadable, needsNoteSync, needsTranscript, type AuthorRole, type Recording, type SummaryDetail } from '@/core/types';
 import { bumpRender } from '@/dev/perf';
@@ -32,6 +33,7 @@ import { pushLocalAnalyses } from '@/services/analysis';
 import { isAnalysisModelInstalled } from '@/services/analysisModels';
 import { localAnalysisAvailable } from '@/services/localAnalysis';
 import { maybeTranscribeLocally, transcribePendingLocally } from '@/services/localTranscription';
+import { markSpan } from '@/services/trace';
 import { reviewRecording } from '@/services/transcriptReview';
 import { backgroundPaused } from '@/services/noteVisibility';
 import { pullServerEntries } from '@/services/pull';
@@ -86,7 +88,7 @@ interface LibraryValue {
     capture?: { sourceId: string; startMs: number };
   }): Promise<Recording>;
   /** Cria um rascunho vazio de nota (nao entra na fila ainda). */
-  createDraftNote(notebookId?: string): Promise<Recording>;
+  createDraftNote(notebookId?: string, prepared?: Recording): Promise<Recording>;
   /** Salva titulo/texto da nota (autosave). */
   updateNote(id: string, patch: { title?: string; text?: string }): Promise<void>;
   /**
@@ -191,15 +193,36 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     recordingsRef.current = recordings;
   }, [recordings]);
 
-  const refresh = useCallback(async () => {
+  const refreshInFlight = useRef<Promise<Recording[]> | null>(null);
+  /**
+   * Rascunhos criados no toque de gravar, antes da escrita terminar. O anexo
+   * do audio espera esta promessa: o banco pode estar ocupado por sync/analise
+   * e a nota ainda nao existir quando o usuario para a gravacao.
+   */
+  const pendingNoteWrites = useRef(new Map<string, Promise<void>>());
+  const refresh = useCallback(() => {
+    // Single-flight: a cadeia de boot chama refresh varias vezes em sequencia
+    // (kick, transcripts, push, pull). Sem isto cada uma relia 570 notas.
+    if (refreshInFlight.current) return refreshInFlight.current;
     bumpRender('refresh.called');
-    const list = await listRecordings();
-    // Reutiliza os itens inalterados: so o card que mudou re-renderiza.
-    // Devolve a lista ja mesclada, e nao a do banco: quem aquece cache com ela
-    // (o Painel de metricas) precisa dos mesmos objetos que vao ser desenhados.
-    const merged = mergeRecordings(recordingsRef.current, list);
-    setRecordings((prev) => (prev === recordingsRef.current ? merged : mergeRecordings(prev, list)));
-    return merged;
+    const task = (async () => {
+      const list = await listRecordings();
+      // Reutiliza os itens inalterados: so o card que mudou re-renderiza.
+      // Devolve a lista ja mesclada, e nao a do banco: quem aquece cache com ela
+      // (o Painel de metricas) precisa dos mesmos objetos que vao ser desenhados.
+      const merged = mergeRecordings(recordingsRef.current, list);
+      setRecordings((prev) =>
+        prev === recordingsRef.current ? merged : mergeRecordings(prev, list),
+      );
+      return merged;
+    })();
+    refreshInFlight.current = task;
+    task
+      .finally(() => {
+        if (refreshInFlight.current === task) refreshInFlight.current = null;
+      })
+      .catch(() => undefined);
+    return task;
   }, []);
 
   const refreshNotebooks = useCallback(async () => {
@@ -221,12 +244,21 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     return pushNotebooks()
       .then(refreshNotebooks)
       .catch(() => undefined)
-      .then(() => runUploadQueueOnce().then(refresh))
+      // A fila ja emite cada nota alterada por `observeUploads`; reler a
+      // biblioteca inteira aqui era o custo de sair de qualquer nota.
+      .then(() => runUploadQueueOnce())
       .catch(() => undefined);
-  }, [refresh, refreshNotebooks]);
+  }, [refreshNotebooks]);
 
   const readLibrary = useCallback(async () => {
+    const startedAt = Date.now();
     const [list, notebooksRead] = await Promise.all([listRecordings(), listNotebooks()]);
+    // A biblioteca inteira sai em duas consultas grandes; o numero de notas e
+    // cadernos diz se a lentidao escala com a biblioteca ou e fixa.
+    markSpan('library.load', 'db', startedAt, Date.now(), {
+      notas: list.length,
+      cadernos: notebooksRead.length,
+    });
     return { list, notebooks: notebooksRead };
   }, []);
 
@@ -296,7 +328,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     if (backgroundPaused()) return Promise.resolve();
     bumpRender('transcripts.called');
     return fetchTranscriptsOnce()
-      .then(refresh)
+      .then((changed) => (changed > 0 ? refresh() : undefined))
       .catch(() => undefined);
   }, [refresh]);
 
@@ -309,10 +341,10 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     if (backgroundPaused()) return Promise.resolve();
     // O envio pode adotar a transcricao refeita no servidor: recarrega a lista
     // para o texto certo aparecer sem esperar o proximo ciclo.
-    return pushPendingTranscriptsOnce()
-      .then(refresh)
-      .catch(() => undefined);
-  }, [refresh]);
+    // Sem refresh aqui: a adocao de uma transcricao do servidor chega pelo
+    // pull de transcricoes; reler a biblioteca inteira a cada envio era caro.
+    return pushPendingTranscriptsOnce().catch(() => undefined);
+  }, []);
 
   // Uma revisao interrompida (app morto no meio) retoma no boot, como a
   // transcricao. Sem isso o chip ficava em "revisando" para sempre e o texto
@@ -330,6 +362,9 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       if (recording.transcriptOrigin === 'server') continue;
       if (!recording.transcriptSegments?.length) continue;
       if (!reviewNeedsResume(recording.transcriptReview, recording.transcriptOrigin)) continue;
+      // A nota pode ter aberto durante a leitura da lista: nao inicia llama
+      // com a tela na frente.
+      if (backgroundPaused()) return;
       try {
         await reviewRecording(recording, model, {
           literal: literalTranscript,
@@ -527,16 +562,26 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     [kick],
   );
 
-  const createDraftNote = useCallback(async (notebookId = DEFAULT_NOTEBOOK_ID) => {
+  const createDraftNote = useCallback(async (notebookId = DEFAULT_NOTEBOOK_ID, prepared?: Recording) => {
     // A nota nasce 100% local. A entrada no servidor e criada no envio (sync),
     // com o id temporal da nota — o app nao depende do servidor pra existir.
+    // `prepared` permite a tela de gravacao navegar antes desta escrita: o id
+    // ja existe e o microfone nao espera o SQLite para abrir a interface.
     const note = {
-      ...buildDraftNote({ id: newId('note_'), now: new Date() }),
+      ...(prepared ?? buildDraftNote({ id: newId('note_'), now: new Date() })),
       notebookId,
     };
-    await upsertRecording(note);
-    setRecordings((prev) => [note, ...prev]);
-    notifyLocalChange();
+    const write = (async () => {
+      await upsertRecording(note);
+      setRecordings((prev) => [note, ...prev]);
+      notifyLocalChange();
+    })();
+    pendingNoteWrites.current.set(note.id, write);
+    try {
+      await write;
+    } finally {
+      pendingNoteWrites.current.delete(note.id);
+    }
     return note;
   }, []);
 
@@ -544,14 +589,41 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     async (id: string, patch: { title?: string; text?: string }) => {
       // Update direcionado: o autosave nao pode ler e reescrever a linha inteira
       // (transcricao, segmentos e anexos) a cada pausa da digitacao.
+      const existing = recordingsRef.current.find((item) => item.id === id);
+      if (existing) {
+        const titleSame = patch.title === undefined || patch.title === existing.title;
+        const textSame =
+          patch.text === undefined ||
+          (existing.text !== undefined && sameNoteContent(patch.text, existing.text));
+        // O editor reemite o documento normalizado ao montar; gravar isso sem
+        // mudanca real acordava o auto-sync do Drive e baixava o cofre inteiro
+        // toda vez que uma nota era aberta.
+        if (titleSame && textSame) return;
+      }
       await updateRecordingNote(id, patch);
       notifyLocalChange();
+      // Mantem a copia em memoria igual ao que acabou de ser gravado, senao a
+      // proxima emissao identica volta a parecer uma edicao.
+      if (existing) {
+        recordingsRef.current = recordingsRef.current.map((item) =>
+          item.id === id
+            ? {
+                ...item,
+                ...(patch.title !== undefined ? { title: patch.title } : {}),
+                ...(patch.text !== undefined ? { text: patch.text } : {}),
+              }
+            : item,
+        );
+      }
     },
     [],
   );
 
   const attachAudio = useCallback(
     async (id: string, audio: Recording, at?: NoteInsertPosition | null) => {
+      // A tela de gravacao entra antes da escrita do rascunho; o audio so pode
+      // ser anexado depois que a linha existe.
+      await pendingNoteWrites.current.get(id)?.catch(() => undefined);
       const current = await getRecording(id);
       // A nota pode ter sido apagada enquanto a gravacao acontecia. Quem chama
       // precisa saber: sem isso o audio era descartado em silencio.

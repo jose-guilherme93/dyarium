@@ -363,6 +363,25 @@ não muda:    abrir e fechar não move o texto, a barra de edição nem os botõ
 ```
 
 ```
+tela:        propriedades da nota (app)
+mostra:      voltar e fechar, compartilhar, data em mono com palavras e minutos,
+             cartões Análise (origem, resumo, sentimento, medidor de
+             compreensão, temas e pessoas, Mapa, Analisar de novo, ver análise
+             completa), Organização (caderno, autor, tags), Letra (fonte,
+             tamanho, peso e amostra do texto real), Detalhes (gravada, criada, origem, palavras,
+             caracteres, tamanho, status) e Histórico
+             (criada em, última adição e uma linha por edição com hora,
+             contagem +N/−N e o diff de palavras adicionadas e removidas)
+estados:     sem análise, analisando, com análise, sem alterações, carregando
+             revisões, histórico curto e ver tudo, offline sem revisões
+não muda:    o ... do cabeçalho abre a ficha direto, como a barra de edição do
+             web; a análise e os ajustes de letra vivem nela, sem botão próprio
+             no cabeçalho; a ficha não altera o texto; a mesma ficha e o mesmo
+             histórico valem no web e no app, com o diff lido das revisões do
+             servidor
+```
+
+```
 tela:        lista de notas (web)
 mostra:      busca permanente, filtros Arquivadas/Tags/Recentes, selecionar,
              linhas de 44 com nome, prévia, data e menu da nota sempre visível,

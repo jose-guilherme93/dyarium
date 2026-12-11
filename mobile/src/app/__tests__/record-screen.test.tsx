@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { router } from 'expo-router';
 
 import type { Recording } from '@/core/types';
+import { maybeTranscribeLocally } from '@/services/localTranscription';
 import { setPendingInsert, takePendingInsert } from '@/services/noteInsert';
 import {
   enterInteractiveView,
@@ -57,6 +58,13 @@ jest.mock('expo-haptics', () => ({
 
 jest.mock('@/components/LiveWaveform', () => ({
   LiveWaveform: () => null,
+}));
+
+// A gravacao anexada a nota precisa disparar a transcricao sozinha; sem este
+// mock o teste carregaria whisper e nao veria a chamada.
+jest.mock('@/services/localTranscription', () => ({
+  maybeTranscribeLocally: jest.fn(async () => ({ status: 'skipped' })),
+  subscribeLiveTranscript: jest.fn(() => () => undefined),
 }));
 
 jest.mock('@/services/noteVisibility', () => ({
@@ -147,6 +155,8 @@ describe('tela de gravacao', () => {
     );
     expect(mockDeleteRow).toHaveBeenCalledWith('rec-1');
     expect(mockSubmitNote).toHaveBeenCalledWith('note-1');
+    // A nota que recebeu o audio transcreve sozinha, sem tocar em "Transcrever".
+    expect(maybeTranscribeLocally).toHaveBeenCalledWith('note-1');
     expect(router.replace).toHaveBeenCalledWith({
       pathname: '/note/[id]',
       params: { id: 'note-1' },

@@ -12,6 +12,7 @@ import {
 
 import { bumpRender } from '@/dev/perf';
 import { seekPlayer } from '@/services/playback';
+import { markSpan } from '@/services/trace';
 
 interface PlaybackValue {
   /** Player unico do app (nota e transcricao usam o mesmo audio). */
@@ -48,6 +49,7 @@ export function PlaybackProvider({ children }: { children: ReactNode }) {
 
   const playAt = useCallback(
     (uri: string, seconds: number) => {
+      const startedAt = Date.now();
       const changed = loadedRef.current !== uri;
       if (changed) {
         // So troca a fonte quando ela muda: recarregar o mesmo audio o jogaria
@@ -66,6 +68,9 @@ export function PlaybackProvider({ children }: { children: ReactNode }) {
       })
         .then(() => {
           if (player.isLoaded) openingRef.current = false;
+          // Do `replace` ate a fonte pronta para tocar: e o tempo que o usuario
+          // sente como "apertei play e nada aconteceu".
+          markSpan('audio.open', 'file', startedAt, Date.now(), { troca: changed ? 1 : 0 });
         })
         .catch(() => undefined);
     },

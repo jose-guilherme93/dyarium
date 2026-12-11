@@ -26,6 +26,8 @@ import {
   getAnalysisSyncAt,
   getAnalysisSyncAtEnv,
   getCachedAnalysis,
+  loadAnalysisCacheOrigins,
+  loadAnalysisSyncMarkers,
   listCachedAnalyses,
   saveCachedAnalyses,
   setAnalysisSyncAt,
@@ -96,38 +98,34 @@ export async function syncServerAnalyses(entries: ServerEntry[]): Promise<number
   if (!config) return 0;
   const api = new DyariumApi(config, doFetch);
   let imported = 0;
-  if (__DEV__) {
-    const comAnalise = entries.filter((entry) => Boolean(entry.analysis_at)).length;
-    console.warn('ana: entradas', entries.length, 'com analysis_at', comAnalise);
-  }
-  let marcados = 0;
-  let locais = 0;
   let falhas = 0;
   // Busca tudo primeiro e grava de uma vez: uma transacao por analise segurava
   // a conexao do SQLite por segundos e travava a leitura do mapa que abria.
   const pending: CachedAnalysis[] = [];
   const markers: { id: string; at: string }[] = [];
+  // Uma leitura para a biblioteca inteira: uma consulta por entrada virava
+  // milhares de idas ao SQLite na thread de JS a cada pull.
+  const marcadoresPorEntrada = await loadAnalysisSyncMarkers();
+  const origens = await loadAnalysisCacheOrigins();
 
   for (const entry of entries) {
     if (!entry.id || !entry.analysis_at) continue;
     const sourceAt = entry.analysis_at;
-    const last = await getAnalysisSyncAt(entry.id);
+    const last = marcadoresPorEntrada.get(entry.id) ?? null;
     if (last === sourceAt) {
-      marcados += 1;
       continue;
     }
 
     // Analise feita no aparelho vence: nao vale gastar rede nem sobrescrever.
-    const cached = await getCachedAnalysis(entry.id).catch(() => null);
-    if (cached?.origin === 'local') {
-      locais += 1;
+    const origem = origens.get(entry.id);
+    if (origem === 'local') {
       await setAnalysisSyncAt(entry.id, sourceAt);
       continue;
     }
     // Analise do servidor ja guardada, sem marcador (backup restaurado): a
     // copia local e a deste ambiente. Carimba em vez de baixar de novo; quando
     // `analysis_at` mudar, a versao nova e buscada normalmente.
-    if (!last && cached) {
+    if (!last && origem) {
       await setAnalysisSyncAt(entry.id, sourceAt);
       continue;
     }
@@ -171,7 +169,6 @@ export async function syncServerAnalyses(entries: ServerEntry[]): Promise<number
     }
     imported = pending.length;
   }
-  if (__DEV__) console.warn('ana: importadas', imported, 'marcadas', marcados, 'locais', locais, 'falhas', falhas);
   return imported;
 }
 

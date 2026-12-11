@@ -33,9 +33,9 @@ import { sha256Hex } from '@/core/sha256';
 import { uploadRecording } from '@/core/uploader';
 
 import { uploadFileIO, sessionDirectory } from './files';
-import { readLimitedResponse } from './httpBytes';
 import { loadServerConfig, loadServers } from './secure';
 import { fileSha256 } from './hash';
+import { markSpan } from './trace';
 
 /** Teto de memoria para um anexo baixado por inteiro (imagem ou audio). */
 export const MAX_ATTACHMENT_BYTES = 64 * 1024 * 1024;
@@ -43,8 +43,15 @@ export const MAX_ATTACHMENT_BYTES = 64 * 1024 * 1024;
 const doFetch = globalThis.fetch as unknown as FetchLike;
 
 function extensionOf(mime: string): string {
-  const ext = mime.split('/')[1]?.split(';')[0]?.trim().toLowerCase();
-  return ext === 'jpeg' ? 'jpg' : ext || 'jpg';
+  const clean = mime.split(';')[0]?.trim().toLowerCase() ?? '';
+  const known = EXTENSION_BY_TYPE[clean];
+  if (known) return known;
+  const ext = clean.split('/')[1]?.trim().toLowerCase();
+  if (ext === 'jpeg') return 'jpg';
+  // Tipo desconhecido (inclusive `application/octet-stream`) vira `bin`; sem
+  // isso o arquivo caia no cache com uma extensao que a busca nao conhecia e o
+  // mesmo anexo era baixado de novo a cada abertura da nota.
+  return ext && /^[a-z0-9]+$/.test(ext) ? ext : 'bin';
 }
 
 /** Salva a imagem na pasta da nota e devolve o nome do arquivo. */
@@ -141,8 +148,7 @@ export async function saveCachedAttachment(
     throw new Error('id de anexo invalido');
   }
   if (bytes.length === 0) throw new Error('anexo vazio');
-  const extension = EXTENSION_BY_TYPE[contentType.split(';')[0]?.trim().toLowerCase() ?? ''];
-  if (!extension) throw new Error('tipo de anexo desconhecido');
+  const extension = EXTENSION_BY_TYPE[contentType.split(';')[0]?.trim().toLowerCase() ?? ''] ?? 'bin';
 
   const dir = attachmentsDir();
   const destination = new File(dir, `${id}.${extension}`);
@@ -159,6 +165,7 @@ export async function saveCachedAttachment(
   }
   await temporary.move(destination);
   invalidateAttachmentIndex();
+  cachedUris.set(id, destination.uri);
 }
 
 
@@ -180,9 +187,11 @@ const ATTACHMENT_EXTENSIONS = [
   'mp3',
   'wav',
   'ogg',
+  'weba',
   'flac',
   'webm',
   'mp4',
+  'bin',
 ];
 const cachedUris = new Map<string, string>();
 
@@ -218,36 +227,40 @@ export function cachedAttachmentUri(id: string): string | null {
 
 /** Baixa o anexo do servidor para o cache e devolve a URI local. */
 async function downloadAttachment(id: string): Promise<string | null> {
+  const cached = cachedAttachmentUri(id);
+  if (cached) return cached;
   // O anexo pode existir em qualquer ambiente conectado; o primario e so o
   // primeiro da lista. Tentar todos evita imagem quebrada quando a nota veio
   // de um ambiente secundario e ainda nao foi empurrada para o primario.
   const servers = await loadServers();
   for (const server of servers) {
     const url = `${server.baseUrl.replace(/\/+$/, '')}/api/v1/attachments/${id}`;
-    // O timeout cobre cabecalho e corpo; um body lento nao pode prender a nota.
+    const headers = { Authorization: `Bearer ${server.token}` };
+    // O download e nativo e grava direto no disco: um anexo de 3 MB nao passa
+    // pela thread de JS. O HEAD so descobre o tipo para o nome do cache.
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 15000);
+    const timer = setTimeout(() => controller.abort(), 60_000);
     try {
-      const res = await fetch(url, {
-        headers: { Authorization: `Bearer ${server.token}` },
+      const head = await fetch(url, { method: 'HEAD', headers, signal: controller.signal });
+      if (!head.ok && head.status !== 405) continue;
+      const type =
+        head.headers.get('Content-Type') ?? 'application/octet-stream';
+      const destination = new File(attachmentsDir(), `${id}.${extensionOf(type)}`);
+      const startedAt = Date.now();
+      const file = await File.downloadFileAsync(url, destination, {
+        headers,
+        idempotent: true,
         signal: controller.signal,
       });
-      if (!res.ok) continue;
-      const type = res.headers.get('Content-Type') ?? 'image/jpeg';
-      // Nunca deixa um anexo grande derrubar o processo; falhar uma midia e
-      // melhor do que perder a nota aberta.
-      const bytes = await readLimitedResponse(res, MAX_ATTACHMENT_BYTES);
-
-      const dir = attachmentsDir();
-      const file = new File(dir, `${id}.${extensionOf(type)}`);
-      if (!file.exists) file.create({ intermediates: true, overwrite: true });
-      const handle = file.open(FileMode.Append);
-      try {
-        handle.writeBytes(bytes);
-      } finally {
-        handle.close();
+      markSpan('attachment.download', 'file', startedAt, Date.now(), {
+        bytes: file.size,
+        tipo: extensionOf(type),
+      });
+      if (file.size > MAX_ATTACHMENT_BYTES) {
+        file.delete();
+        continue;
       }
-      invalidateAttachmentIndex();
+      cachedUris.set(id, file.uri);
       return file.uri;
     } catch {
       // ambiente indisponivel, objeto ausente ou anexo grande demais: proximo

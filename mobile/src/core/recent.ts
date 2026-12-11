@@ -73,6 +73,7 @@ function projectDate(session: LogSession): string {
  */
 export function buildRecentItems({ recordings, notebooks }: BuildRecentItemsInput): RecentItem[] {
   const items: RecentItem[] = [];
+  const byNotebook = new Map<string, Recording[]>();
   const bookIds = new Set<string>();
   const mcpIds = new Set<string>();
 
@@ -83,6 +84,9 @@ export function buildRecentItems({ recordings, notebooks }: BuildRecentItemsInpu
 
   for (const recording of recordings) {
     const notebookId = recordingNotebookId(recording);
+    const bucket = byNotebook.get(notebookId);
+    if (bucket) bucket.push(recording);
+    else byNotebook.set(notebookId, [recording]);
     if (bookIds.has(notebookId) || mcpIds.has(notebookId)) continue;
     if (recording.archived) continue;
     if (!isVisibleNote(recording)) continue;
@@ -91,7 +95,7 @@ export function buildRecentItems({ recordings, notebooks }: BuildRecentItemsInpu
 
   for (const notebook of notebooks) {
     if (notebook.kind !== 'book') continue;
-    const chapters = recordings.filter((recording) => recordingNotebookId(recording) === notebook.id);
+    const chapters = byNotebook.get(notebook.id) ?? [];
     items.push({
       kind: 'book',
       notebook,
@@ -103,9 +107,11 @@ export function buildRecentItems({ recordings, notebooks }: BuildRecentItemsInpu
 
   for (const notebook of notebooks) {
     if (notebook.kind !== 'mcp') continue;
-    const notes = recordings
-      .filter((recording) => recordingNotebookId(recording) === notebook.id)
-      .map((recording) => ({ id: recording.id, body: recording.text ?? '', title: recording.title }));
+    const notes = (byNotebook.get(notebook.id) ?? []).map((recording) => ({
+      id: recording.id,
+      body: recording.text ?? '',
+      title: recording.title,
+    }));
     const sessions = parseProjectLogs(
       notes,
       Object.fromEntries(notes.map((note) => [note.id, note.title])),
@@ -135,11 +141,6 @@ export function buildRecentItems({ recordings, notebooks }: BuildRecentItemsInpu
   return items;
 }
 
-function itemDate(item: RecentItem): string {
-  if (item.kind === 'note') return noteDateIso(item.recording);
-  return item.date;
-}
-
 function otherKey(item: RecentItemBook | RecentItemProject): string {
   return item.kind === 'book' ? item.notebook.id : item.name;
 }
@@ -150,24 +151,29 @@ function otherKey(item: RecentItemBook | RecentItemProject): string {
  * data, de forma que o resultado continua sendo um unico fluxo estavel.
  */
 export function sortRecent(items: RecentItem[], order: NoteOrder): RecentItem[] {
-  const notes: RecentItemNote[] = [];
-  const others: (RecentItemBook | RecentItemProject)[] = [];
+  const notes: { item: RecentItemNote; date: string; id: string }[] = [];
+  const others: { item: RecentItemBook | RecentItemProject; date: string; key: string }[] = [];
   for (const item of items) {
-    if (item.kind === 'note') notes.push(item);
-    else others.push(item);
+    // A data e calculada uma vez por item: `noteDateIso` cria `Date` e era
+    // chamada dentro do comparador, milhares de vezes por ordenacao.
+    if (item.kind === 'note') {
+      notes.push({ item, date: noteDateIso(item.recording), id: item.recording.id });
+    } else {
+      others.push({ item, date: item.date, key: otherKey(item) });
+    }
   }
 
   const noteDirection = order === 'oldest' ? 1 : -1;
   notes.sort((a, b) => {
-    const byDate = itemDate(a).localeCompare(itemDate(b));
+    const byDate = a.date.localeCompare(b.date);
     if (byDate !== 0) return byDate * noteDirection;
-    return a.recording.id.localeCompare(b.recording.id) * noteDirection;
+    return a.id.localeCompare(b.id) * noteDirection;
   });
 
   others.sort((a, b) => {
-    const byDate = itemDate(b).localeCompare(itemDate(a));
+    const byDate = b.date.localeCompare(a.date);
     if (byDate !== 0) return byDate;
-    return otherKey(a).localeCompare(otherKey(b));
+    return a.key.localeCompare(b.key);
   });
 
   const result: RecentItem[] = [];
@@ -176,21 +182,23 @@ export function sortRecent(items: RecentItem[], order: NoteOrder): RecentItem[] 
   while (noteIndex < notes.length && otherIndex < others.length) {
     const note = notes[noteIndex];
     const other = others[otherIndex];
-    const byDate = itemDate(note).localeCompare(itemDate(other));
+    const byDate = note.date.localeCompare(other.date);
     // No modo "mais novas" primeiro, a data maior vence; no modo "mais antigas",
     // a data menor vence. Empate favorece a nota para nao quebrar a ordem
     // interna ja estabelecida.
     const takeNote = order === 'oldest' ? byDate <= 0 : byDate >= 0;
     if (takeNote) {
-      result.push(note);
+      result.push(note.item);
       noteIndex += 1;
     } else {
-      result.push(other);
+      result.push(other.item);
       otherIndex += 1;
     }
   }
 
-  return result.concat(notes.slice(noteIndex), others.slice(otherIndex));
+  for (; noteIndex < notes.length; noteIndex += 1) result.push(notes[noteIndex].item);
+  for (; otherIndex < others.length; otherIndex += 1) result.push(others[otherIndex].item);
+  return result;
 }
 
 /**

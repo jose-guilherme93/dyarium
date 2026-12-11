@@ -12,6 +12,7 @@ import { AppState } from 'react-native';
 import type { NativeUpdate } from '@/core/nativeUpdate';
 import {
   canInstallApk,
+  discardDownloadedApk,
   downloadNativeApk,
   fetchNativeUpdate,
   inspectDownloadedApk,
@@ -65,14 +66,31 @@ export function useNativeUpdate(): AppNativeUpdate {
     lastCheckAt = Date.now();
     try {
       const next = await fetchNativeUpdate();
-      if (!next) return;
+      if (!next) {
+        if (__DEV__) console.log('[update] nativo', { step: 'none' });
+        return;
+      }
+      if (__DEV__) {
+        console.log('[update] nativo', {
+          step: 'available',
+          version: next.version,
+          versionCode: next.versionCode,
+          size: next.size ?? null,
+        });
+      }
       setAvailable(next);
       setDismissed(null);
       setPhase((current) =>
         current === 'downloading' || current === 'verifying' ? current : 'available',
       );
-    } catch {
+    } catch (error) {
       // Sem rede ou manifesto quebrado: nenhum banner, o app segue.
+      if (__DEV__) {
+        console.log('[update] nativo', {
+          step: 'check-error',
+          reason: error instanceof Error ? error.message.slice(0, 100) : 'erro',
+        });
+      }
     } finally {
       inFlight = false;
     }
@@ -114,10 +132,23 @@ export function useNativeUpdate(): AppNativeUpdate {
   const update = useCallback(async () => {
     if (!available || busyRef.current) return;
     busyRef.current = true;
+    const started = Date.now();
+    const log = (step: string, extra: Record<string, unknown> = {}) => {
+      if (__DEV__) {
+        console.log('[update] nativo', {
+          step,
+          versionCode: available.versionCode,
+          ms: Date.now() - started,
+          ...extra,
+        });
+      }
+    };
     try {
       if (apkUri) {
+        log('recheck');
         const info = await inspectDownloadedApk(apkUri, available);
         if (info.versionCode === available.versionCode) {
+          log('install-existing');
           const result = await installDownloadedApk(apkUri);
           setPhase(result === 'permission' ? 'permission' : 'ready');
           return;
@@ -125,15 +156,27 @@ export function useNativeUpdate(): AppNativeUpdate {
       }
       setPhase('downloading');
       setProgress(0);
+      log('download');
       const uri = await downloadNativeApk(available, setProgress);
-      // O hash de um APK grande leva alguns segundos; sem esta etapa o banner
-      // ficava parado em "Baixando 100%".
+      // Sem hash no JS: o nativo confere pacote/assinatura; o banner nao fica
+      // parado em 100% hasheando 180 MB.
       setPhase('verifying');
+      log('inspect');
       await inspectDownloadedApk(uri, available);
       setApkUri(uri);
+      log('install');
       const result = await installDownloadedApk(uri);
+      log('install-result', { result });
       setPhase(result === 'permission' ? 'permission' : 'ready');
-    } catch {
+    } catch (error) {
+      log('error', {
+        reason: error instanceof Error ? error.message.slice(0, 120) : 'erro',
+      });
+      // APK que nao passou na inspecao nao pode ser reusado pelo tamanho.
+      if (apkUri) {
+        discardDownloadedApk(apkUri);
+        setApkUri(null);
+      }
       setPhase('error');
     } finally {
       setProgress(null);

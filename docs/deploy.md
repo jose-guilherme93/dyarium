@@ -48,6 +48,34 @@ precisa ser atribuido ao PAT para disparar o workflow de release; um push feito
 pelo `GITHUB_TOKEN` nao dispara workflows. O merge acontece depois dos checks
 obrigatorios.
 
+## App Android (download)
+
+O app nao depende de loja para chegar ao usuario. O APK e o canal oficial de
+instalacao enquanto nao existir publicacao na Play Store, e ele mora nas
+releases do repositorio:
+
+- Producao: release `mobile-latest`, com `dyarium.apk` e `update.json`.
+  Download direto em
+  `https://github.com/jose-guilherme93/dyarium/releases/download/mobile-latest/dyarium.apk`.
+- Dev: release `mobile-latest-dev`, com `dyarium-dev.apk` (pacote
+  `com.dyarium.app.dev`, convive com a producao no mesmo aparelho).
+
+O `README.md` precisa linkar esse download; codigo-fonte sozinho nao e forma de
+instalar o app, e a autorizacao da Play Store pode nao sair.
+
+Regras:
+
+- O APK de celular e `arm64-v8a`. Build de emulador (`x86_64`) nunca vai para
+  `mobile-latest` nem `mobile-latest-dev`: o celular recusa com "app
+  incompativel" e o usuario nao tem como instalar.
+- APK e `update.json` sao publicados juntos (`pnpm publish:android <apk>`);
+  manifesto sem o APK correspondente deixa o atualizador nativo apontando para
+  um arquivo que nao existe.
+- `versionCode` sempre maior que o instalado. Assinatura igual a do app ja
+  instalado: trocar o keystore exige reinstalar a mao.
+- Se a Play Store sair, ela nao substitui este canal. O link do GitHub continua
+  valendo para quem instala fora da loja.
+
 ## Smoke de producao
 
 `production-smoke.yml` roda a cada 30 minutos e tambem por `workflow_dispatch`.

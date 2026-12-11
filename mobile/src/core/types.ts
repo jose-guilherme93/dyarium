@@ -280,6 +280,9 @@ export function needsTranscript(r: Recording): boolean {
     r.status === 'completed' &&
     r.transcriptOrigin !== 'local' &&
     r.transcriptStatus !== 'ready' &&
+    // Uma passada que falhou nao vira poll eterno: o usuario tenta de novo
+    // pelo botao, e ate la o servidor nao e mais consultado.
+    r.transcriptStatus !== 'failed' &&
     // Nota cujo texto vem do servidor so entra na fila quando existe um
     // `pending` explicito (houve transcript_at a buscar). Sem isto ela pedia
     // /transcript para sempre quando o servidor nao transcrevia.
@@ -307,6 +310,9 @@ export function hasFinalTranscript(r: Recording): boolean {
  */
 export function shouldAutoTranscribe(r: Recording): boolean {
   if (!r.filePath || hasFinalTranscript(r)) return false;
+  // Falhou de verdade (motor, formato, chave ou parada do usuario): so uma
+  // acao explicita comeca outra passada. Reabrir o app nao e acao explicita.
+  if (r.transcriptStatus === 'failed') return false;
   if (r.transcriptOrigin === 'server') return false;
   // Ja esta no servidor e nao ha marca de posse local: quem transcreve e ele.
   if (r.entryId && r.transcriptOrigin !== 'local') return false;

@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Device from 'expo-device';
 import { back } from '@/services/appNavigation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ScrollView,
   Switch,
@@ -21,6 +21,8 @@ import {
   recommendModel,
 } from '@/core/transcription';
 import { localTranscriptionAvailable, releaseTranscriptionContexts } from '@/services/localTranscription';
+import { ensureVoskModel, voskModelDiagnostics, voskModelPath } from '@/services/voskModel';
+import { voskAsrAvailable } from '../../modules/vosk-asr';
 import {
   deleteModel,
   downloadModel,
@@ -45,6 +47,8 @@ export default function TranscriptionScreen() {
     setReviewTranscript,
     literalTranscript,
     setLiteralTranscript,
+    liveTranscription,
+    setLiveTranscription,
   } = useSettings();
 
   const available = localTranscriptionAvailable();
@@ -56,6 +60,14 @@ export default function TranscriptionScreen() {
   const [downloading, setDownloading] = useState<string | null>(null);
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [voskReady, setVoskReady] = useState(() => voskModelPath() != null);
+  const [voskBusy, setVoskBusy] = useState(false);
+  const [voskProgress, setVoskProgress] = useState(0);
+  const voskAvailable = voskAsrAvailable();
+
+  useEffect(() => {
+    if (__DEV__) console.log('[vosk] diag', voskModelDiagnostics());
+  }, []);
 
   const refresh = () => {
     setInstalled(installedModels().map((model) => model.id));
@@ -81,6 +93,21 @@ export default function TranscriptionScreen() {
     await releaseTranscriptionContexts();
     deleteModel(id);
     refresh();
+  };
+
+  const handleVoskDownload = async () => {
+    setError(null);
+    setVoskBusy(true);
+    setVoskProgress(0);
+    try {
+      await ensureVoskModel(setVoskProgress);
+      setVoskReady(true);
+    } catch (error) {
+      console.warn('[dyarium] voz ao vivo: falha no download', String(error));
+      setError('Não foi possível baixar o modelo de voz ao vivo.');
+    } finally {
+      setVoskBusy(false);
+    }
   };
 
   return (
@@ -200,6 +227,48 @@ export default function TranscriptionScreen() {
         <Text style={styles.cardHint}>
           {bytes > 0 ? `Usando ${formatBytes(bytes)} no aparelho.` : 'Nenhum modelo baixado.'}
         </Text>
+
+        <Text style={styles.sectionLabel}>Ao vivo</Text>
+        <Card style={styles.card}>
+          <View style={styles.toggleRow}>
+            <View style={styles.rowText}>
+              <Text style={styles.cardTitle}>Transcrição ao vivo</Text>
+              <Text style={styles.cardHint}>O texto aparece durante a gravação.</Text>
+            </View>
+            <Switch
+              value={liveTranscription}
+              onValueChange={(value) => void setLiveTranscription(value)}
+              trackColor={{ true: colors.accent }}
+              accessibilityLabel="Transcrição ao vivo"
+            />
+          </View>
+          <View style={styles.toggleRow}>
+            <View style={styles.rowText}>
+              <Text style={styles.cardTitle}>Modelo de voz ao vivo</Text>
+              <Text style={styles.cardHint}>
+                {!voskAvailable
+                  ? 'Requer o build 104.'
+                  : voskReady
+                    ? 'Baixado · 31 MB'
+                    : '31 MB · rascunho em cerca de 1 s'}
+              </Text>
+            </View>
+            {!voskAvailable ? null : voskReady ? (
+              <Ionicons name="checkmark-circle" size={22} color={colors.accent} />
+            ) : voskBusy ? (
+              <Text style={styles.cardHint}>{Math.round(voskProgress * 100)}%</Text>
+            ) : (
+              <Press
+                style={styles.downloadButton}
+                onPress={() => void handleVoskDownload()}
+                accessibilityLabel="Baixar modelo de voz ao vivo"
+              >
+                <Ionicons name="download-outline" size={16} color={colors.text} />
+                <Text style={styles.downloadText}>Baixar</Text>
+              </Press>
+            )}
+          </View>
+        </Card>
 
         {localAnalysisEnabled() ? (
           <>

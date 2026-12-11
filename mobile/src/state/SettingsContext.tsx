@@ -110,6 +110,9 @@ interface SettingsValue {
   /** Idioma da transcricao. */
   transcriptionLanguage: TranscriptionLanguage;
   setTranscriptionLanguage(value: TranscriptionLanguage): Promise<void>;
+  /** Transcrever durante a gravacao (padrao: so depois de parar). */
+  liveTranscription: boolean;
+  setLiveTranscription(value: boolean): Promise<void>;
   /** Modelo de analise local escolhido. */
   analysisModel: string;
   setAnalysisModel(id: string): Promise<void>;
@@ -186,6 +189,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   const [transcriptionModel, setTranscriptionModelState] = useState('');
   const [transcriptionLanguage, setTranscriptionLanguageState] =
     useState<TranscriptionLanguage>('pt');
+  const [liveTranscription, setLiveTranscriptionState] = useState(false);
   const [analysisModel, setAnalysisModelState] = useState(DEFAULT_ANALYSIS_MODEL);
   const [analysisLowPower, setAnalysisLowPowerState] = useState(false);
   const [backupFolder, setBackupFolderState] = useState<string | undefined>(undefined);
@@ -236,6 +240,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
         setLiteralTranscriptState(prefs.literalTranscript === true);
         setTranscriptionModelState(prefs.transcriptionModel ?? '');
         setTranscriptionLanguageState(prefs.transcriptionLanguage === 'auto' ? 'auto' : 'pt');
+        setLiveTranscriptionState(prefs.liveTranscription === true);
         setAnalysisModelState(prefs.analysisModel ?? DEFAULT_ANALYSIS_MODEL);
         setAnalysisLowPowerState(prefs.analysisLowPower === true);
         setBackupFolderState(prefs.backupFolder);
@@ -367,6 +372,14 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     async (value: boolean) => {
       setLiteralTranscriptState(value);
       await persistPrefs({ literalTranscript: value });
+    },
+    [persistPrefs],
+  );
+
+  const setLiveTranscription = useCallback(
+    async (value: boolean) => {
+      setLiveTranscriptionState(value);
+      await persistPrefs({ liveTranscription: value });
     },
     [persistPrefs],
   );
@@ -647,6 +660,8 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       setTranscriptionModel,
       transcriptionLanguage,
       setTranscriptionLanguage,
+      liveTranscription,
+      setLiveTranscription,
       analysisModel,
       setAnalysisModel,
       analysisLowPower,
@@ -711,6 +726,8 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       setTranscriptionModel,
       transcriptionLanguage,
       setTranscriptionLanguage,
+      liveTranscription,
+      setLiveTranscription,
       analysisModel,
       setAnalysisModel,
       analysisLowPower,

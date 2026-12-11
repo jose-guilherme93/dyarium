@@ -13,6 +13,19 @@ local pode rodar no mesmo processo (llama.cpp embutido) ou num servico Ollama
 ao lado, ambos sem chave e sem mandar texto para fora. Sem conta, sem nuvem de
 terceiros e sem variavel de ambiente obrigatoria para subir.
 
+## Instalar no Android
+
+O app de producao esta nas releases deste repositorio, nao so o codigo-fonte:
+
+- Producao (arm64, pacote `com.dyarium.app`):
+  https://github.com/jose-guilherme93/dyarium/releases/download/mobile-latest/dyarium.apk
+- Dev, para testar ao lado da producao (pacote `com.dyarium.app.dev`):
+  https://github.com/jose-guilherme93/dyarium/releases/download/mobile-latest-dev/dyarium-dev.apk
+
+A Play Store nao e pre-requisito: enquanto nao houver listagem, o APK e o canal
+de instalacao. O mesmo release guarda o `update.json` que o app le para se
+atualizar sozinho.
+
 ## Por que
 
 - **Privacidade por padrao**: transcricao local (whisper.cpp). Nada sai da sua

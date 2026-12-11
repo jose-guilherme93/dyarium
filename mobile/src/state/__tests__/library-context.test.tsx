@@ -18,6 +18,11 @@ import { LibraryProvider, useLibrary } from '../LibraryContext';
 const mockListRecordings = jest.fn();
 const mockUpsertRecording = jest.fn<Promise<void>, [Recording]>(async () => undefined);
 const mockGetRecording = jest.fn<Promise<Recording | null>, [string]>();
+const mockUpdateRecordingNote = jest.fn<
+  Promise<void>,
+  [string, { title?: string; text?: string }]
+>(async () => undefined);
+const mockNotifyLocalChange = jest.fn();
 const mockListTrashed = jest.fn<Promise<Recording[]>, []>(async () => []);
 
 jest.mock('@/services/db', () => ({
@@ -25,6 +30,8 @@ jest.mock('@/services/db', () => ({
   listTrashedRecordings: () => mockListTrashed(),
   upsertRecording: (recording: Recording) => mockUpsertRecording(recording),
   getRecording: (id: string) => mockGetRecording(id),
+  updateRecordingNote: (id: string, patch: { title?: string; text?: string }) =>
+    mockUpdateRecordingNote(id, patch),
   deleteRecordingRow: jest.fn(async () => undefined),
   // O estado de sync por ambiente vive no mesmo banco; os testes de contexto
   // nao precisam de SQLite real, so da escrita dos tombstones.
@@ -49,6 +56,7 @@ jest.mock('@/services/entries', () => ({
   deleteServerEntry: jest.fn(async () => undefined),
   restoreServerEntry: jest.fn(async () => undefined),
 }));
+jest.mock('@/services/localChange', () => ({ notifyLocalChange: () => mockNotifyLocalChange() }));
 jest.mock('@/services/trash', () => ({ purgeExpiredTrash: jest.fn(async () => 0) }));
 jest.mock('@/services/files', () => ({
   deleteSessionAudioFiles: jest.fn(async () => 0),
@@ -88,16 +96,18 @@ let latest: {
   loadError: boolean;
   reload: () => Promise<void>;
   refresh: () => Promise<Recording[]>;
+  updateNote: (id: string, patch: { title?: string; text?: string }) => Promise<void>;
+  kick: () => void;
   remove: (id: string) => Promise<void>;
   restoreFromTrash: (id: string) => Promise<void>;
 } | null = null;
 
 function Probe() {
-  const { recordings, ready, loadError, reload, refresh, remove, restoreFromTrash } =
+  const { recordings, ready, loadError, reload, refresh, remove, restoreFromTrash, updateNote, kick } =
     useLibrary();
   useEffect(() => {
-    latest = { recordings, ready, loadError, reload, refresh, remove, restoreFromTrash };
-  }, [recordings, ready, loadError, reload, refresh, remove, restoreFromTrash]);
+    latest = { recordings, ready, loadError, reload, refresh, remove, restoreFromTrash, updateNote, kick };
+  }, [recordings, ready, loadError, reload, refresh, remove, restoreFromTrash, updateNote, kick]);
   return <Text>{recordings.map((item) => item.text).join('|')}</Text>;
 }
 
@@ -175,6 +185,35 @@ describe('LibraryProvider.refresh', () => {
     expect(returned[0]).toBe(first);
     expect(latest!.recordings[0]).toBe(returned[0]);
     expect(screen.getByText('um')).toBeTruthy();
+  });
+
+  it('kick sem item na fila nao rele a biblioteca inteira', async () => {
+    await mount([note({ id: 'a', text: 'um' })]);
+    mockListRecordings.mockClear();
+
+    await act(async () => {
+      await latest!.kick();
+    });
+
+    expect(mockListRecordings).not.toHaveBeenCalled();
+  });
+
+  it('autosave identico nao grava nem acorda o auto-sync do Drive', async () => {
+    await mount([note({ id: 'a', text: 'um' })]);
+
+    await act(async () => {
+      await latest!.updateNote('a', { title: 'Nota', text: 'um' });
+    });
+
+    expect(mockUpdateRecordingNote).not.toHaveBeenCalled();
+    expect(mockNotifyLocalChange).not.toHaveBeenCalled();
+
+    await act(async () => {
+      await latest!.updateNote('a', { text: 'dois' });
+    });
+
+    expect(mockUpdateRecordingNote).toHaveBeenCalledWith('a', { text: 'dois' });
+    expect(mockNotifyLocalChange).toHaveBeenCalledTimes(1);
   });
 
   it('apaga para a lixeira sem liberar o audio na hora', async () => {

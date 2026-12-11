@@ -92,6 +92,12 @@ export const STATE_FILE = 'state.enc';
 export const MANIFEST_FILE = 'manifest.json';
 export const SUMMARY_FLAG = 'drive.summary';
 export const VAULT_ID_FLAG = 'drive.vaultId';
+/** Assinatura dos arquivos remotos do ultimo retrato lido/aplicado. */
+const REMOTE_REVISION_FLAG = 'drive.remoteRevision';
+/** Hora da ultima assinatura; evita reutilizar um retrato velho no envio. */
+const REMOTE_REVISION_AT_FLAG = 'drive.remoteRevisionAt';
+/** Janela em que reutilizar o retrato local no envio e seguro. */
+const REUSE_REMOTE_MS = 15 * 60_000;
 
 const MAX_KEY_BYTES = 4096;
 const MAX_BACKUP_BYTES = 32 * 1024 * 1024;
@@ -137,6 +143,8 @@ export interface VaultOpenResult {
   restored: VaultRestoreCounts;
   pushed: { notes: number; bytes: number } | null;
   created: boolean;
+  /** Nada mudou no Drive: nao houve download nem aplicacao. */
+  unchanged?: boolean;
 }
 
 export type { VaultErrorKind } from '@/core/vaultError';
@@ -232,6 +240,10 @@ interface VaultFiles {
   stateWritten: boolean;
   legacyBytes: number;
   stateBytes: number;
+  /** Os tres arquivos remotos estao iguais ao ultimo retrato aplicado. */
+  unchanged?: boolean;
+  /** Assinatura (id:modifiedTime:size) dos arquivos remotos lidos. */
+  remoteRevision?: string;
 }
 
 function sortNotes<T extends { id: string }>(notes: readonly T[]): T[] {
@@ -292,12 +304,66 @@ async function resolveVaultFolder(client: DriveClient): Promise<string> {
   return chosen;
 }
 
+/** Assinatura dos tres arquivos do cofre, sem baixar nenhum deles. */
+async function remoteRevision(client: DriveClient, rootId: string): Promise<string> {
+  const [backup, state, manifest] = await Promise.all([
+    client.findChild(rootId, BACKUP_FILE),
+    client.findChild(rootId, STATE_FILE),
+    client.findChild(rootId, MANIFEST_FILE),
+  ]);
+  return [backup, state, manifest]
+    .map((file) => (file ? `${file.id}:${file.modifiedTime ?? ''}:${file.size ?? ''}` : '-'))
+    .join('|');
+}
+
 async function readFiles(
   client: DriveClient,
   rootId: string,
   options: VaultOptions,
   adoptRemote = false,
+  skipUnchanged = false,
+  reuseRemoteIfUnchanged = false,
 ): Promise<VaultFiles> {
+  // Metadados primeiro, antes ate de ler a chave: o Drive devolve
+  // `modifiedTime` e `size` sem baixar o corpo. Se os tres arquivos estao
+  // iguais ao ultimo retrato lido, o primeiro plano nao faz nenhum download.
+  const backup = await client.findChild(rootId, BACKUP_FILE);
+  const stateFile = await client.findChild(rootId, STATE_FILE);
+  const manifestFile = await client.findChild(rootId, MANIFEST_FILE);
+  const revision = [backup, stateFile, manifestFile]
+    .map((file) => (file ? `${file.id}:${file.modifiedTime ?? ''}:${file.size ?? ''}` : '-'))
+    .join('|');
+  const lastRevision = await getAppFlag(REMOTE_REVISION_FLAG);
+  const lastRevisionAt = Number((await getAppFlag(REMOTE_REVISION_AT_FLAG)) ?? 0);
+  const revisionIsCurrent =
+    revision !== '-|-' &&
+    lastRevision === revision &&
+    Date.now() - lastRevisionAt < REUSE_REMOTE_MS;
+  if (skipUnchanged && revision !== '-|-' && lastRevision === revision) {
+    return {
+      rootId,
+      code: '',
+      key: new Uint8Array(),
+      vaultId: '',
+      notes: [],
+      legacyNotes: [],
+      notebooks: [],
+      analyses: undefined,
+      settings: undefined,
+      mobileKnowledge: undefined,
+      manifest: null,
+      manifestCorrupt: false,
+      created: false,
+      keyWritten: false,
+      backupWritten: Boolean(backup),
+      stateWritten: Boolean(stateFile),
+      legacyBytes: 0,
+      stateBytes: 0,
+      unchanged: true,
+      remoteRevision: revision,
+    };
+  }
+
   const { code, key, created } = await readKey(client, rootId);
   const vaultId = vaultIdFromCode(code);
   const known = await getAppFlag(VAULT_ID_FLAG);
@@ -314,11 +380,49 @@ async function readFiles(
   notifyStage(options, 'decrypting');
   notifyProgress(options, { stage: 'decrypting', done: 0, total: 1 });
 
+  if (reuseRemoteIfUnchanged && revisionIsCurrent) {
+    // Envio local com o Drive inalterado desde a ultima leitura: o banco local
+    // ja contem o retrato remoto, entao nao baixa 3 MB para juntar de novo.
+    // O manifest continua sendo lido porque ele descreve a midia do cofre.
+    let manifest: VaultManifest | null = null;
+    let manifestCorrupt = false;
+    if (manifestFile) {
+      try {
+        manifest = parseVaultManifest(
+          decoder.decode(await client.download(manifestFile.id, MAX_MANIFEST_BYTES)),
+        );
+      } catch {
+        manifest = null;
+        manifestCorrupt = true;
+      }
+    }
+    return {
+      rootId,
+      code,
+      key,
+      vaultId,
+      notes: [],
+      legacyNotes: [],
+      notebooks: [],
+      analyses: undefined,
+      settings: undefined,
+      mobileKnowledge: undefined,
+      manifest,
+      manifestCorrupt,
+      created,
+      keyWritten: !created,
+      backupWritten: Boolean(backup),
+      stateWritten: Boolean(stateFile),
+      legacyBytes: 0,
+      stateBytes: 0,
+      remoteRevision: revision,
+    };
+  }
+
   // O v1 e o arquivo que o app antigo entende. Le primeiro para o caso de o
   // `state.enc` ainda nao existir (cofre criado por uma versao anterior).
   let legacyNotes: VaultSnapshotNote[] = [];
   let legacyBytes = 0;
-  const backup = await client.findChild(rootId, BACKUP_FILE);
   if (backup) {
     const sealed = await client.download(backup.id, MAX_BACKUP_BYTES);
     legacyBytes = sealed.length;
@@ -335,7 +439,6 @@ async function readFiles(
   // nao perder o que o app antigo escreveu depois da ultima vez.
   let state: VaultState | null = null;
   let stateBytes = 0;
-  const stateFile = await client.findChild(rootId, STATE_FILE);
   if (stateFile) {
     const sealed = await client.download(stateFile.id, MAX_STATE_BYTES);
     stateBytes = sealed.length;
@@ -350,7 +453,6 @@ async function readFiles(
 
   let manifest: VaultManifest | null = null;
   let manifestCorrupt = false;
-  const manifestFile = await client.findChild(rootId, MANIFEST_FILE);
   if (manifestFile) {
     try {
       manifest = parseVaultManifest(decoder.decode(await client.download(manifestFile.id, MAX_MANIFEST_BYTES)));
@@ -382,6 +484,7 @@ async function readFiles(
     stateWritten: stateFile !== undefined,
     legacyBytes,
     stateBytes,
+    remoteRevision: revision,
   };
 }
 
@@ -1148,6 +1251,18 @@ export interface VaultOpenOptions extends VaultOptions {
   /** Falso no envio automatico: le, une e grava, sem reaplicar no aparelho. */
   apply?: boolean;
   /**
+   * Nao baixa o retrato quando `state.enc`, `backup.enc` e o manifest estao
+   * iguais ao ultimo lido. O auto-sync de primeiro plano usa isto para nao
+   * puxar a biblioteca inteira a cada abertura.
+   */
+  skipUnchanged?: boolean;
+  /**
+   * Num envio local, se os arquivos remotos estao iguais aos do ultimo retrato
+   * lido ha menos de 15 min, sobe a uniao local sem baixar `state.enc` e
+   * `backup.enc` de novo. O banco local ja contem o retrato anterior.
+   */
+  reuseRemoteIfUnchanged?: boolean;
+  /**
    * Espera o envio do retrato antes de voltar. O login passa `false`: a tela
    * abre com as notas e o envio (com o resumo novo) segue no auto-sync.
    */
@@ -1248,7 +1363,14 @@ async function openDriveVaultLocked(options: VaultOpenOptions): Promise<VaultOpe
     notifyStage(tracked, 'reading');
     notifyProgress(tracked, { stage: 'reading', done: 0, total: 0 });
     const rootId = await resolveVaultFolder(client);
-    const files = await readFiles(client, rootId, tracked, options.adoptRemote === true);
+    const files = await readFiles(
+      client,
+      rootId,
+      tracked,
+      options.adoptRemote === true,
+      options.skipUnchanged === true,
+      options.reuseRemoteIfUnchanged === true,
+    );
 
     let restored: VaultRestoreCounts = {
       notes: 0,
@@ -1257,6 +1379,25 @@ async function openDriveVaultLocked(options: VaultOpenOptions): Promise<VaultOpe
       attachments: 0,
       failedAttachments: 0,
     };
+    if (files.unchanged) {
+      // Nada mudou no Drive: devolve o resumo guardado sem aplicar nem subir.
+      await setAppFlag(REMOTE_REVISION_AT_FLAG, String(Date.now()));
+      const stored = await getAppFlag(SUMMARY_FLAG).catch(() => null);
+      let summary: VaultSummary = {
+        notes: 0,
+        attachments: 0,
+        bytes: 0,
+        at: new Date().toISOString(),
+      };
+      if (stored) {
+        try {
+          summary = JSON.parse(stored) as VaultSummary;
+        } catch {
+          // resumo antigo ilegivel: o zero e inofensivo, nada foi aplicado
+        }
+      }
+      return { summary, restored, pushed: null, created: false, unchanged: true };
+    }
     const apply = options.apply !== false;
     if (apply) {
       restored = await applyVaultNotes(files, tracked);
@@ -1296,6 +1437,13 @@ async function openDriveVaultLocked(options: VaultOpenOptions): Promise<VaultOpe
     const summary = summarize(files.manifest, notesInVault, bytes);
     await setAppFlag(VAULT_ID_FLAG, files.vaultId);
     await setAppFlag(SUMMARY_FLAG, JSON.stringify(summary));
+    // Depois de um envio os arquivos remotos mudaram: a assinatura gravada tem
+    // que ser a nova, senao o proximo primeiro plano baixa tudo de novo.
+    const revision = pushed
+      ? await remoteRevision(client, rootId).catch(() => null)
+      : files.remoteRevision;
+    if (revision) await setAppFlag(REMOTE_REVISION_FLAG, revision);
+    if (revision) await setAppFlag(REMOTE_REVISION_AT_FLAG, String(Date.now()));
 
     lastFailure = null;
     return { summary, restored, pushed, created: files.created };

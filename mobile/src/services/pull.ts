@@ -40,6 +40,7 @@ import { deleteSessionFiles } from './files';
 import { syncEntities } from './entitySync';
 import { pullNotebooks } from './notebookSync';
 import { loadServerConfig } from './secure';
+import { traced } from './trace';
 
 const doFetch = globalThis.fetch as unknown as FetchLike;
 
@@ -50,7 +51,7 @@ export async function pullServerEntries(): Promise<number> {
   if (pulling) return 0;
   pulling = true;
   try {
-    return await pullOnce();
+    return await traced('sync.pull', 'sync', pullOnce);
   } finally {
     pulling = false;
   }
@@ -64,17 +65,40 @@ interface PagedResult {
   items: ServerEntry[];
   /** false quando o teto de paginas foi atingido: a lista veio incompleta. */
   complete: boolean;
+  /** O servidor respondeu 304: nada mudou desde o ultimo pull. */
+  notModified?: boolean;
+  /** ETag da unica pagina, quando a lista coube numa so. */
+  etag?: string;
 }
 
+/**
+ * ETag da ultima lista completa de uma pagina. Vive no modulo porque cada pull
+ * cria um `DyariumApi` novo; sem isso o servidor devolveria o JSON inteiro a
+ * cada 20 s. So vale quando a lista coube numa pagina (sem `next_cursor`).
+ */
+let entriesEtag: string | null = null;
+
 async function listAllPages(
-  load: (cursor?: string) => Promise<{ entries: ServerEntry[]; next_cursor?: string }>,
+  load: (
+    cursor?: string,
+    etag?: string,
+  ) => Promise<{
+    entries: ServerEntry[];
+    next_cursor?: string;
+    notModified?: boolean;
+    etag?: string;
+  }>,
+  firstEtag?: string | null,
 ): Promise<PagedResult> {
   const items: ServerEntry[] = [];
   let cursor: string | undefined;
   for (let page = 0; page < PULL_MAX_PAGES; page += 1) {
-    const result = await load(cursor);
+    const result = await load(cursor, cursor ? undefined : firstEtag ?? undefined);
+    if (result.notModified) {
+      return { items, complete: true, notModified: true, etag: result.etag };
+    }
     items.push(...result.entries);
-    if (!result.next_cursor) return { items, complete: true };
+    if (!result.next_cursor) return { items, complete: true, etag: result.etag };
     cursor = result.next_cursor;
   }
   return { items, complete: false };
@@ -85,20 +109,44 @@ async function pullOnce(): Promise<number> {
   if (!config) return 0;
   // Cadernos primeiro: a entrada pode apontar para um caderno novo, e a lista
   // local precisa dele para exibir nome/cor.
-  await pullNotebooks().catch(() => undefined);
+  await traced('sync.pull.notebooks', 'sync', () => pullNotebooks()).catch(() => undefined);
   // Nome do dono e o padrao das notas viajam juntos: a analise local precisa
   // deles mesmo sem rede e sem reabrir as configuracoes.
-  await refreshAuthorSettings().catch(() => undefined);
+  await traced('sync.pull.settings', 'sync', () => refreshAuthorSettings()).catch(
+    () => undefined,
+  );
   // Nomes, icones e "sou eu" do mapa: a outbox local sobe e o catalogo do
   // servidor desce antes das notas, para a lista ja refletir as duas pontas.
-  await syncEntities().catch(() => undefined);
+  await traced('sync.pull.entities', 'sync', () => syncEntities()).catch(() => undefined);
   const api = new DyariumApi(config, doFetch);
   // Pagina ate o fim: antes o pull parava em 2000 notas e as mais antigas
   // nunca chegavam ao aparelho.
-  const entriesPage = await listAllPages((cursor) => api.listEntriesPage(PULL_PAGE_SIZE, cursor));
-  const entries = entriesPage.items;
+  const entriesPage = await traced('sync.pull.entries', 'sync', () =>
+    listAllPages(
+      (cursor, etag) => api.listEntriesPage(PULL_PAGE_SIZE, cursor, etag),
+      entriesEtag,
+    ),
+  );
+  let entries = entriesPage.items;
+  let deletedPage: PagedResult | null = null;
+  if (entriesPage.notModified) {
+    // 304 na lista viva. A lixeira ainda pode ter mudado (nota arquivada
+    // apagada no dashboard nao aparece na lista viva), entao ela e lida; sem
+    // tombstone novo, o pull inteiro para aqui e nao custa os 400 KB de antes.
+    deletedPage = await traced('sync.pull.deleted', 'sync', () =>
+      listAllPages((cursor) => api.listDeletedEntriesPage(PULL_PAGE_SIZE, cursor)),
+    ).catch(() => null);
+    if (!deletedPage?.complete || deletedPage.items.length === 0) {
+      entriesEtag = entriesPage.etag ?? entriesEtag;
+      return 0;
+    }
+    entries = [];
+  }
+  // So reaproveita o ETag quando a lista inteira veio numa pagina. Com mais de
+  // uma, um 304 na primeira esconderia mudanca numa pagina seguinte.
+  entriesEtag = entriesPage.complete && entriesPage.etag ? entriesPage.etag : null;
   // pull enquanto o servidor ainda nao confirmou a exclusao.
-  const local = await listRecordings(true);
+  const local = await traced('sync.pull.local', 'sync', () => listRecordings(true));
 
   let changed = 0;
   const removed = new Set<string>();
@@ -116,8 +164,8 @@ async function pullOnce(): Promise<number> {
   // veio completa (nao truncada). Se a lixeira nao puder ser lida, nao apagamos
   // nada: na duvida, o dado fica. A nota entra na lixeira local pelo mesmo
   // prazo, em vez de sumir de vez.
-  const deletedPage = await listAllPages((cursor) =>
-    api.listDeletedEntriesPage(PULL_PAGE_SIZE, cursor),
+  deletedPage ??= await traced('sync.pull.deleted', 'sync', () =>
+    listAllPages((cursor) => api.listDeletedEntriesPage(PULL_PAGE_SIZE, cursor)),
   ).catch(() => null);
   if (deletedPage?.complete) {
     const deletedAt = new Map<string, string>();
@@ -149,6 +197,7 @@ async function pullOnce(): Promise<number> {
     }
   }
 
+  await traced('sync.pull.apply', 'sync', async () => {
   for (const entry of entries) {
     if (!entry.id) continue;
     // O relogio local aprende as versoes antes de o merge decidir: o carimbo de
@@ -224,12 +273,17 @@ async function pullOnce(): Promise<number> {
     await updateChapterFields(recording.id, chapterFieldsOf(entry));
     changed += 1;
   }
+  });
 
   // Transcricoes e analises novas do servidor: `transcript_at` e `analysis_at`
   // sao os sinais. Guarda no banco e avisa a nota aberta; nao e o caminho de
   // exibicao.
-  await syncServerTranscripts(entries, [...localById.values()]).catch(() => undefined);
-  await syncServerAnalyses(entries).catch(() => undefined);
+  await traced('sync.pull.transcripts', 'sync', () =>
+    syncServerTranscripts(entries, [...localById.values()]),
+  ).catch(() => undefined);
+  await traced('sync.pull.analyses', 'sync', () => syncServerAnalyses(entries)).catch(
+    () => undefined,
+  );
 
   return changed;
 }

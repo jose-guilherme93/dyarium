@@ -1044,6 +1044,13 @@ uniao projetada, para uma versao antiga do app nao ficar de fora. No aparelho, o
 automatico e debounced depois de uma edicao e roda tambem ao voltar ao primeiro plano; o
 botao "sincronizar" faz o mesmo caminho.
 
+**Primeiro plano nao baixa o cofre inteiro.** O auto-sync compara `modifiedTime` e tamanho de
+`state.enc`, `backup.enc` e `manifest.json` com a assinatura do ultimo retrato lido. Se os
+tres estao iguais, para na leitura dos metadados, sem aplicar e sem baixar corpo. A assinatura
+e regravada depois de um envio. A uniao tambem nunca rebaixa transcricao: quando o lado mais
+novo nao tem o texto ou os segmentos, os do outro lado entram; texto sem segmentos mantem os
+segmentos locais, que sao o que a tela da nota mostra.
+
 **Sair apaga o cache da conta.** O "sair" do Drive no app sobe o retrato completo, le de
 volta e confere que toda nota e caderno locais chegaram; so entao apaga o SQLite, os audios,
 as imagens e as capas em cache, e limpa a sessao e o perfil. Sem sessao e com dados

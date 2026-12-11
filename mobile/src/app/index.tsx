@@ -13,7 +13,7 @@ import { useActivities } from '@/state/useActivities';
 import { HomeHeader } from '@/components/HomeHeader';
 import { HomeNoteCard, type HomeNoteBusy } from '@/components/HomeNoteCard';
 import { NoteActionsSheet } from '@/components/NoteActionsSheet';
-import type { NoteProperty } from '@/components/NoteMenu';
+import type { NoteProperty } from '@/components/NoteProperties';
 import { NotebookPicker } from '@/components/NotebookPicker';
 import { Screen } from '@/components/Screen';
 import { UpdateBanner } from '@/components/UpdateBanner';
@@ -23,6 +23,8 @@ import { STATUS_LABELS } from '@/components/StatusChip';
 import { RecentCard } from '@/components/RecentCard';
 import { NoteOrderSheet } from '@/components/NoteOrderSheet';
 import { formatBytes, formatDateTime, noteDateIso } from '@/core/format';
+import { newId } from '@/core/id';
+import { buildDraftNote } from '@/core/note';
 import { recordingNotebookId } from '@/core/notebookFilter';
 import { DEFAULT_NOTEBOOK_ID, noteNotebooks } from '@/core/notebooks';
 import { buildRecentItems, filterRecent, sortRecent, type RecentItem } from '@/core/recent';
@@ -253,16 +255,26 @@ export default function NotebookScreen() {
 
   const notebookId = targetNotebook?.id ?? DEFAULT_NOTEBOOK_ID;
 
-  const pending = diaryRecordings.filter(
-    (r) => PENDING_STATUSES.includes(r.status) || needsNoteSync(r),
-  ).length;
-  const interrupted = diaryRecordings.filter((r) => r.status === 'interrupted').length;
-
-  const syncState: 'ok' | 'syncing' | 'error' = diaryRecordings.some((r) => r.status === 'failed')
-    ? 'error'
-    : pending > 0
-      ? 'syncing'
-      : 'ok';
+  // Um unico passe por mudanca da lista: antes eram tres varreduras por render,
+  // inclusive a cada tick de progresso de atividade.
+  const { interrupted, syncState } = useMemo(() => {
+    let pendingCount = 0;
+    let interruptedCount = 0;
+    let failed = false;
+    for (const recording of diaryRecordings) {
+      if (recording.status === 'failed') failed = true;
+      if (recording.status === 'interrupted') interruptedCount += 1;
+      if (PENDING_STATUSES.includes(recording.status) || needsNoteSync(recording)) {
+        pendingCount += 1;
+      }
+    }
+    const state: 'ok' | 'syncing' | 'error' = failed
+      ? 'error'
+      : pendingCount > 0
+        ? 'syncing'
+        : 'ok';
+    return { interrupted: interruptedCount, syncState: state };
+  }, [diaryRecordings]);
 
   const recentItems = useMemo(
     () => buildRecentItems({ recordings, notebooks }),
@@ -302,11 +314,17 @@ export default function NotebookScreen() {
 
   const startAudio = useCallback(async () => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => undefined);
-    // O microfone abre no toque, antes da nota ser criada: a tela de gravacao
-    // entra na frente enquanto o rascunho e resolvido por tras.
+    // O microfone abre no toque e a tela de gravacao entra em seguida. O id e
+    // criado aqui, sem tocar no banco: esperar o SQLite antes do push deixava o
+    // microfone ligado e a interface travada na home (o banco pode estar
+    // ocupado por sync/analise). A escrita do rascunho corre atras.
     void startRecording();
-    const note = await createDraftNote(notebookId);
+    const note = {
+      ...buildDraftNote({ id: newId('note_'), now: new Date() }),
+      notebookId,
+    };
     push({ pathname: '/record', params: { noteId: note.id, from: 'home' } });
+    void createDraftNote(notebookId, note).catch(() => undefined);
   }, [createDraftNote, notebookId, startRecording]);
 
   const openNote = useCallback(
@@ -553,6 +571,9 @@ export default function NotebookScreen() {
         maxToRenderPerBatch={8}
         windowSize={7}
         updateCellsBatchingPeriod={50}
+        // O default do FlatList no Android e true; sem `getItemLayout` (alturas
+        // variaveis por tags) isso some com celulas no scroll rapido.
+        removeClippedSubviews={false}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -693,6 +714,14 @@ const baseStyles = defineStyles({
   screen: { paddingHorizontal: 0 },
   list: { padding: designSpace.s8, paddingBottom: 110 },
   separator: { height: designSpace.s6 },
+  more: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: designSpace.s2,
+    paddingVertical: designSpace.s8,
+  },
+  moreText: { fontSize: fontSize.sm, fontWeight: '600' },
   skeleton: { padding: designSpace.s8, gap: designSpace.s6 },
   skeletonCard: {
     borderWidth: 1,

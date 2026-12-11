@@ -206,6 +206,72 @@ describe('retrato do cofre (backup.enc)', () => {
     expect(applied.filePath).toBeUndefined();
     expect(applied.transcript).toBeUndefined();
   });
+
+  it('retrato vazio nao apaga a transcricao que o aparelho tem', () => {
+    const existing = recording({
+      transcript: 'texto transcrito no aparelho',
+      transcriptSegments: [{ text: 'texto transcrito no aparelho', start_ms: 0, end_ms: 1000 }],
+      transcriptStatus: 'ready',
+      hasTranscript: true,
+      updatedAt: '2026-11-20T00:00:00.000Z',
+    });
+    const applied = recordingFromSnapshotNote(
+      stateNote({
+        text: 'corpo novo do web',
+        updatedAt: '2026-11-22T00:00:00.000Z',
+        transcript: '',
+        transcriptSegments: [],
+        transcriptStatus: 'pending',
+        hasTranscript: false,
+      }),
+      existing,
+      'hlc-3',
+    );
+
+    expect(applied.text).toBe('corpo novo do web');
+    expect(applied.transcript).toBe('texto transcrito no aparelho');
+    expect(applied.transcriptStatus).toBe('ready');
+    expect(applied.hasTranscript).toBe(true);
+    expect(applied.transcriptSegments).toHaveLength(1);
+  });
+
+  it('texto da transcricao no retrato nao apaga os segmentos locais', () => {
+    const existing = recording({
+      transcript: 'texto antigo',
+      transcriptSegments: [{ text: 'texto antigo', start_ms: 0, end_ms: 1000 }],
+      transcriptStatus: 'ready',
+      hasTranscript: true,
+    });
+    const applied = recordingFromSnapshotNote(
+      stateNote({
+        updatedAt: '2026-11-22T00:00:00.000Z',
+        transcript: 'texto revisado no web',
+        transcriptSegments: [],
+      }),
+      existing,
+      'hlc-3b',
+    );
+
+    expect(applied.transcript).toBe('texto revisado no web');
+    expect(applied.transcriptSegments).toHaveLength(1);
+    expect(applied.hasTranscript).toBe(true);
+  });
+
+  it('retrato com texto de transcricao sem marca vira transcricao pronta', () => {
+    const applied = recordingFromSnapshotNote(
+      stateNote({
+        updatedAt: '2026-11-22T00:00:00.000Z',
+        transcript: 'fala do audio',
+        transcriptSegments: [{ text: 'fala do audio', start_ms: 0, end_ms: 900 }],
+      }),
+      null,
+      'hlc-4',
+    );
+
+    expect(applied.hasTranscript).toBe(true);
+    expect(applied.transcriptStatus).toBe('ready');
+    expect(applied.transcript).toBe('fala do audio');
+  });
 });
 
 function stateNote(overrides: Partial<VaultStateNote> = {}): VaultStateNote {
@@ -342,6 +408,36 @@ describe('retrato do cofre (state.enc v2)', () => {
     const merged = mergeStateNotes([stateNote({ text: 'local' })], [stateNote({ text: 'remoto' })]);
     expect(merged).toHaveLength(1);
     expect(merged[0].text).toBe('local');
+  });
+
+  it('uniao nao perde a transcricao quando o lado mais novo nao a tem', () => {
+    const merged = mergeStateNotes(
+      [
+        stateNote({
+          text: 'local',
+          updatedAt: '2026-11-22T00:00:00.000Z',
+          transcript: 'fala do aparelho',
+          transcriptSegments: [{ text: 'fala do aparelho', start_ms: 0, end_ms: 1000 }],
+          transcriptStatus: 'ready',
+          hasTranscript: true,
+        }),
+      ],
+      [
+        stateNote({
+          text: 'remoto',
+          updatedAt: '2026-11-23T00:00:00.000Z',
+          transcript: '',
+          transcriptSegments: [],
+          hasTranscript: false,
+        }),
+      ],
+    );
+
+    expect(merged).toHaveLength(1);
+    expect(merged[0].text).toBe('remoto');
+    expect(merged[0].transcript).toBe('fala do aparelho');
+    expect(merged[0].hasTranscript).toBe(true);
+    expect(merged[0].transcriptStatus).toBe('ready');
   });
 
   it('une cadernos por id com o updated_at mais novo', () => {

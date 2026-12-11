@@ -1,4 +1,4 @@
-import { Stack } from 'expo-router';
+import { Stack, useSegments } from 'expo-router';
 import { setAudioModeAsync } from 'expo-audio';
 import { useFonts } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
@@ -21,7 +21,8 @@ import { PlaybackProvider } from '@/state/PlaybackContext';
 import { RecordingProvider, useRecording } from '@/state/RecordingContext';
 import { SettingsProvider } from '@/state/SettingsContext';
 import { useWritingReminders } from '@/state/useWritingReminders';
-import { initDiagnostics } from '@/services/diagnostics';
+import { initDiagnostics, setDiagnosticsRoute } from '@/services/diagnostics';
+import { flushBootMarks, markBoot } from '@/services/trace';
 import { useTheme, ThemeProvider } from '@/theme/ThemeContext';
 
 SplashScreen.preventAutoHideAsync().catch(() => undefined);
@@ -67,12 +68,35 @@ function Reminders() {
 }
 
 /**
+ * Marca a rota em todo evento e span. O travamento passa a chegar dizendo em
+ * que tela aconteceu, sem mandar id de nota (o segmento dinamico vira `[id]`).
+ */
+function DiagnosticsRoute() {
+  const segments = useSegments();
+  useEffect(() => {
+    setDiagnosticsRoute(segments.join('/'));
+  }, [segments]);
+  return null;
+}
+
+/**
  * Arvore que depende do tema. Fica dentro de `ThemeProvider` para o fundo da
  * janela, a barra de status e as telas acompanharem a troca.
  */
 function ThemedRoot() {
   useRenderCount('ThemedRoot');
   const { colors, name } = useTheme();
+
+  // Marcos da abertura: o diagnostico liga depois de ler a opcao salva, entao
+  // o tempo ate o primeiro frame e medido aqui e enviado quando o SDK existe.
+  useEffect(() => {
+    markBoot('firstRender');
+    flushBootMarks();
+    const timers = [setTimeout(flushBootMarks, 1000), setTimeout(flushBootMarks, 4000)];
+    return () => {
+      for (const timer of timers) clearTimeout(timer);
+    };
+  }, []);
 
   useEffect(() => {
     // Fundo da janela nativa: durante as transicoes e antes do primeiro frame
@@ -86,6 +110,7 @@ function ThemedRoot() {
         <PlaybackProvider>
           <RecordingProvider>
             <Reminders />
+            <DiagnosticsRoute />
             <StatusBar style={name === 'light' ? 'dark' : 'light'} />
             <Stack
               screenOptions={{
@@ -117,6 +142,7 @@ export default function RootLayout() {
       console.warn('[dyarium] falha ao carregar a fonte do app');
     }
     if (fontsLoaded || fontError) {
+      markBoot('fonts');
       void SplashScreen.hideAsync().catch(() => undefined);
     }
   }, [fontError, fontsLoaded]);

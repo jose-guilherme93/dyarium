@@ -68,7 +68,7 @@ import {
 import { htmlToMarkdown, markdownToHtml, noteImages, tableBlockEnd } from '@/core/noteHtml';
 import { fontFamilyNative, fontWeightNative, noteLineHeight, NOTE_LETTER_SPACING } from '@/core/typography';
 import type { TranscriptSegment } from '@/core/types';
-import { mark } from '@/dev/perf';
+import { mark, perfLog } from '@/dev/perf';
 import { useTheme, useThemedStyles } from '@/theme/ThemeContext';
 import { cachedImageRatio, imageRatio, measureImageRatio, rememberImageRatio } from '@/services/imageRatios';
 import { baseColors, radius, spacing } from '@/theme/tokens';
@@ -156,6 +156,7 @@ const NativeNoteBody = memo(
       ownTranscript,
       ownSegments,
       transcribingWait,
+      transcribingFailed,
       transcribingPercent,
       onTranscribe,
       onStopTranscribe,
@@ -548,7 +549,7 @@ const NativeNoteBody = memo(
       if (__DEV__ && process.env.NODE_ENV !== 'test') {
         // O corpo remontando tira o editor do lugar (o cursor pisca de novo):
         // e o que mostra quando isso acontece.
-        console.log('[perf] note.rehydrate', {
+        perfLog('[perf] note.rehydrate', {
           chars: value.length,
           nodes: parseNoteDocument(value).length,
         });
@@ -907,11 +908,14 @@ const NativeNoteBody = memo(
           loadFailed={audioFailedRef === node.ref}
           transcribingPercent={own ? transcribingPercent : undefined}
           transcribingWait={own && transcribingWait}
+          transcribeError={own && transcribingFailed === true && !transcript?.trim()}
           // Todo audio sem transcricao pode pedir uma: o botao nao pode sumir
           // so porque o audio entrou depois que a nota ja existia (nota de
           // texto, anexo do dashboard). O progresso/parada seguem ligados ao
           // audio principal, que e quem o motor local transcreve.
-          canTranscribe={!transcript?.trim()}
+          canTranscribe={
+            !transcript?.trim() || (own && transcribingFailed === true)
+          }
           onTranscribe={onTranscribe}
           onStopTranscribe={own ? onStopTranscribe : undefined}
           onPlay={() => onPlayAudio?.(node.ref)}
