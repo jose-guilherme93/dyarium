@@ -1,5 +1,38 @@
 # Changelog
 
+## [0.19.0](https://github.com/jose-guilherme93/dyarium/compare/v0.18.1...v0.19.0) (2026-12-11)
+
+
+### Features
+
+* **app:** atualizacao nativa do APK de dev ([8a37b75](https://github.com/jose-guilherme93/dyarium/commit/8a37b759f47526a26491fe6bcdf2aea04042a2e0))
+* **app:** ficha de propriedades da nota na ordem do web ([61512c5](https://github.com/jose-guilherme93/dyarium/commit/61512c5a8e194a3236d0c44dcdd102fe5dde3df2))
+* **app:** historico de edicoes da nota com diff de palavras ([d7368c9](https://github.com/jose-guilherme93/dyarium/commit/d7368c95c82991b57b660c22ba5a58a29a95329e))
+* **app:** propriedades da nota no menu de tres pontos ([ee71699](https://github.com/jose-guilherme93/dyarium/commit/ee71699d10092eeb3dbc241d7d99505d8882326b))
+* **app:** transcricao ao vivo no aparelho com Vosk ([80a6a6d](https://github.com/jose-guilherme93/dyarium/commit/80a6a6d4b64a028589fb31512b699244150bbf42))
+* **app:** transcricao ao vivo, propriedades da nota e atualizacao nativa ([717d91e](https://github.com/jose-guilherme93/dyarium/commit/717d91e44080e0e661764889ccd3b462efd0aaf2))
+
+
+### Bug Fixes
+
+* **app:** carrega o historico fora do efeito ([aed0adc](https://github.com/jose-guilherme93/dyarium/commit/aed0adc27e2ed1c4a4685c1c3d13e34bedd28045))
+* **app:** encerra o retry infinito de transcricao com falha terminal ([d65704d](https://github.com/jose-guilherme93/dyarium/commit/d65704d148c78267780e5bd3ec7b9970c6198678))
+* **app:** evita redownload e trava ao abrir nota com midia ([29d84da](https://github.com/jose-guilherme93/dyarium/commit/29d84da29f5f57f4ef2bd880cbe769836c41f19d))
+* **app:** expõe rajadas de requisicoes e evita o pull repetido da biblioteca ([77726cd](https://github.com/jose-guilherme93/dyarium/commit/77726cd409eae483fbf65d7ef80b4131e0628bad))
+* **app:** restaura os patches do pnpm no install ([f144e75](https://github.com/jose-guilherme93/dyarium/commit/f144e7503cd1a7372c6c718f59fd25c1048f63a0))
+* **home:** carrega mais por toque e remove o recorte de celulas ([7a104c1](https://github.com/jose-guilherme93/dyarium/commit/7a104c1a9e278e3cf84d732c84f019066956bf35))
+* **sync:** abrir nota nao acorda o Drive e o envio reusa o retrato local ([85b2f78](https://github.com/jose-guilherme93/dyarium/commit/85b2f78abcc72efa10bbcfbba1ba786ad89148ea))
+* **sync:** primeiro plano nao baixa o cofre inteiro e a uniao preserva transcricao ([c3b07de](https://github.com/jose-guilherme93/dyarium/commit/c3b07de75b6eb463746889ee9b1b6915d2e4fdc3))
+
+
+### Performance Improvements
+
+* **app:** corta leituras da biblioteca e adia o cofre com nota aberta ([ae1b0a2](https://github.com/jose-guilherme93/dyarium/commit/ae1b0a2beda3ab7f7247affe10100b595ac5fbee))
+* **app:** instrumentacao opt-in e resposta ao toque ([f24942b](https://github.com/jose-guilherme93/dyarium/commit/f24942bb9eed2ef6de7a186aaad04cf0f02a37bc))
+* **app:** mapa nos tokens e fisica sem quadro quando parado ([424864f](https://github.com/jose-guilherme93/dyarium/commit/424864fb2c9c2ff3f81d75ad4bff073393436947))
+* **app:** mede abertura, sync e consultas lentas no Sentry ([74f6db8](https://github.com/jose-guilherme93/dyarium/commit/74f6db88690c9657de542e6ac9082f7e881b7f95))
+* **home:** pagina os recentes e nao monta a biblioteca inteira ([d31f559](https://github.com/jose-guilherme93/dyarium/commit/d31f559facecc6ed83448e305a3380aabfa14f9f))
+
 ## [0.18.1](https://github.com/jose-guilherme93/dyarium/compare/v0.18.0...v0.18.1) (2026-12-09)
 
 
