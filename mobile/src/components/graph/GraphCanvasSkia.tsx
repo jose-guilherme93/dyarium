@@ -676,15 +676,25 @@ const GraphCanvasBase = forwardRef<GraphCanvasHandle, GraphCanvasProps>(function
   }, [data.center, shown, layout]);
 
   const sim = useSharedValue<SimState>(graph.state);
+  // O quadro da fisica fica desligado enquanto o desenho esta parado. Ligar a
+  // cada gesto (e desligar quando assenta) tira do aparelho o trabalho de um
+  // callback por quadro durante todo o tempo em que o mapa so esta na tela.
+  const frameRef = useRef<{ setActive: (active: boolean) => void } | null>(null);
   const simParams = useSharedValue({ bodies: graph.bodies, links: graph.links });
   const drag = useSharedValue({ index: -1, x: 0, y: 0 });
   // Ids e estado da simulacao anterior, para o novo recorte reaproveitar as
   // posicoes em vez de comecar de novo (era a segunda onda ao abrir o mapa).
   const previousSim = useRef<{ ids: string[]; state: SimState } | null>(null);
   const onSettled = useCallback(() => {
+    frameRef.current?.setActive(false);
     if (__DEV__) console.log('[map] fisica assentou');
     labelRef.current?.queue(zoom.value, panX.value, panY.value);
   }, [zoom, panX, panY]);
+
+  /** Acorda a fisica na thread de JS, onde o callback pode ser ligado. */
+  const wakePhysics = useCallback(() => {
+    frameRef.current?.setActive(true);
+  }, []);
 
   const logDrag = useCallback((index: number, dragging: boolean) => {
     if (!__DEV__) return;
@@ -698,13 +708,13 @@ const GraphCanvasBase = forwardRef<GraphCanvasHandle, GraphCanvasProps>(function
     sim.value = next;
     simParams.value = { bodies: graph.bodies, links: graph.links };
     drag.value = { index: -1, x: 0, y: 0 };
+    if (next.alpha > 0) wakePhysics();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reinicia so quando o conjunto muda
   }, [graph]);
 
-  // O quadro fica sempre ativo: parado, o worklet sai na primeira linha (custo
-  // de um no-op), e arrastar/gesto pode esquentar a fisica sem ida e volta para
-  // o JS. Desligar e religar era o que deixava o mapa duro depois de assentar.
-  useFrameCallback(() => {
+  // O quadro so roda com a fisica quente: o toque liga pelo runOnJS do gesto e
+  // o assentamento desliga. Mapa parado nao pede quadro nenhum.
+  const frameCallback = useFrameCallback(() => {
     'worklet';
     const state = sim.value;
     const dragged = drag.value;
@@ -733,7 +743,8 @@ const GraphCanvasBase = forwardRef<GraphCanvasHandle, GraphCanvasProps>(function
       runOnJS(onSettled)();
     }
     sim.value = { ...state, tick: state.tick + 1 };
-  }, true);
+  }, false);
+  frameRef.current = frameCallback;
 
   const fonts = useMemo(() => {
     const fontFamily = Platform.select({ ios: 'Helvetica', default: 'sans-serif' });
@@ -870,6 +881,7 @@ const GraphCanvasBase = forwardRef<GraphCanvasHandle, GraphCanvasProps>(function
           // Acorda a fisica na hora, so o suficiente para a vizinhanca se
           // acomodar. Aquecer ate 1 fazia o mapa inteiro explodir no toque.
           sim.value = { ...state, alpha: Math.max(state.alpha, DRAG_ALPHA) };
+          runOnJS(wakePhysics)();
           runOnJS(logDrag)(hit, true);
           return;
         }

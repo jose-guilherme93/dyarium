@@ -42,6 +42,7 @@ import { Text, TextInput } from '@/components/AppText';
 import { BottomSheet } from '@/components/BottomSheet';
 import { Press } from '@/components/Press';
 import { TagStrip } from '@/components/TagStrip';
+import { useDesign } from '@/ui/useDesign';
 import { EntityActionSheet } from '@/components/graph/EntityActionSheet';
 import { EntityEditor } from '@/components/graph/EntityEditor';
 import { GraphCanvas, type GraphCanvasHandle } from '@/components/graph/GraphCanvas';
@@ -235,7 +236,35 @@ export default function MapScreen() {
   useRenderCount('MapScreen');
   const styles = useThemedStyles(baseStyles);
   const { colors: theme, name: themeName } = useTheme();
-  const graphColors = GRAPH_PALETTES[themeName];
+  const design = useDesign();
+  // O desenho do mapa nao usa cor decorativa: tipo se distingue pelo nome e
+  // pelo tamanho, selecao pela primaria. A paleta antiga (uma cor por tipo)
+  // fica so como base para o que nao e no.
+  const graphColors = useMemo(() => {
+    const base = GRAPH_PALETTES[themeName];
+    return {
+      ...base,
+      person: design.textMuted,
+      place: design.textMuted,
+      theme: design.textMuted,
+      decision: design.textMuted,
+      note: design.textMuted,
+      user: design.surfaceAlt,
+      ink: design.text,
+      edge: design.line,
+      edgeStrong: design.textMuted,
+      selected: design.primary,
+      label: design.text,
+      labelMuted: design.textMuted,
+      labelBackdrop: design.surface,
+      chip: design.surfaceAlt,
+      chipText: design.text,
+      dim: design.surfaceAlt,
+      moodPositive: design.success,
+      moodNeutral: design.warning,
+      moodNegative: design.danger,
+    };
+  }, [design, themeName]);
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const params = useLocalSearchParams<{
@@ -879,7 +908,10 @@ export default function MapScreen() {
 
       <View style={styles.tabs}>
         <Press
-          style={[styles.tab, tab === 'detail' ? styles.tabActive : null]}
+          style={[
+            styles.tab,
+            tab === 'detail' && { borderBottomColor: design.primary },
+          ]}
           onPress={() => {
             tabRef.current = 'detail';
             setTab('detail');
@@ -887,12 +919,20 @@ export default function MapScreen() {
           accessibilityRole="tab"
           accessibilityState={{ selected: tab === 'detail' }}
         >
-          <Text style={[styles.tabText, tab === 'detail' ? styles.tabTextActive : null]}>
+          <Text
+            style={[
+              styles.tabText,
+              { color: tab === 'detail' ? design.text : design.textMuted },
+            ]}
+          >
             Detalhe
           </Text>
         </Press>
         <Press
-          style={[styles.tab, tab === 'mood' ? styles.tabActive : null]}
+          style={[
+            styles.tab,
+            tab === 'mood' && { borderBottomColor: design.primary },
+          ]}
           onPress={() => {
             tabRef.current = 'mood';
             setTab('mood');
@@ -902,7 +942,14 @@ export default function MapScreen() {
           accessibilityRole="tab"
           accessibilityState={{ selected: tab === 'mood' }}
         >
-          <Text style={[styles.tabText, tab === 'mood' ? styles.tabTextActive : null]}>Humor</Text>
+          <Text
+            style={[
+              styles.tabText,
+              { color: tab === 'mood' ? design.text : design.textMuted },
+            ]}
+          >
+            Humor
+          </Text>
         </Press>
       </View>
     </View>
@@ -950,53 +997,60 @@ export default function MapScreen() {
           <Press onPress={() => back()} style={styles.iconButton} accessibilityLabel="Voltar">
             <Ionicons name="chevron-back" size={24} color={theme.text} />
           </Press>
-          <Ionicons name="git-network-outline" size={18} color={theme.textSecondary} />
           <TagStrip style={styles.chipStrip} contentStyle={styles.chipStripContent}>
+            <Press
+              key="all"
+              style={[
+                styles.chip,
+                { borderColor: design.line },
+                kinds.size === KINDS.length && {
+                  backgroundColor: design.primarySoft,
+                  borderColor: design.primary,
+                },
+              ]}
+              onPress={() => setKinds(new Set(KINDS))}
+              accessibilityRole="button"
+              accessibilityState={{ selected: kinds.size === KINDS.length }}
+              accessibilityLabel="Tudo"
+            >
+              <Text
+                style={[
+                  styles.chipText,
+                  {
+                    color: kinds.size === KINDS.length ? design.primary : design.textMuted,
+                  },
+                ]}
+              >
+                Tudo
+              </Text>
+            </Press>
             {KINDS.map((kind) => {
-              const active = kinds.has(kind);
+              const active = kinds.has(kind) && kinds.size !== KINDS.length;
               return (
                 <Press
                   key={kind}
-                  style={[styles.chip, active ? styles.chipActive : null]}
+                  style={[
+                    styles.chip,
+                    { borderColor: design.line },
+                    active && { backgroundColor: design.primarySoft, borderColor: design.primary },
+                  ]}
                   onPress={() => toggleKind(kind)}
                   accessibilityRole="button"
                   accessibilityState={{ selected: active }}
                   accessibilityLabel={`${kindLabel(kind)}: ${counts?.[kind] ?? 0}`}
                 >
-                  <View
+                  <Text
                     style={[
-                      styles.chipDot,
-                      { backgroundColor: active ? graphColors[kind] : theme.textTertiary },
+                      styles.chipText,
+                      { color: active ? design.primary : design.textMuted },
                     ]}
-                  />
-                  <Text style={[styles.chipText, active ? styles.chipTextActive : null]}>
+                  >
                     {kindLabel(kind)} {counts?.[kind] ?? 0}
                   </Text>
                 </Press>
               );
             })}
           </TagStrip>
-          <Press
-            onPress={() => {
-              setMemoryOpen(true);
-              void loadRejections();
-            }}
-            style={styles.iconButton}
-            accessibilityLabel="Memória"
-          >
-            <Ionicons name="book-outline" size={20} color={theme.text} />
-          </Press>
-          <Press
-            onPress={() => setFiltersOpen(true)}
-            style={styles.iconButton}
-            accessibilityLabel="Filtros do mapa"
-          >
-            <Ionicons
-              name="options-outline"
-              size={20}
-              color={notebookId || period !== 'all' ? theme.accent : theme.text}
-            />
-          </Press>
         </View>
 
         {sheetHeader}
@@ -1026,7 +1080,37 @@ export default function MapScreen() {
         </Press>
       ) : null}
 
-      <View style={[styles.zoom, { bottom: spacing.sm }]}>
+      <View style={[styles.mapActions, { bottom: spacing.sm + insets.bottom }]}>
+        <Press
+          style={[styles.mapAction, { borderColor: design.line, backgroundColor: design.surface }]}
+          onPress={() => {
+            setMemoryOpen(true);
+            void loadRejections();
+          }}
+          accessibilityRole="button"
+          accessibilityLabel="Memória"
+        >
+          <Text style={[styles.mapActionText, { color: design.text }]}>Memória</Text>
+        </Press>
+        <Press
+          style={[styles.mapAction, { borderColor: design.line, backgroundColor: design.surface }]}
+          onPress={() => setFiltersOpen(true)}
+          accessibilityRole="button"
+          accessibilityLabel="Filtros do mapa"
+        >
+          <Text style={[styles.mapActionText, { color: design.text }]}>Filtros</Text>
+        </Press>
+        <Press
+          style={[styles.mapAction, { borderColor: design.line, backgroundColor: design.surface }]}
+          onPress={() => canvasRef.current?.fit()}
+          accessibilityRole="button"
+          accessibilityLabel="Ajustar à tela"
+        >
+          <Text style={[styles.mapActionText, { color: design.text }]}>Ajustar à tela</Text>
+        </Press>
+      </View>
+
+      <View style={[styles.zoom, { bottom: spacing.sm + insets.bottom }]}>
         <Press
           style={styles.zoomButton}
           onPress={() => canvasRef.current?.zoomIn()}
@@ -1040,13 +1124,6 @@ export default function MapScreen() {
           accessibilityLabel="Afastar"
         >
           <Ionicons name="remove" size={14} color={theme.text} />
-        </Press>
-        <Press
-          style={styles.zoomButton}
-          onPress={() => canvasRef.current?.fit()}
-          accessibilityLabel="Ajustar à tela"
-        >
-          <Ionicons name="contract-outline" size={13} color={theme.text} />
         </Press>
       </View>
 
@@ -1243,16 +1320,17 @@ const baseStyles = defineStyles({
   chip: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 2,
-    paddingHorizontal: 5,
-    paddingVertical: 1,
-    borderRadius: radius.pill,
-    backgroundColor: baseColors.neutralSoft,
+    gap: 4,
+    height: 20,
+    paddingHorizontal: 8,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+    backgroundColor: 'transparent',
   },
-  chipActive: { backgroundColor: baseColors.surfaceElevated },
+  chipActive: {},
   chipDot: { width: 5, height: 5, borderRadius: 3 },
-  chipText: { color: baseColors.textTertiary, fontSize: 9, fontWeight: '600' },
-  chipTextActive: { color: baseColors.text },
+  chipText: { fontSize: 10.5, fontWeight: '500' },
+  chipTextActive: {},
   zoom: { position: 'absolute', right: spacing.sm, gap: spacing.xs },
   mapBack: {
     position: 'absolute',
@@ -1323,16 +1401,31 @@ const baseStyles = defineStyles({
     fontSize: fontSize.xs,
     fontVariant: ['tabular-nums'],
   },
-  tabs: { flexDirection: 'row', gap: spacing.xs },
+  tabs: { flexDirection: 'row', gap: spacing.lg },
   tab: {
-    paddingHorizontal: spacing.md,
     paddingVertical: 5,
-    borderRadius: radius.pill,
-    backgroundColor: baseColors.neutralSoft,
+    borderBottomWidth: 2,
+    borderBottomColor: 'transparent',
   },
-  tabActive: { backgroundColor: baseColors.accentSoft },
-  tabText: { color: baseColors.textSecondary, fontSize: fontSize.xs, fontWeight: '600' },
-  tabTextActive: { color: baseColors.accent },
+  tabActive: {},
+  tabText: { fontSize: 12, fontWeight: '500' },
+  tabTextActive: {},
+  mapActions: {
+    position: 'absolute',
+    left: spacing.sm,
+    flexDirection: 'row',
+    gap: 4,
+    alignItems: 'center',
+  },
+  mapAction: {
+    height: 26,
+    paddingHorizontal: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 3,
+  },
+  mapActionText: { fontSize: 11, fontWeight: '500' },
   overview: { paddingHorizontal: spacing.xl, paddingBottom: spacing.xxxl },
   sheetScroll: { flex: 1 },
   overviewRow: {
