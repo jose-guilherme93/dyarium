@@ -6,3 +6,8 @@ allowBuilds:
   llama.rn: true
   unrs-resolver: true
   whisper.rn: true
+# Patches locais de codigo nativo: sem esta declaracao o pnpm nao aplica o
+# patch no install e os bugs voltam so no build nativo (editor e audio).
+patchedDependencies:
+  expo-audio@57.0.5: patches/expo-audio@57.0.5.patch
+  react-native-enriched-html@1.1.1: patches/react-native-enriched-html@1.1.1.patch
