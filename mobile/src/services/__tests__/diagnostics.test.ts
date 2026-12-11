@@ -59,6 +59,12 @@ beforeEach(() => {
   delete process.env.EXPO_PUBLIC_SENTRY_DSN;
 });
 
+afterEach(() => {
+  // O vigia de travamento usa timer real fora dos testes com fake timers;
+  // sem encerrar, ele dispara depois do teardown do Jest.
+  load().stopDiagnostics();
+});
+
 describe('diagnostico anonimo', () => {
   it('sem DSN nao inicia nada', async () => {
     const diagnostics = load();

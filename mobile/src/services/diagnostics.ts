@@ -87,6 +87,14 @@ function startStallMonitor(): void {
   (stallTimer as unknown as { unref?: () => void }).unref?.();
 }
 
+/**
+ * Encerra o vigia de travamento. O app nao chama em producao; os testes usam
+ * para nao deixar o intervalo vivo depois do teardown do Jest.
+ */
+export function stopDiagnostics(): void {
+  stopStallMonitor();
+}
+
 function dsn(): string {
   const inline = (process.env.EXPO_PUBLIC_SENTRY_DSN ?? '').trim();
   if (inline) return inline;
