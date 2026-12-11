@@ -116,6 +116,17 @@ module.exports = ({ config }) => {
   // sem um sobrescrever o outro. So os perfis de dev recebem.
   const perfil = process.env.EAS_BUILD_PROFILE ?? '';
   const isDev = DEV_PROFILES.includes(perfil) || process.env.DYARIUM_DEV === '1';
+
+  // O launcher do dev client so entra no projeto nativo quando o plugin esta
+  // listado. Vale para os perfis de development client, nunca para o APK de
+  // release (device/producao), que nao deve carregar o menu de desenvolvimento.
+  const DEV_CLIENT_PROFILES = ['development', 'emulator'];
+  const hasDevClientPlugin = (expo.plugins ?? []).some(
+    (plugin) => plugin === 'expo-dev-client' || (Array.isArray(plugin) && plugin[0] === 'expo-dev-client'),
+  );
+  if (DEV_CLIENT_PROFILES.includes(perfil) && !hasDevClientPlugin) {
+    expo.plugins = [...(expo.plugins ?? []), 'expo-dev-client'];
+  }
   // O canal do EAS Update precisa ir gravado no binario como header de
   // requisicao. O EAS Build injeta isso no build de nuvem, mas o build local
   // (scripts/android-build.sh) nao: sem o header o checkForUpdate responde
