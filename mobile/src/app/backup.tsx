@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { back } from '@/services/appNavigation';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ComponentProps } from 'react';
 import {
   Alert,
   ScrollView,
@@ -10,7 +10,6 @@ import {
 import { Text } from '@/components/AppText';
 import { Press } from '@/components/Press';
 
-import { Button } from '@/components/Button';
 import { BottomSheet } from '@/components/BottomSheet';
 import { Screen } from '@/components/Screen';
 import { formatBytes, formatStamp } from '@/core/format';
@@ -38,15 +37,29 @@ import { listRecordings } from '@/services/db';
 import { reassertNotesOnServer } from '@/services/reassert';
 import { useLibrary } from '@/state/LibraryContext';
 import { useSettings } from '@/state/SettingsContext';
-import { baseColors, fontSize, radius, spacing } from '@/theme/tokens';
-import { useTheme, useThemedStyles } from '@/theme/ThemeContext';
-import { defineStyles } from '@/theme/themedStyles';
+import {
+  designChip,
+  designControl,
+  designFocus,
+  designFont,
+  designIcon,
+  designRadius,
+  designRow,
+  designSpace,
+  designState,
+  designType,
+  type DesignColors,
+} from '@/theme/design';
+import { Button } from '@/ui/Button';
+import { Meter } from '@/ui/Meter';
+import { useDesign } from '@/ui/useDesign';
 
 const BACKUP_ACTIVITY = 'backup:local';
 const RESTORE_ACTIVITY = 'restore:local';
 
 type Tone = 'neutral' | 'success' | 'warning' | 'running';
 type ErrorScope = 'folder' | 'backup' | 'restore';
+type ActionVariant = 'primary' | 'secondary' | 'danger';
 
 interface ScreenError {
   scope: ErrorScope;
@@ -141,9 +154,143 @@ function messageFor(error: unknown): string {
   }
 }
 
+function toneColor(colors: DesignColors, tone: Tone): string {
+  if (tone === 'success') return colors.success;
+  if (tone === 'warning') return colors.warning;
+  if (tone === 'running') return colors.primary;
+  return colors.textMuted;
+}
+
+/** Estado em chip de contorno: altura 20, raio 999; so a cor do estado entra. */
+function StatusChip({ tone }: { tone: Tone }) {
+  const colors = useDesign();
+  const color = toneColor(colors, tone);
+  const icon =
+    tone === 'success'
+      ? 'checkmark-circle-outline'
+      : tone === 'warning'
+        ? 'alert-circle-outline'
+        : tone === 'running'
+          ? 'sync-outline'
+          : 'folder-outline';
+
+  return (
+    <View style={[styles.chip, { borderColor: color }]}>
+      <Ionicons name={icon} size={designIcon.sm} color={color} accessible={false} />
+    </View>
+  );
+}
+
+/** Botao da casa: primaria preenchida, secundaria hairline, danger so no destrutivo. */
+function ActionButton({
+  label,
+  onPress,
+  variant = 'primary',
+  disabled = false,
+  accessibilityLabel,
+  icon,
+}: {
+  label: string;
+  onPress: () => void;
+  variant?: ActionVariant;
+  disabled?: boolean;
+  accessibilityLabel?: string;
+  icon?: ComponentProps<typeof Ionicons>['name'];
+}) {
+  const colors = useDesign();
+
+  const background = disabled
+    ? variant === 'primary'
+      ? colors.primarySoft
+      : 'transparent'
+    : variant === 'primary'
+      ? colors.primary
+      : 'transparent';
+  const border = disabled
+    ? colors.line
+    : variant === 'primary'
+      ? colors.primary
+      : variant === 'danger'
+        ? colors.danger
+        : colors.line;
+  const text = disabled
+    ? colors.textMuted
+    : variant === 'primary'
+      ? colors.onPrimary
+      : variant === 'danger'
+        ? colors.danger
+        : colors.text;
+
+  return (
+    <Press
+      onPress={onPress}
+      disabled={disabled}
+      hitSlop={designSpace.s8}
+      style={[styles.button, { backgroundColor: background, borderColor: border }]}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel ?? label}
+      accessibilityState={{ disabled }}
+    >
+      {icon ? <Ionicons name={icon} size={designIcon.sm} color={text} accessible={false} /> : null}
+      <Text style={[styles.buttonLabel, { color: text }]} numberOfLines={1}>
+        {label}
+      </Text>
+    </Press>
+  );
+}
+
+/**
+ * Item do segmentado: trilho em `surface` e o escolhido em `surface-raised` com
+ * a barra de 2px de primaria na borda de ataque. Sem pilula, sem cor decorativa.
+ */
+function SegmentItem({
+  label,
+  icon,
+  selected,
+  disabled,
+  onPress,
+}: {
+  label: string;
+  icon: ComponentProps<typeof Ionicons>['name'];
+  selected: boolean;
+  disabled: boolean;
+  onPress: () => void;
+}) {
+  const colors = useDesign();
+
+  return (
+    <Press
+      onPress={onPress}
+      disabled={disabled}
+      hitSlop={designSpace.s6}
+      style={[
+        styles.segmentItem,
+        selected && { backgroundColor: colors.surfaceRaised },
+        disabled && styles.segmentOff,
+      ]}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ selected, disabled }}
+    >
+      {selected ? <View style={[styles.segmentBar, { backgroundColor: colors.primary }]} /> : null}
+      <Ionicons
+        name={icon}
+        size={designIcon.sm}
+        color={selected ? colors.text : colors.textMuted}
+        accessible={false}
+      />
+      <Text
+        style={[styles.segmentLabel, { color: selected ? colors.text : colors.textMuted }]}
+        numberOfLines={1}
+      >
+        {label}
+      </Text>
+    </Press>
+  );
+}
+
 export default function BackupScreen() {
-  const styles = useThemedStyles(baseStyles);
-  const { colors } = useTheme();
+  const colors = useDesign();
 
   const { backupFolder, setBackupFolder, backupFrequency, setBackupFrequency } = useSettings();
   const { refresh } = useLibrary();
@@ -341,31 +488,6 @@ export default function BackupScreen() {
             : 'success'
           : 'neutral';
 
-  const toneColor =
-    tone === 'success'
-      ? colors.success
-      : tone === 'warning'
-        ? colors.warning
-        : tone === 'running'
-          ? colors.accent
-          : colors.textTertiary;
-  const toneSoft =
-    tone === 'success'
-      ? colors.successSoft
-      : tone === 'warning'
-        ? colors.warningSoft
-        : tone === 'running'
-          ? colors.accentSoft
-          : 'transparent';
-  const badgeIcon =
-    tone === 'success'
-      ? 'checkmark-circle-outline'
-      : tone === 'warning'
-        ? 'alert-circle-outline'
-        : tone === 'running'
-          ? 'sync-outline'
-          : 'folder-outline';
-
   const notesCount = info?.notes ?? 0;
   const progressPercent =
     progress && progress.total > 0
@@ -389,106 +511,106 @@ export default function BackupScreen() {
 
   return (
     <Screen>
-      <View style={styles.header}>
-        <Press onPress={() => back()} style={styles.iconButton} accessibilityLabel="Voltar">
-          <Ionicons name="chevron-back" size={24} color={colors.text} />
+      <View style={[styles.header, { borderBottomColor: colors.line }]}>
+        <Press
+          onPress={() => back()}
+          style={[styles.iconButton, styles.backButton]}
+          accessibilityLabel="Voltar"
+        >
+          <Ionicons name="chevron-back" size={designIcon.lg} color={colors.text} />
         </Press>
-        <Text style={styles.headerTitle}>Backup</Text>
-        <View style={styles.iconButton} />
+        <Text style={[styles.headerTitle, { color: colors.text }]}>Backup</Text>
+        <Press
+          onPress={() => setHelpOpen(true)}
+          style={[styles.iconButton, styles.infoButton]}
+          accessibilityRole="button"
+          accessibilityLabel="O que entra no backup"
+        >
+          <Ionicons
+            name="information-circle-outline"
+            size={designIcon.lg}
+            color={colors.textMuted}
+          />
+        </Press>
       </View>
 
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <View style={styles.hero}>
-          <View style={styles.heroMain}>
-            <View
-              style={[
-                styles.badge,
-                { backgroundColor: toneSoft, borderColor: toneColor },
-                tone === 'neutral' && styles.badgeNeutral,
-              ]}
-            >
-              <Ionicons name={badgeIcon} size={30} color={toneColor} />
-            </View>
-            <View style={styles.heroText}>
-              <View style={styles.bigRow}>
-                <Text style={styles.bigNumber}>{notesCount}</Text>
-                <Text style={styles.bigUnit}>notas</Text>
-              </View>
-              <View style={styles.heroSub}>
-                <Ionicons
-                  name={info ? 'time-outline' : 'folder-outline'}
-                  size={13}
-                  color={colors.textTertiary}
-                />
-                <Text style={styles.heroSubText} numberOfLines={1}>
-                  {heroDetail}
-                </Text>
-              </View>
-            </View>
-            <Press
-              onPress={() => setHelpOpen(true)}
-              style={styles.heroInfo}
-              accessibilityRole="button"
-              accessibilityLabel="O que entra no backup"
-            >
-              <Ionicons name="information-circle-outline" size={22} color={colors.textSecondary} />
-            </Press>
+        <View
+          style={[
+            styles.card,
+            { backgroundColor: colors.surfaceAlt, borderColor: colors.line },
+          ]}
+        >
+          <View style={styles.heroTop}>
+            <Text style={[styles.display, { color: colors.text }]}>{notesCount}</Text>
+            <Text style={[styles.heroUnit, { color: colors.textMuted }]}>notas</Text>
+            <View style={styles.heroSpacer} />
+            <StatusChip tone={tone} />
           </View>
-          <View
-            style={[
-              styles.meter,
-              { backgroundColor: colors.surfaceElevated },
-              tone === 'neutral' && [
-                styles.meterNeutral,
-                { borderColor: colors.borderStrong },
-              ],
-            ]}
-          >
-            {tone !== 'neutral' ? (
-              <View
-                style={[
-                  styles.meterFill,
-                  {
-                    width: `${meterPercent}%` as `${number}%`,
-                    backgroundColor: toneColor,
-                  },
-                ]}
-              />
-            ) : null}
+          <View style={styles.heroSub}>
+            <Ionicons
+              name={info ? 'time-outline' : 'folder-outline'}
+              size={designIcon.sm}
+              color={colors.textMuted}
+              accessible={false}
+            />
+            <Text style={[styles.mono, { color: colors.textMuted }]} numberOfLines={1}>
+              {heroDetail}
+            </Text>
           </View>
+          <Meter value={meterPercent} showValue={false} />
         </View>
 
         <View style={styles.grid}>
-          <View style={[styles.cell, styles.cellFolder]}>
-            <Text style={styles.cap}>Pasta</Text>
+          <View
+            style={[
+              styles.card,
+              styles.cellFolder,
+              { backgroundColor: colors.surfaceAlt, borderColor: colors.line },
+            ]}
+          >
+            <Text style={[styles.cap, { color: colors.textMuted }]}>Pasta</Text>
             <View style={styles.cellRow}>
-              <Text style={styles.cellValue} numberOfLines={1}>
+              <Text style={[styles.value, { color: colors.text }]} numberOfLines={1}>
                 {backupFolder ? shortFolder(backupFolder) : '—'}
               </Text>
               <Press
                 onPress={() => void handlePick()}
-                style={styles.pencil}
                 disabled={busy !== null}
+                style={styles.cellButton}
                 accessibilityRole="button"
                 accessibilityLabel={backupFolder ? 'Trocar pasta' : 'Escolher pasta'}
               >
-                <Ionicons name="pencil-outline" size={17} color={colors.textSecondary} />
+                <Ionicons name="pencil-outline" size={designIcon.md} color={colors.textMuted} />
               </Press>
             </View>
           </View>
-          <View style={styles.cell}>
-            <Text style={styles.cap}>Rotina</Text>
+          <View
+            style={[
+              styles.card,
+              styles.cell,
+              { backgroundColor: colors.surfaceAlt, borderColor: colors.line },
+            ]}
+          >
+            <Text style={[styles.cap, { color: colors.textMuted }]}>Rotina</Text>
             <View style={styles.cellRow}>
-              <Text style={styles.cellValue} numberOfLines={1}>
+              <Text style={[styles.value, { color: colors.text }]} numberOfLines={1}>
                 {backupFrequency === 'off' ? 'Desligada' : backupFrequencyLabel(backupFrequency)}
               </Text>
             </View>
           </View>
         </View>
 
-        {error?.scope === 'folder' ? <Text style={styles.errorText}>{error.message}</Text> : null}
+        {error?.scope === 'folder' ? (
+          <Text style={[styles.errorText, { color: colors.danger }]}>{error.message}</Text>
+        ) : null}
 
-        <View style={styles.rows}>
+        <View
+          style={[
+            styles.card,
+            { backgroundColor: colors.surfaceAlt, borderColor: colors.line },
+          ]}
+        >
           <Press
             style={styles.switchRow}
             onPress={toggleAutomatic}
@@ -496,69 +618,63 @@ export default function BackupScreen() {
             accessibilityState={{ checked: automatic }}
             accessibilityLabel="Backup automático"
           >
-            <Ionicons name="time-outline" size={20} color={colors.textSecondary} />
-            <Text style={styles.switchLabel}>Backup automático</Text>
+            <Ionicons name="time-outline" size={designIcon.md} color={colors.textMuted} />
+            <Text style={[styles.rowLabel, { color: colors.textMuted }]}>Backup automático</Text>
             <View
               style={[
                 styles.track,
-                { backgroundColor: colors.surfaceElevated, borderColor: colors.border },
-                automatic && [styles.trackOn, { backgroundColor: colors.accent, borderColor: colors.accent }],
+                {
+                  backgroundColor: automatic ? colors.primary : 'transparent',
+                  borderColor: automatic ? colors.primary : colors.line,
+                },
               ]}
             >
               <View
                 style={[
                   styles.knob,
-                  { backgroundColor: colors.textTertiary },
-                  automatic && [styles.knobOn, { backgroundColor: colors.onAccent }],
+                  { backgroundColor: automatic ? colors.onPrimary : colors.textMuted },
+                  automatic && styles.knobOn,
                 ]}
               />
             </View>
           </Press>
 
-          <View style={styles.cadence}>
-            {CADENCE_OPTIONS.map((option) => {
-              const selected = backupFrequency === option.freq;
-              return (
-                <Press
-                  key={option.freq}
-                  onPress={() => chooseFrequency(option.freq)}
-                  disabled={!automatic}
-                  style={[
-                    styles.cadenceButton,
-                    { backgroundColor: colors.surfaceElevated, borderColor: 'transparent' },
-                    selected && {
-                      backgroundColor: colors.accent,
-                      borderColor: colors.accent,
-                    },
-                    !automatic && [
-                      styles.cadenceDisabled,
-                      { backgroundColor: 'transparent', borderColor: colors.border },
-                    ],
-                  ]}
-                  accessibilityRole="button"
-                  accessibilityLabel={option.label}
-                  accessibilityState={{ selected, disabled: !automatic }}
-                >
-                  <Ionicons
-                    name={option.icon}
-                    size={19}
-                    color={selected ? colors.onAccent : colors.textSecondary}
-                  />
-                  <Text style={[styles.cadenceLabel, selected && { color: colors.onAccent }]}>
-                    {option.label}
-                  </Text>
-                </Press>
-              );
-            })}
+          <View
+            style={[
+              styles.segment,
+              { backgroundColor: colors.surface, borderColor: colors.line },
+            ]}
+          >
+            {CADENCE_OPTIONS.map((option) => (
+              <SegmentItem
+                key={option.freq}
+                label={option.label}
+                icon={option.icon}
+                selected={backupFrequency === option.freq}
+                disabled={!automatic}
+                onPress={() => chooseFrequency(option.freq)}
+              />
+            ))}
           </View>
         </View>
 
         <View style={styles.dock}>
           {busy === 'backup' ? (
-            <View style={styles.progressBlock}>
+            <View
+              style={[
+                styles.card,
+                styles.progressBlock,
+                { backgroundColor: colors.surfaceAlt, borderColor: colors.line },
+              ]}
+            >
               <View style={styles.progressTop}>
-                <Ionicons name="sync-outline" size={17} color={colors.accent} />
-                <Text style={styles.progressCount}>
+                <Ionicons
+                  name="sync-outline"
+                  size={designIcon.sm}
+                  color={colors.primary}
+                  accessible={false}
+                />
+                <Text style={[styles.mono, styles.progressCount, { color: colors.text }]}>
                   {progress ? `${progress.done}/${progress.total}` : '—'}
                 </Text>
                 <Press
@@ -566,110 +682,65 @@ export default function BackupScreen() {
                     stopRequested.current = true;
                     updateActivity(BACKUP_ACTIVITY, { detail: 'Parando após a nota atual' });
                   }}
-                  style={styles.stopButton}
+                  hitSlop={designSpace.s8}
+                  style={[styles.stopButton, { borderColor: colors.line }]}
                   accessibilityRole="button"
                   accessibilityLabel="Parar backup"
                 >
-                  <Ionicons name="stop" size={14} color={colors.text} />
-                  <Text style={styles.stopLabel}>Parar</Text>
+                  <Ionicons name="stop" size={designIcon.sm} color={colors.text} />
+                  <Text style={[styles.buttonLabel, { color: colors.text }]}>Parar</Text>
                 </Press>
               </View>
-              <View style={styles.progressBar}>
-                <View
-                  style={[
-                    styles.progressFill,
-                    {
-                      width: `${progressPercent}%` as `${number}%`,
-                      backgroundColor: colors.accent,
-                    },
-                  ]}
-                />
-              </View>
+              <Meter value={progressPercent} showValue={false} />
             </View>
           ) : (
-            <Press
+            <ActionButton
+              label="Fazer backup agora"
+              icon="play"
               onPress={() => void handleBackup()}
               disabled={!backupFolder || busy !== null}
-              style={[
-                styles.runButton,
-                { backgroundColor: colors.accent },
-                !backupFolder && [
-                  styles.runButtonDisabled,
-                  { backgroundColor: colors.surfaceElevated, borderColor: colors.border },
-                ],
-              ]}
-              accessibilityRole="button"
               accessibilityLabel="Fazer backup agora"
-              accessibilityState={{ disabled: !backupFolder || busy !== null }}
-            >
-              <Ionicons
-                name="play"
-                size={17}
-                color={backupFolder ? colors.onAccent : colors.textSecondary}
-              />
-              <Text
-                style={[
-                  styles.runLabel,
-                  { color: colors.onAccent },
-                  !backupFolder && { color: colors.textSecondary },
-                ]}
-              >
-                Fazer backup agora
-              </Text>
-            </Press>
+            />
           )}
 
           {error?.scope === 'backup' ? (
-            <Text style={styles.errorText}>{error.message}</Text>
+            <Text style={[styles.errorText, { color: colors.danger }]}>{error.message}</Text>
           ) : null}
 
           {busy === 'restore' ? (
-            <View style={styles.restoreProgress}>
+            <View
+              style={[
+                styles.card,
+                styles.progressBlock,
+                { backgroundColor: colors.surfaceAlt, borderColor: colors.line },
+              ]}
+            >
               <View style={styles.progressTop}>
-                <Ionicons name="sync-outline" size={17} color={colors.accent} />
-                <Text style={styles.progressCount}>
+                <Ionicons
+                  name="sync-outline"
+                  size={designIcon.sm}
+                  color={colors.primary}
+                  accessible={false}
+                />
+                <Text style={[styles.mono, styles.progressCount, { color: colors.text }]}>
                   {progress ? `${progress.done}/${progress.total}` : '—'}
                 </Text>
               </View>
-              <View style={styles.progressBar}>
-                <View
-                  style={[
-                    styles.progressFill,
-                    {
-                      width: `${progressPercent}%` as `${number}%`,
-                      backgroundColor: colors.accent,
-                    },
-                  ]}
-                />
-              </View>
+              <Meter value={progressPercent} showValue={false} />
             </View>
           ) : (
-            <Press
+            <ActionButton
+              label="Restaurar backup"
+              icon="arrow-undo-outline"
+              variant="danger"
               onPress={handleRestore}
               disabled={!canRestore}
-              style={styles.restoreRow}
-              accessibilityRole="button"
               accessibilityLabel="Restaurar backup"
-              accessibilityState={{ disabled: !canRestore }}
-            >
-              <Ionicons
-                name="arrow-undo-outline"
-                size={17}
-                color={canRestore ? colors.danger : colors.textTertiary}
-              />
-              <Text
-                style={[
-                  styles.restoreLabel,
-                  { color: canRestore ? colors.text : colors.textTertiary },
-                ]}
-              >
-                Restaurar backup
-              </Text>
-            </Press>
+            />
           )}
 
           {error?.scope === 'restore' ? (
-            <Text style={styles.errorText}>{error.message}</Text>
+            <Text style={[styles.errorText, { color: colors.danger }]}>{error.message}</Text>
           ) : null}
         </View>
       </ScrollView>
@@ -679,224 +750,279 @@ export default function BackupScreen() {
         onClose={() => setHelpOpen(false)}
         cardStyle={styles.helpSheet}
       >
-        <Text style={styles.sheetTitle}>No backup</Text>
+        <Text style={[styles.sheetTitle, { color: colors.text }]}>No backup</Text>
         {INFO_ROWS.map((row) => (
           <View key={row.label} style={styles.infoRow}>
             <Ionicons
               name={row.icon}
-              size={18}
-              color={row.included ? colors.textSecondary : colors.textTertiary}
+              size={designIcon.md}
+              color={colors.textMuted}
+              accessible={false}
             />
-            <Text style={[styles.infoLabel, !row.included && styles.infoLabelOff]}>
+            <Text
+              style={[
+                styles.infoLabel,
+                { color: row.included ? colors.text : colors.textMuted },
+              ]}
+            >
               {row.label}
             </Text>
           </View>
         ))}
-        <Button label="Fechar" onPress={() => setHelpOpen(false)} style={styles.sheetButton} />
+        <View style={styles.sheetButton}>
+          <Button title="Fechar" variant="secondary" onPress={() => setHelpOpen(false)} />
+        </View>
       </BottomSheet>
     </Screen>
   );
 }
 
-const baseStyles = defineStyles({
+const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
+    height: designRow.touch,
+    paddingHorizontal: designSpace.s16,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  iconButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  headerTitle: { color: baseColors.text, fontSize: fontSize.lg, fontWeight: '700' },
-  content: {
-    paddingHorizontal: spacing.xl,
-    paddingTop: spacing.sm,
-    paddingBottom: spacing.xxl,
-    gap: spacing.lg,
-  },
-  hero: { position: 'relative', gap: spacing.xs },
-  heroMain: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg },
-  badge: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    borderWidth: 1,
+  iconButton: {
+    width: designRow.touch,
+    height: designRow.touch,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  badgeNeutral: { borderWidth: 1.5, borderStyle: 'dashed' },
-  heroText: { flex: 1, minWidth: 0, gap: spacing.xs },
-  bigRow: { flexDirection: 'row', alignItems: 'baseline', gap: 6 },
-  bigNumber: {
-    color: baseColors.text,
-    fontSize: fontSize.xxl,
-    fontWeight: '700',
-    fontVariant: ['tabular-nums'],
-  },
-  bigUnit: { color: baseColors.textSecondary, fontSize: fontSize.sm, fontWeight: '600' },
-  heroSub: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  heroSubText: {
+  backButton: { marginStart: -designSpace.s12 },
+  infoButton: { marginEnd: -designSpace.s12 },
+  headerTitle: {
     flex: 1,
-    color: baseColors.textSecondary,
-    fontSize: fontSize.xs,
-    fontWeight: '500',
-    fontVariant: ['tabular-nums'],
+    fontFamily: designFont.semibold,
+    fontSize: designType.title.size,
+    lineHeight: Math.round(designType.title.size * designType.title.lineHeight),
+    letterSpacing: designType.title.letterSpacing,
+    fontWeight: 'normal',
+    textAlign: 'center',
   },
-  heroInfo: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  meter: { height: 4, borderRadius: 2, marginTop: spacing.md, overflow: 'hidden' },
-  meterNeutral: { backgroundColor: 'transparent', borderWidth: 1, borderStyle: 'dashed' },
-  meterFill: { height: '100%', borderRadius: 2 },
-  grid: { flexDirection: 'row', gap: spacing.sm },
-  cell: {
-    flex: 1,
-    minWidth: 0,
-    minHeight: 60,
-    borderRadius: radius.md,
+  content: {
+    paddingHorizontal: designSpace.s16,
+    paddingTop: designSpace.s8,
+    paddingBottom: designSpace.s16,
+    gap: designSpace.s8,
+  },
+
+  card: {
     borderWidth: StyleSheet.hairlineWidth,
-    backgroundColor: baseColors.surface,
-    borderColor: baseColors.border,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    justifyContent: 'center',
-    gap: 2,
+    borderRadius: designRadius.surface,
+    padding: designSpace.s8,
+    gap: designSpace.s6,
   },
-  cellFolder: { flex: 1.6 },
-  cellRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, minWidth: 0 },
-  cap: {
-    color: baseColors.textTertiary,
-    fontSize: fontSize.xs,
-    fontWeight: '700',
+
+  heroTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: designSpace.s6,
+  },
+  display: {
+    fontFamily: designFont.semibold,
+    fontSize: designType.display.size,
+    lineHeight: Math.round(designType.display.size * designType.display.lineHeight),
+    letterSpacing: designType.display.letterSpacing,
+    fontVariant: ['tabular-nums'],
+  },
+  heroUnit: {
+    fontFamily: designFont.regular,
+    fontSize: designType.label.size,
+    lineHeight: Math.round(designType.label.size * designType.label.lineHeight),
+    letterSpacing: designType.label.letterSpacing,
+    fontWeight: '500',
     textTransform: 'uppercase',
-    letterSpacing: 0.6,
   },
-  cellValue: { flex: 1, color: baseColors.text, fontSize: fontSize.sm, fontWeight: '600' },
-  pencil: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  rows: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: baseColors.border,
+  heroSpacer: { flex: 1 },
+  heroSub: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: designSpace.s4,
   },
+  mono: {
+    fontFamily: designFont.monoStack,
+    fontSize: designType.mono.size,
+    lineHeight: Math.ceil(designType.mono.size * 1.3),
+    letterSpacing: designType.mono.letterSpacing,
+    fontVariant: ['tabular-nums'],
+    flexShrink: 1,
+  },
+
+  chip: {
+    height: designChip.height,
+    minWidth: designChip.height + designSpace.s8,
+    borderRadius: designChip.radius,
+    borderWidth: designFocus.width,
+    paddingHorizontal: designSpace.s6,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  grid: { flexDirection: 'row', gap: designSpace.s8 },
+  cell: { flex: 1 },
+  cellFolder: { flex: 1.6 },
+  cellRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: designSpace.s4,
+    minWidth: 0,
+    minHeight: designRow.touch,
+  },
+  cellButton: {
+    width: designRow.touch,
+    height: designRow.touch,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginEnd: -designSpace.s8,
+  },
+  cap: {
+    fontFamily: designFont.regular,
+    fontSize: designType.label.size,
+    lineHeight: Math.round(designType.label.size * designType.label.lineHeight),
+    letterSpacing: designType.label.letterSpacing,
+    fontWeight: '500',
+    textTransform: 'uppercase',
+  },
+  value: {
+    flex: 1,
+    fontFamily: designFont.regular,
+    fontSize: designType.body.size,
+    lineHeight: Math.round(designType.body.size * designType.body.lineHeight),
+    letterSpacing: designType.body.letterSpacing,
+  },
+
   switchRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.md,
-    minHeight: 60,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: baseColors.border,
+    gap: designSpace.s8,
+    minHeight: designRow.touch,
   },
-  switchLabel: { flex: 1, color: baseColors.text, fontSize: fontSize.md, fontWeight: '600' },
+  rowLabel: {
+    flex: 1,
+    fontFamily: designFont.monoStack,
+    fontSize: designType.mono.size,
+    lineHeight: Math.ceil(designType.mono.size * 1.3),
+    letterSpacing: designType.mono.letterSpacing,
+  },
   track: {
-    width: 48,
-    height: 28,
-    borderRadius: radius.pill,
-    borderWidth: 1,
-    padding: 3,
+    width: 40,
+    height: 22,
+    borderRadius: designChip.radius,
+    borderWidth: designFocus.width,
+    padding: 2,
     alignItems: 'flex-start',
     justifyContent: 'center',
   },
-  trackOn: { alignItems: 'flex-end' },
-  knob: { width: 20, height: 20, borderRadius: 10 },
-  knobOn: {},
-  cadence: { flexDirection: 'row', gap: spacing.xs, paddingVertical: spacing.md },
-  cadenceButton: {
-    flex: 1,
-    minHeight: 48,
-    borderRadius: radius.sm,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 2,
-  },
-  cadenceDisabled: {},
-  cadenceLabel: { color: baseColors.textSecondary, fontSize: fontSize.xs, fontWeight: '600' },
-  dock: { gap: spacing.sm },
-  runButton: {
-    minHeight: 52,
-    borderRadius: radius.md,
+  knob: { width: 16, height: 16, borderRadius: 8 },
+  knobOn: { alignSelf: 'flex-end' },
+
+  segment: {
     flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.sm,
-  },
-  runButtonDisabled: { borderWidth: 1 },
-  runLabel: { fontSize: fontSize.md, fontWeight: '600', letterSpacing: 0.2 },
-  progressBlock: {
-    minHeight: 52,
-    borderRadius: radius.md,
+    gap: designSpace.s2,
+    padding: designSpace.s2,
     borderWidth: StyleSheet.hairlineWidth,
-    backgroundColor: baseColors.surface,
-    borderColor: baseColors.border,
-    padding: spacing.md,
-    gap: spacing.md,
-    justifyContent: 'center',
+    borderRadius: designRadius.control,
   },
-  progressTop: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  progressCount: {
+  segmentItem: {
     flex: 1,
-    color: baseColors.text,
-    fontSize: fontSize.md,
-    fontWeight: '700',
-    fontVariant: ['tabular-nums'],
-  },
-  stopButton: {
-    minHeight: 44,
+    height: designControl.md,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.xs,
-    paddingHorizontal: spacing.md,
-    borderRadius: radius.sm,
-    backgroundColor: baseColors.surfaceElevated,
-  },
-  stopLabel: { color: baseColors.text, fontSize: fontSize.sm, fontWeight: '600' },
-  progressBar: {
-    height: 2,
-    borderRadius: 1,
-    backgroundColor: baseColors.surfaceElevated,
+    justifyContent: 'center',
+    gap: designSpace.s4,
+    borderRadius: designRadius.control,
     overflow: 'hidden',
   },
-  progressFill: { height: 2, borderRadius: 1 },
-  restoreRow: {
-    minHeight: 44,
+  segmentOff: { opacity: designState.disabled },
+  segmentBar: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    bottom: 0,
+    width: designState.bar,
+  },
+  segmentLabel: {
+    flexShrink: 1,
+    fontFamily: designFont.regular,
+    fontSize: designType.label.size,
+    lineHeight: Math.round(designType.label.size * designType.label.lineHeight),
+    letterSpacing: designType.label.letterSpacing,
+    fontWeight: '500',
+    textTransform: 'uppercase',
+  },
+
+  dock: { gap: designSpace.s8 },
+  button: {
+    height: designControl.md,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: spacing.sm,
+    gap: designSpace.s4,
+    paddingHorizontal: designControl.padLg,
+    borderRadius: designRadius.control,
+    borderWidth: designFocus.width,
   },
-  restoreLabel: { fontSize: fontSize.sm, fontWeight: '600' },
-  restoreProgress: {
-    minHeight: 52,
-    borderRadius: radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    backgroundColor: baseColors.surface,
-    borderColor: baseColors.border,
-    padding: spacing.md,
-    gap: spacing.md,
-    justifyContent: 'center',
+  buttonLabel: {
+    flexShrink: 1,
+    fontFamily: designFont.semibold,
+    fontSize: designType.label.size,
+    lineHeight: Math.round(designType.label.size * designType.label.lineHeight),
+    letterSpacing: designType.label.letterSpacing,
+    textTransform: 'uppercase',
   },
+
+  progressBlock: { gap: designSpace.s6 },
+  progressTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: designSpace.s6,
+  },
+  progressCount: { flex: 1 },
+  stopButton: {
+    height: designControl.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: designSpace.s4,
+    paddingHorizontal: designControl.padMd,
+    borderRadius: designRadius.control,
+    borderWidth: designFocus.width,
+  },
+
   errorText: {
-    color: baseColors.warning,
-    fontSize: fontSize.xs,
-    lineHeight: 18,
-    paddingHorizontal: spacing.xs,
+    paddingHorizontal: designSpace.s4,
+    fontFamily: designFont.regular,
+    fontSize: designType.body.size,
+    lineHeight: Math.round(designType.body.size * designType.body.lineHeight),
   },
+
   helpSheet: {
-    paddingHorizontal: spacing.xl,
-    paddingTop: spacing.xl,
-    paddingBottom: spacing.xxl,
-    gap: spacing.xs,
+    paddingHorizontal: designSpace.s16,
+    paddingTop: designSpace.s16,
+    paddingBottom: designSpace.s24,
+    gap: designSpace.s2,
   },
   sheetTitle: {
-    color: baseColors.text,
-    fontSize: fontSize.lg,
-    fontWeight: '700',
-    marginBottom: spacing.sm,
+    fontFamily: designFont.semibold,
+    fontSize: designType.title.size,
+    lineHeight: Math.round(designType.title.size * designType.title.lineHeight),
+    letterSpacing: designType.title.letterSpacing,
+    marginBottom: designSpace.s8,
   },
   infoRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.md,
-    minHeight: 44,
+    gap: designSpace.s8,
+    minHeight: designRow.touch,
   },
-  infoLabel: { color: baseColors.text, fontSize: fontSize.md, fontWeight: '500' },
-  infoLabelOff: { color: baseColors.textTertiary },
-  sheetButton: { marginTop: spacing.md },
+  infoLabel: {
+    flex: 1,
+    fontFamily: designFont.regular,
+    fontSize: designType.body.size,
+    lineHeight: Math.round(designType.body.size * designType.body.lineHeight),
+    letterSpacing: designType.body.letterSpacing,
+  },
+  sheetButton: { marginTop: designSpace.s12 },
 });
