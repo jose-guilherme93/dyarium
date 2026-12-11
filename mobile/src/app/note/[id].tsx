@@ -1832,6 +1832,11 @@ export default function NoteScreen() {
     // trocar a identidade remontaria todas as views do corpo a toa.
     setBody((current) => (current === bodyRef.current ? current : bodyRef.current));
     setMenuStats(null);
+    // O estado de carregamento nasce no toque, nao dentro do efeito: o efeito
+    // so busca as revisoes e entrega o resultado (setState sincrono ali
+    // disparava renders em cascata).
+    setHistoryLoading(true);
+    setHistoryError(undefined);
     // O modal ocupa a tela: fecha o teclado para ele nao nascer atras dele.
     // Se o teclado esta aberto, espera a animacao de saida terminar; abrir a
     // ficha junto fazia o padding do modal encolher durante a entrada (a ficha
@@ -1872,8 +1877,6 @@ export default function NoteScreen() {
   useEffect(() => {
     if (!propertiesOpen || !noteId) return undefined;
     let alive = true;
-    setHistoryLoading(true);
-    setHistoryError(undefined);
     void loadNoteRevisions(noteId)
       .then((revisions) => {
         if (!alive) return;
