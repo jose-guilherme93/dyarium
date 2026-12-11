@@ -5,8 +5,8 @@
   "private": true,
   "scripts": {
     "start": "expo start",
-    "android": "expo start --android",
-    "ios": "expo start --ios",
+    "android": "expo run:android",
+    "ios": "expo run:ios",
     "web": "expo start --web",
     "test": "jest --maxWorkers=1",
     "test:watch": "jest --watch --maxWorkers=1",
@@ -21,6 +21,7 @@
     "update:production": "bash ../scripts/ota-update.sh production production",
     "build:local": "bash ../scripts/android-build.sh",
     "build:local:prebuild": "bash ../scripts/android-build.sh --prebuild",
+    "build:dev-client": "bash ../scripts/android-dev-client.sh",
     "publish:android": "bash ../scripts/android-publish.sh",
     "setup:android": "bash ../scripts/android-setup.sh"
   },
@@ -65,6 +66,8 @@
     "expo-constants": "~57.0.25",
     "expo-crypto": "~57.0.4",
     "expo-dev-client": "~57.0.22",
+    "expo-dev-launcher": "^57.0.23",
+    "expo-dev-menu": "^57.0.22",
     "expo-device": "~57.0.2",
     "expo-file-system": "~57.0.7",
     "expo-font": "~57.0.4",
@@ -100,7 +103,7 @@
     "react-native-svg": "15.15.4",
     "react-native-web": "~0.21.0",
     "react-native-worklets": "0.10.1",
-    "whisper.rn": "^0.7.4"
+    "whisper.rn": "0.8.0-rc.4"
   },
   "devDependencies": {
     "@testing-library/react-native": "13.3.3",

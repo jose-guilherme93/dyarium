@@ -7,6 +7,7 @@ import { Text } from '@/components/AppText';
 import { Press } from '@/components/Press';
 
 import { LiveWaveform } from '@/components/LiveWaveform';
+import { LIVE_TRANSCRIPT_HEIGHT, LiveTranscript } from '@/components/LiveTranscript';
 import { RecordClock } from '@/components/RecordClock';
 import { formatDuration } from '@/core/format';
 import type { Recording } from '@/core/types';
@@ -16,6 +17,7 @@ import { clearPendingInsert, takePendingInsert } from '@/services/noteInsert';
 import { enterInteractiveView, leaveInteractiveView } from '@/services/noteVisibility';
 import { audioFileName, deleteSessionFiles, moveAudio, sessionDirUri } from '@/services/files';
 import { useLibrary } from '@/state/LibraryContext';
+import { maybeTranscribeLocally } from '@/services/localTranscription';
 import { useRecording, useRecordingLive } from '@/state/RecordingContext';
 import {
   designIcon,
@@ -111,6 +113,10 @@ export default function RecordScreen() {
             // status invisivel `draft` mesmo se a tela da nota nao abrir agora.
             await submitNote(noteId);
             await refresh();
+            // A gravacao que acabou de entrar na nota transcreve sozinha, como
+            // a nota de audio avulsa. Antes o texto so aparecia se o usuario
+            // tocasse em "Transcrever".
+            void maybeTranscribeLocally(noteId).catch(() => undefined);
             return;
           }
           console.warn('[dyarium] nota de destino sumiu; guardando a gravacao como nota');
@@ -204,6 +210,12 @@ export default function RecordScreen() {
           height={140}
           color={colors.primary}
         />
+        {/* Sobreposta no rodape da area central: nao reserva espaco quando o
+            ao vivo esta desligado, entao onda, relogio e controles nao mudam
+            de lugar. A altura e fixa e limitada em tela curta. */}
+        <View style={styles.transcript} pointerEvents="none">
+          <LiveTranscript key={active?.id ?? 'idle'} recordingId={active?.id ?? null} />
+        </View>
         {finishError ?? error ? (
           <Text style={[styles.error, { color: colors.danger }]}>{finishError ?? error}</Text>
         ) : null}
@@ -299,6 +311,20 @@ const styles = StyleSheet.create({
     lineHeight: designType.greeting.size * designType.greeting.lineHeight,
     letterSpacing: designType.greeting.letterSpacing,
     fontVariant: ['tabular-nums'],
+  },
+  transcript: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: LIVE_TRANSCRIPT_HEIGHT,
+    // Tela muito curta: a faixa encolhe em vez de crescer para cima e cobrir a
+    // onda. 30% do centro acomoda as 4 linhas maiores; abaixo disso o texto
+    // antigo e cortado na borda de cima, nunca sobreposto.
+    maxHeight: '30%',
+    paddingHorizontal: designSpace.s16,
+    justifyContent: 'flex-end',
+    overflow: 'hidden',
   },
   error: {
     fontSize: designType.body.size,

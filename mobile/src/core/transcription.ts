@@ -24,7 +24,14 @@ export interface TranscriptionModelInfo {
 
 const HF_BASE = 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main';
 
-/** Do mais fraco (leve/rapido) ao mais forte (pesado/preciso). */
+/**
+ * Do mais fraco (leve/rapido) ao mais forte (pesado/preciso).
+ *
+ * q5_1: no Redmi Note 10 Pro (Snapdragon 732G) nao existe Hexagon, entao o
+ * modelo roda na CPU e a quantizacao menor (q5_1) e mais rapida que q8_0. Num
+ * aparelho com NPU o q8_0 seria necessario; quando isso importar, o catalogo
+ * passa a escolher por backend em vez de um arquivo unico.
+ */
 export const TRANSCRIPTION_MODELS: TranscriptionModelInfo[] = [
   {
     id: 'tiny',

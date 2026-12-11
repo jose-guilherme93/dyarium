@@ -29,12 +29,25 @@ export interface WhisperTranscribeResult {
 export interface WhisperTranscribeOptions {
   language?: string;
   maxThreads?: number;
+  /**
+   * Contexto de audio do encoder: `'auto'` encolhe o contexto para o tamanho da
+   * janela, o que acelera a ultima sobra curta sem mudar as janelas de 60 s.
+   */
+  audioCtx?: number | 'auto';
+  /** Prompt inicial: vocabulario, nomes e pontuacao que o modelo deve seguir. */
+  prompt?: string;
+  /** Busca em feixe: mais lento, menos erro em fala ambigua. */
+  beamSize?: number;
   onNewSegments?: (event: { segments: WhisperSegment[] }) => void;
   /** Progresso da transcricao, de 0 a 100. */
   onProgress?: (progress: number) => void;
 }
 
 export interface WhisperContext {
+  /** true quando o backend acelerado (NPU Hexagon ou GPU) abriu o modelo. */
+  gpu?: boolean;
+  /** Motivo de estar na CPU, quando o acelerador nao abriu (vazio se abriu). */
+  reasonNoGPU?: string;
   transcribe(
     pathOrBase64: string,
     options?: WhisperTranscribeOptions,
@@ -43,7 +56,11 @@ export interface WhisperContext {
 }
 
 export interface WhisperModule {
-  initWhisper(options: { filePath: string; useGpu?: boolean }): Promise<WhisperContext>;
+  initWhisper(options: {
+    filePath: string;
+    useGpu?: boolean;
+    useFlashAttn?: boolean;
+  }): Promise<WhisperContext>;
 }
 
 export function loadWhisper(): WhisperModule | null {

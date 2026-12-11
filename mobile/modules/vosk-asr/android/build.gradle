@@ -1,0 +1,24 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.voskasr'
+version = '0.1.0'
+
+android {
+  namespace "expo.modules.voskasr"
+  defaultConfig {
+    versionCode 1
+    versionName '0.1.0'
+  }
+}
+
+dependencies {
+  // Vosk roda o modelo Kaldi no aparelho, em streaming. O AAR traz as .so
+  // (arm64/armeabi/x86_64); o JNA e o que faz a ponte para o libvosk.
+  implementation('com.alphacephei:vosk-android:0.3.47') {
+    exclude group: 'net.java.dev.jna'
+  }
+  implementation('net.java.dev.jna:jna:5.13.0@aar')
+}

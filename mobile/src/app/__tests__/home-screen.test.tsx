@@ -300,10 +300,19 @@ describe('home misturada (Recentes)', () => {
     fireEvent.press(screen.getByLabelText('Nova nota de áudio'));
     await drain();
     expect(mockStartRecording).toHaveBeenCalledTimes(1);
-    expect(mockPush).toHaveBeenLastCalledWith({
-      pathname: '/record',
-      params: { noteId: 'draft', from: 'home' },
-    });
+    // A tela entra antes da escrita no banco: o id nasce aqui e o rascunho e
+    // persistido com ele em seguida.
+    const audioPush = mockPush.mock.calls.at(-1)?.[0] as {
+      pathname: string;
+      params: { noteId: string; from: string };
+    };
+    expect(audioPush.pathname).toBe('/record');
+    expect(audioPush.params.from).toBe('home');
+    expect(audioPush.params.noteId).toMatch(/^note_/);
+    expect(mockCreateDraftNote).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ id: audioPush.params.noteId }),
+    );
 
     fireEvent.press(screen.getByLabelText('Nova nota de texto'));
     await drain();

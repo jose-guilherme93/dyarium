@@ -39,6 +39,13 @@ jest.mock('expo-audio', () => ({
 jest.mock('@/services/db', () => ({
   listRecordings: () => mockListRecordings(),
   upsertRecording: jest.fn(async () => undefined),
+  // O stop le a linha para preservar o texto do ao vivo; sem linha, nada muda.
+  getRecording: jest.fn(async () => null),
+}));
+
+jest.mock('@/services/localTranscription', () => ({
+  startLiveTranscription: jest.fn(async () => undefined),
+  stopLiveTranscription: jest.fn(async () => undefined),
 }));
 
 jest.mock('@/services/files', () => ({

@@ -88,7 +88,7 @@ interface LibraryValue {
     capture?: { sourceId: string; startMs: number };
   }): Promise<Recording>;
   /** Cria um rascunho vazio de nota (nao entra na fila ainda). */
-  createDraftNote(notebookId?: string): Promise<Recording>;
+  createDraftNote(notebookId?: string, prepared?: Recording): Promise<Recording>;
   /** Salva titulo/texto da nota (autosave). */
   updateNote(id: string, patch: { title?: string; text?: string }): Promise<void>;
   /**
@@ -194,6 +194,12 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   }, [recordings]);
 
   const refreshInFlight = useRef<Promise<Recording[]> | null>(null);
+  /**
+   * Rascunhos criados no toque de gravar, antes da escrita terminar. O anexo
+   * do audio espera esta promessa: o banco pode estar ocupado por sync/analise
+   * e a nota ainda nao existir quando o usuario para a gravacao.
+   */
+  const pendingNoteWrites = useRef(new Map<string, Promise<void>>());
   const refresh = useCallback(() => {
     // Single-flight: a cadeia de boot chama refresh varias vezes em sequencia
     // (kick, transcripts, push, pull). Sem isto cada uma relia 570 notas.
@@ -556,16 +562,26 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     [kick],
   );
 
-  const createDraftNote = useCallback(async (notebookId = DEFAULT_NOTEBOOK_ID) => {
+  const createDraftNote = useCallback(async (notebookId = DEFAULT_NOTEBOOK_ID, prepared?: Recording) => {
     // A nota nasce 100% local. A entrada no servidor e criada no envio (sync),
     // com o id temporal da nota — o app nao depende do servidor pra existir.
+    // `prepared` permite a tela de gravacao navegar antes desta escrita: o id
+    // ja existe e o microfone nao espera o SQLite para abrir a interface.
     const note = {
-      ...buildDraftNote({ id: newId('note_'), now: new Date() }),
+      ...(prepared ?? buildDraftNote({ id: newId('note_'), now: new Date() })),
       notebookId,
     };
-    await upsertRecording(note);
-    setRecordings((prev) => [note, ...prev]);
-    notifyLocalChange();
+    const write = (async () => {
+      await upsertRecording(note);
+      setRecordings((prev) => [note, ...prev]);
+      notifyLocalChange();
+    })();
+    pendingNoteWrites.current.set(note.id, write);
+    try {
+      await write;
+    } finally {
+      pendingNoteWrites.current.delete(note.id);
+    }
     return note;
   }, []);
 
@@ -605,6 +621,9 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
 
   const attachAudio = useCallback(
     async (id: string, audio: Recording, at?: NoteInsertPosition | null) => {
+      // A tela de gravacao entra antes da escrita do rascunho; o audio so pode
+      // ser anexado depois que a linha existe.
+      await pendingNoteWrites.current.get(id)?.catch(() => undefined);
       const current = await getRecording(id);
       // A nota pode ter sido apagada enquanto a gravacao acontecia. Quem chama
       // precisa saber: sem isso o audio era descartado em silencio.

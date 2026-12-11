@@ -25,9 +25,10 @@ import { markRecorded } from '@/core/queue';
 import { formatTitle, toRecordedAt } from '@/core/title';
 import type { Recording } from '@/core/types';
 import { bumpRender, mark } from '@/dev/perf';
-import { listRecordings, markInterruptedRecordings, upsertRecording } from '@/services/db';
+import { getRecording, listRecordings, markInterruptedRecordings, upsertRecording } from '@/services/db';
 import { concatIO, newestRecorderFile, outputFileUri, sessionDirUri, storeSegment, verifySessionAudio } from '@/services/files';
 import { holdMicrophone, releaseMicrophone } from '@/services/heavyWork';
+import { startLiveTranscription, stopLiveTranscription } from '@/services/localTranscription';
 import { notificationPermissionGranted } from '@/services/notifications';
 
 import { useLibrary } from './LibraryContext';
@@ -332,6 +333,13 @@ export function RecordingProvider({ children }: { children: ReactNode }) {
         // ja esta no disco e o stop persiste o estado final.
       }
       mark('record.db_ms', Date.now() - dbAt);
+      // Ao vivo e opt-in: sem modelo/preferencia o servico sai sem efeito e a
+      // gravacao continua exatamente como antes. Retomar uma sessao
+      // interrompida fica de fora: o arquivo novo comeca em zero e o checkpoint
+      // antigo ja cobre o audio anterior.
+      if (initialElapsedMs <= 0) {
+        void startLiveTranscription(session.id).catch(() => undefined);
+      }
     },
     [recorder, startTimers],
   );
@@ -412,6 +420,9 @@ export function RecordingProvider({ children }: { children: ReactNode }) {
       if (!wasPaused) {
         await recorder.stop();
       }
+      // Fecha a janela ao vivo antes de finalizar o arquivo. O checkpoint ja
+      // gravado continua valendo para a passada principal.
+      await stopLiveTranscription(session.id);
       // Aguarda segmentos pendentes da fila antes de finalizar.
       await Promise.allSettled(pendingSegmentsRef.current.slice());
       if (!wasPaused) {
@@ -456,9 +467,24 @@ export function RecordingProvider({ children }: { children: ReactNode }) {
         return null;
       }
 
+      // O ao vivo grava texto e checkpoint no banco enquanto a sessao esta em
+      // memoria; a linha final nao pode apagar esse trabalho.
+      const stored = await getRecording(session.id).catch(() => null);
+      const liveState = stored
+        ? {
+            transcript: stored.transcript,
+            transcriptSegments: stored.transcriptSegments,
+            transcriptCheckpointMs: stored.transcriptCheckpointMs,
+            transcriptLanguage: stored.transcriptLanguage,
+            transcriptOrigin: stored.transcriptOrigin,
+            transcriptStatus: stored.transcriptStatus,
+            hasTranscript: stored.hasTranscript,
+          }
+        : {};
       const finished = markRecorded(
         {
           ...session,
+          ...liveState,
           segmentCount: segmentIndexRef.current,
           updatedAt: new Date().toISOString(),
         },
@@ -504,6 +530,9 @@ export function RecordingProvider({ children }: { children: ReactNode }) {
     const task = (async () => {
       try {
         await recorder.stop();
+        // O arquivo fecha na pausa; o proximo comeca em zero, entao o ao vivo
+        // para aqui e o checkpoint da passada principal cobre o trecho.
+        await stopLiveTranscription(activeRef.current?.id ?? '');
         const session = activeRef.current;
         if (!session) return;
         // Captura o arquivo do segmento antes de reabrir o microfone na retomada.

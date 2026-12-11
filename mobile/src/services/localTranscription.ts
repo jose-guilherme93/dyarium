@@ -10,14 +10,24 @@
  * aparece progressivamente na nota e sobrevive a fechar o app.
  */
 
+import { perfLog } from '@/dev/perf';
 import { Directory, File, FileMode, Paths } from 'expo-file-system';
 import { AppState } from 'react-native';
 
+import { adtsFrameRange, bytesToMs, liveParagraphs, mergeLiveSegments } from '@/core/liveTranscript';
 import { hasTranscribableTail, whisperLanguage } from '@/core/transcription';
 import { displayTitle } from '@/core/title';
 import { hasFinalTranscript, shouldAutoTranscribe, type Recording, type TranscriptSegment } from '@/core/types';
 
 import { audioDecodeAvailable, decodeToWav } from '../../modules/audio-decode';
+import {
+  acceptVosk,
+  finishVosk,
+  loadVoskModel,
+  releaseVosk,
+  startVosk,
+  voskAsrAvailable,
+} from '../../modules/vosk-asr';
 import {
   startForegroundTask,
   stopForegroundTask,
@@ -27,6 +37,7 @@ import { cancelActivity, failActivity, finishActivity, startActivity, updateActi
 import { captureTranscriptionFailure } from './diagnostics';
 import { DeepgramError, transcribeDeepgramWindow } from './deepgram';
 import { getRecording, listRecordings, upsertRecording } from './db';
+import { newestRecorderFile } from './files';
 import {
   acquireHeavyWork,
   microphoneHeld,
@@ -38,6 +49,7 @@ import { ensureNotificationPermission, notifyIfHidden } from './notifications';
 import { emitRecording } from './uploaderLoop';
 import { loadPrefs, loadProviderKey } from './secure';
 import { resolveTranscriptionModel, modelFilePath } from './transcriptionModels';
+import { voskModelPath } from './voskModel';
 import { pushTranscript } from './transcriptSync';
 import { transcribeRecordingOnServer } from './transcripts';
 import {
@@ -53,10 +65,14 @@ import { DEFAULT_DEEPGRAM_MODEL } from '@/core/providers';
 
 export { localTranscriptionAvailable, willTranscribeLocally };
 
-// O aparelho e pequeno: 4 threads de whisper saturam os nucleos e a interface
-// trava enquanto a nota transcreve. Duas threads transcrevem um pouco mais
-// devagar, mas o app continua respondendo (digitar, rolar, tocar audio).
-const MAX_THREADS = 2;
+// O aparelho e pequeno: threads de whisper a mais saturam os nucleos e a
+// interface trava enquanto a nota transcreve. A passada final roda sozinha
+// (a gravacao ja terminou), entao pode usar quatro nucleos; o rascunho ao vivo
+// continua com duas para nao disputar o aparelho com a captura.
+const FINAL_THREADS = 4;
+const LIVE_THREADS = 2;
+/** Sem frame novo por este tempo, o tick morreu no nativo: encerra a previa. */
+const LIVE_STALL_MS = 15_000;
 /**
  * Intervalo minimo entre gravacoes parciais (evita re-render a cada trecho).
  * A nota aberta nao pode perder digitacao enquanto o texto progride: cada
@@ -66,10 +82,11 @@ const MAX_THREADS = 2;
 const PERSIST_THROTTLE_MS = 3000;
 /**
  * Tempo que o modelo do whisper fica quente depois de uma passada. Uma nota
- * seguinte aproveita o mesmo contexto; parado, ele sai da memoria para o
- * Android nao encerrar o app em segundo plano.
+ * seguinte (ou a proxima gravacao) aproveita o mesmo contexto e nao paga o
+ * carregamento de novo. Tres minutos cobrem o intervalo entre notas sem
+ * deixar o modelo residente para sempre em segundo plano.
  */
-const CONTEXT_IDLE_RELEASE_MS = 20_000;
+const CONTEXT_IDLE_RELEASE_MS = 180_000;
 
 const contexts = new Map<string, WhisperContext>();
 const running = new Set<string>();
@@ -294,10 +311,537 @@ async function getContext(
   // modelo: os dois juntos bastam para o Android encerrar o processo.
   await reserveEngine('whisper');
   cancelContextRelease();
-  const context = await whisper.initWhisper({ filePath });
+  // useGpu liga o acelerador quando o aparelho tem: NPU Hexagon nos Snapdragon
+  // 8 Gen 1+ e Metal no iOS. Sem suporte, o modulo cai para a CPU e diz o
+  // motivo em `reasonNoGPU` — nunca esconde a escolha.
+  const context = await whisper.initWhisper({ filePath, useGpu: true });
+  if (__DEV__) {
+    console.log('[transcricao] backend', {
+      model: modelId,
+      gpu: context.gpu === true,
+      reason: context.reasonNoGPU || null,
+      threads: FINAL_THREADS,
+    });
+  }
+  if (__DEV__) {
+    perfLog('[perf] whisper.backend', {
+      model: modelId,
+      gpu: context.gpu === true,
+      reason: context.reasonNoGPU || null,
+    });
+  }
+  lastAcceleration = {
+    gpu: context.gpu === true,
+    reason: context.reasonNoGPU || '',
+  };
   contexts.set(modelId, context);
   activeModelId = modelId;
   return context;
+}
+
+/** Ultimo backend aberto pelo motor (para a tela mostrar NPU/CPU). */
+let lastAcceleration: { gpu: boolean; reason: string } | null = null;
+
+export function transcriptionAcceleration(): { gpu: boolean; reason: string } | null {
+  return lastAcceleration;
+}
+
+export interface TranscriptionPerf {
+  audioMs: number;
+  elapsedMs: number;
+  /** Segundos de audio por segundo de processamento; >1 e mais rapido que o tempo real. */
+  rtf: number;
+  engine: 'device' | 'online';
+}
+
+/** Ultima passada medida (para a tela e para comparar modelos no aparelho). */
+let lastPerf: TranscriptionPerf | null = null;
+
+export function transcriptionPerf(): TranscriptionPerf | null {
+  return lastPerf;
+}
+
+/*
+ * Transcricao ao vivo.
+ *
+ * Nao abre um segundo microfone: a gravacao continua sendo o ADTS do
+ * expo-audio. A cada janela o servico copia a cauda do arquivo (com alguns KB
+ * de sobreposicao para o parser ADTS achar o sincronismo), decodifica para WAV
+ * e transcreve so o trecho novo. O texto e gravado no SQLite e
+ * o checkpoint avanca; a passada final, depois do stop, continua daqui.
+ *
+ * Pausar a gravacao encerra o ao vivo: o arquivo seguinte comeca em zero, e o
+ * checkpoint da passada principal continua valendo para o audio ja transcrito.
+ */
+/** Menos que isto nao paga abrir o decoder e o motor (~6 s de fala). */
+const LIVE_MIN_NEW_BYTES = 96_000;
+const LIVE_OVERLAP_BYTES = 4_096;
+const LIVE_WINDOW_TIMEOUT_MS = 90_000;
+/** Vosk e leve: bloco de ~0,8 s ja devolve parcial com atraso de ~1 s. */
+const VOSK_INTERVAL_MS = 800;
+const VOSK_MIN_NEW_BYTES = 12_000;
+/**
+ * Depois disto o reconhecedor do Vosk e fechado e reaberto.
+ *
+ * O Kaldi acumula a fala inteira enquanto nao ha pausa: o custo do
+ * `acceptWaveForm` cresce com a janela e, num monologo continuo, fica mais
+ * lento que o tempo real (13 s para 9 s de audio no aparelho) — a previa
+ * atrasava ate o watchdog encerrar. Fechar a cada 15 s mantem a janela curta;
+ * o texto ja reconhecido e guardado antes de reabrir.
+ */
+const LIVE_VOSK_WINDOW_MS = 15_000;
+/** O rascunho ao vivo nao precisa gravar no SQLite a cada bloco. */
+const LIVE_PREVIEW_PERSIST_MS = 2_000;
+
+interface LiveSession {
+  timer: ReturnType<typeof setInterval> | null;
+  stopped: boolean;
+  busy: boolean;
+  /** Vosk entrega parcial em ~1 s; sem ele, o whisper faz a previa lenta. */
+  mode: 'vosk' | 'whisper';
+  lastByte: number;
+  /** Fim do audio ja transcrito pelo whisper, medido no WAV (sem drift). */
+  nextMs: number;
+  modelId: string;
+  /** Texto fechado antes da janela atual do Vosk. */
+  finalized: string;
+  /** Endpoints da janela atual (o Vosk nativo acumula o mesmo texto). */
+  windowText: string;
+  /** Audio ja aceito nesta janela, em ms de PCM 16 kHz. */
+  windowMs: number;
+  partial: string;
+  lastPersist: number;
+  /** Tick em andamento e desde quando, para o watchdog da previa morta. */
+  busySince?: number;
+  ticks?: number;
+  stopWindow?: () => Promise<void>;
+}
+
+const liveSessions = new Map<string, LiveSession>();
+const liveParagraphValues = new Map<string, string[]>();
+const liveParagraphListeners = new Map<string, Set<(paragraphs: string[]) => void>>();
+
+/** Acompanha os paragrafos ao vivo de uma gravacao. */
+export function subscribeLiveTranscript(
+  id: string,
+  listener: (paragraphs: string[]) => void,
+): () => void {
+  const set = liveParagraphListeners.get(id) ?? new Set();
+  set.add(listener);
+  liveParagraphListeners.set(id, set);
+  listener(liveParagraphValues.get(id) ?? []);
+  return () => {
+    set.delete(listener);
+    if (set.size === 0) liveParagraphListeners.delete(id);
+  };
+}
+
+export function liveTranscriptParagraphs(id: string): string[] {
+  return liveParagraphValues.get(id) ?? [];
+}
+
+function publishLive(id: string, paragraphs: string[]): void {
+  liveParagraphValues.set(id, paragraphs);
+  liveParagraphListeners.get(id)?.forEach((listener) => listener(paragraphs));
+}
+
+function livePath(id: string, extension: string): string {
+  return new File(workDirectory(), `${id}.live.${extension}`).uri;
+}
+
+/** Copia um intervalo de bytes do arquivo em crescimento para um temporario. */
+function copyRange(sourcePath: string, targetPath: string, from: number, to: number): void {
+  const source = new File(sourcePath);
+  const target = new File(targetPath);
+  if (target.exists) target.delete();
+  target.create({ intermediates: true, overwrite: true });
+  const input = source.open(FileMode.ReadOnly);
+  const output = target.open(FileMode.Append);
+  try {
+    input.offset = Math.max(0, from);
+    let remaining = Math.max(0, to - from);
+    while (remaining > 0) {
+      const chunk = input.readBytes(Math.min(1 << 20, remaining));
+      if (chunk.length === 0) break;
+      output.writeBytes(chunk);
+      remaining -= chunk.length;
+    }
+  } finally {
+    input.close();
+    output.close();
+  }
+}
+
+/** Grava um trecho ja recortado num temporario (sem copiar de novo a origem). */
+function writeBytesFile(targetPath: string, bytes: Uint8Array): void {
+  const target = new File(targetPath);
+  if (target.exists) target.delete();
+  target.create({ intermediates: true, overwrite: true });
+  const output = target.open(FileMode.Append);
+  try {
+    output.writeBytes(bytes);
+  } finally {
+    output.close();
+  }
+}
+
+function joinSegmentsText(segments: readonly TranscriptSegment[]): string {
+  return segments.map((segment) => segment.text).join(' ').trim();
+}
+
+/** Divide o rascunho em frases para o overlay animar por paragrafo. */
+function previewParagraphs(text: string): string[] {
+  const parts = text.match(/[^.!?]+[.!?]*/g) ?? [text];
+  return parts
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .slice(-3);
+}
+
+async function liveTick(id: string): Promise<void> {
+  const session = liveSessions.get(id);
+  if (!session || session.stopped) return;
+  if (session.busy) {
+    // O nativo pode travar numa janela (decoder/codec). Sem este corte, a
+    // previa ficava "viva" mas sem texto para sempre, e o stop esperava 60 s.
+    const since = session.busySince ?? 0;
+    if (since > 0 && Date.now() - since > LIVE_STALL_MS) {
+      if (__DEV__) console.warn('[ao-vivo] travou', { id, ms: Date.now() - since });
+      session.stopped = true;
+      if (session.timer) clearInterval(session.timer);
+      liveSessions.delete(id);
+    }
+    return;
+  }
+  session.busy = true;
+  session.busySince = Date.now();
+  const byte = session.lastByte;
+  const startedAt = Date.now();
+  try {
+    if (session.mode === 'vosk') await voskTick(id, session, startedAt);
+    else await whisperTick(id, session, startedAt);
+  } catch (error) {
+    // Ao vivo e opcional: uma janela que falha nao pode derrubar a gravacao.
+    if (__DEV__) {
+      console.warn('[ao-vivo] falhou', {
+        id,
+        mode: session.mode,
+        byte,
+        reason: error instanceof Error ? error.message.slice(0, 120) : 'erro',
+      });
+    }
+  } finally {
+    session.busy = false;
+    session.busySince = 0;
+  }
+}
+
+/**
+ * Rascunho ao vivo no Vosk: blocos de ~1 s de PCM 16 kHz, parcial a cada bloco.
+ * Nao toca no checkpoint do whisper: o texto final continua sendo transcrito
+ * do zero depois do stop.
+ */
+async function voskTick(id: string, session: LiveSession, startedAt: number): Promise<void> {
+  const file = newestRecorderFile();
+  if (!file) return;
+  const size = file.size ?? 0;
+  if (size - session.lastByte < VOSK_MIN_NEW_BYTES) return;
+  const from = session.lastByte;
+  // O trecho novo e lido uma vez e aparado em fronteira de frame ADTS. Copiar
+  // bytes crus a partir do ultimo tamanho deixava o primeiro frame pela metade:
+  // o decoder nativo recebia lixo e a previa parava de avancar.
+  const chunk = readBytesAt(file.uri, from, Math.max(0, size - from));
+  const range = adtsFrameRange(chunk);
+  if (range.end <= range.start) return;
+  const aacPath = livePath(id, 'aac');
+  const wavPath = livePath(id, 'wav');
+  const copyAt = Date.now();
+  writeBytesFile(aacPath, chunk.subarray(range.start, range.end));
+  // Avanca antes de decodificar: uma janela ruim nao pode prender o ao vivo no
+  // mesmo trecho para sempre.
+  session.lastByte = from + range.end;
+  await decodeToWav(aacPath, wavPath);
+  const decodeMs = Date.now() - copyAt;
+  const wav = readWholeFile(wavPath);
+  const pcm = wav.length > WAV_HEADER_BYTES ? wav.slice(WAV_HEADER_BYTES) : new Uint8Array();
+  if (pcm.length === 0) return;
+  const acceptAt = Date.now();
+  const result = await acceptVosk(pcm);
+  const acceptMs = Date.now() - acceptAt;
+  if (result.final) {
+    session.windowText = [session.windowText, result.final].filter(Boolean).join(' ').trim();
+  }
+  session.partial = result.partial;
+  // 16 kHz mono 16-bit = 32 bytes por ms.
+  session.windowMs += pcm.length / 32;
+  const preview = [session.finalized, session.windowText, session.partial]
+    .filter(Boolean)
+    .join(' ')
+    .trim();
+  if (preview) {
+    publishLive(id, previewParagraphs(preview));
+    if (Date.now() - session.lastPersist >= LIVE_PREVIEW_PERSIST_MS) {
+      session.lastPersist = Date.now();
+      const current = await getRecording(id);
+      if (current) {
+        // Previa no banco para a nota abrir ja com texto; sem segments e sem
+        // checkpoint, a passada final do whisper substitui tudo.
+        await persist(current, {
+          transcript: preview,
+          transcriptStatus: 'pending',
+          transcriptOrigin: 'local',
+        });
+      }
+    }
+  }
+  // O Kaldi nao fecha a fala sozinho em monologo: a janela cresce e o accept
+  // fica mais lento que o tempo real. Fecha e reabre mantendo o texto.
+  if (session.windowMs >= LIVE_VOSK_WINDOW_MS) {
+    const flushed = await finishVosk().catch(() => null);
+    if (flushed && flushed.trim()) {
+      session.finalized = [session.finalized, flushed.trim()].filter(Boolean).join(' ').trim();
+    } else if (session.windowText) {
+      // Sem final do nativo, o que ja tinha sido fechado nesta janela nao pode
+      // sumir: entra como texto da janela mesmo sem a pontuacao do fim.
+      session.finalized = [session.finalized, session.windowText].filter(Boolean).join(' ').trim();
+    }
+    session.windowText = '';
+    session.partial = '';
+    session.windowMs = 0;
+    const restarted = await startVosk().catch(() => false);
+    if (__DEV__) {
+      console.log('[ao-vivo] janela fechada', { chars: flushed?.length ?? 0, restarted });
+    }
+    if (!restarted) {
+      session.stopped = true;
+      if (session.timer) clearInterval(session.timer);
+      liveSessions.delete(id);
+      return;
+    }
+  }
+  session.ticks = (session.ticks ?? 0) + 1;
+  if (__DEV__ && session.ticks % 10 === 1) {
+    // Uma linha a cada ~8 s: mostra tamanho, recorte, decodificacao e Vosk sem
+    // encher o Metro. Sem isso, a previa que para nao deixa rastro nenhum.
+    console.log('[ao-vivo]', {
+      size,
+      from,
+      bytes: range.end - range.start,
+      pcmBytes: pcm.length,
+      decodeMs,
+      acceptMs,
+      ms: Date.now() - startedAt,
+    });
+  }
+  if (__DEV__) {
+    const audioMs = Math.round(pcm.length / 32);
+    const elapsedMs = Math.max(1, Date.now() - startedAt);
+    perfLog('[perf] ao-vivo.vosk', {
+      audioMs,
+      decodeMs,
+      acceptMs,
+      elapsedMs,
+      rtf: Number((audioMs / elapsedMs).toFixed(2)),
+    });
+  }
+}
+
+/** Previa lenta pelo whisper (fallback quando o Vosk nao esta instalado). */
+async function whisperTick(id: string, session: LiveSession, startedAt: number): Promise<void> {
+  const file = newestRecorderFile();
+  if (!file) return;
+  const size = file.size ?? 0;
+  if (size - session.lastByte < LIVE_MIN_NEW_BYTES) return;
+  const from = Math.max(0, session.lastByte - LIVE_OVERLAP_BYTES);
+  const overlapMs = from > 0 ? bytesToMs(session.lastByte - from) : 0;
+  const aacPath = livePath(id, 'aac');
+  const wavPath = livePath(id, 'wav');
+  const copyAt = Date.now();
+  copyRange(file.uri, aacPath, from, size);
+  await decodeToWav(aacPath, wavPath);
+  const decodeMs = Date.now() - copyAt;
+  const tailMs = wavDurationMs(wavPath);
+  if (tailMs <= 0) return;
+  const context = contexts.get(session.modelId);
+  if (!context) return;
+  const guard = stallGuard(LIVE_WINDOW_TIMEOUT_MS);
+  const transcribeAt = Date.now();
+  const { promise, stop } = context.transcribe(wavPath, {
+    language: 'pt',
+    // O ao vivo roda junto com a gravacao; duas threads acompanham melhor o
+    // tempo real sem saturar os nucleos como quatro fariam.
+    maxThreads: LIVE_THREADS,
+  });
+  session.stopWindow = stop;
+  let result: Awaited<typeof promise>;
+  try {
+    result = await Promise.race([promise, guard.promise]);
+  } finally {
+    guard.clear();
+    session.stopWindow = undefined;
+    // Depois de concluida a janela, parar nao tem efeito.
+    void stop().catch(() => undefined);
+  }
+  const transcribeMs = Date.now() - transcribeAt;
+  // O offset vem do WAV decodificado, nao do tamanho do ADTS: cabecalhos de
+  // frame e variacao de bitrate fariam o checkpoint derrapar em audios longos.
+  const baseMs = Math.max(0, session.nextMs - overlapMs);
+  const incoming = toSegments(result.segments, baseMs);
+  session.nextMs = baseMs + tailMs;
+  const current = await getRecording(id);
+  if (!current) return;
+  const merged = mergeLiveSegments(current.transcriptSegments ?? [], incoming);
+  await persist(current, {
+    transcript: joinSegmentsText(merged) || current.transcript,
+    transcriptSegments: merged,
+    transcriptCheckpointMs: session.nextMs,
+    transcriptStatus: 'pending',
+    transcriptOrigin: 'local',
+  });
+  session.lastByte = size;
+  publishLive(id, liveParagraphs(merged));
+  if (__DEV__) {
+    const audioMs = Math.max(0, tailMs - overlapMs);
+    const elapsedMs = Math.max(1, Date.now() - startedAt);
+    perfLog('[perf] ao-vivo.janela', {
+      audioMs: Math.round(audioMs),
+      decodeMs,
+      transcribeMs,
+      elapsedMs,
+      rtf: Number((audioMs / elapsedMs).toFixed(2)),
+    });
+  }
+}
+
+/**
+ * Liga o ao vivo para uma gravacao, se a preferencia estiver ligada e houver
+ * modelo no aparelho. O contexto do whisper e o mesmo da passada final.
+ */
+export async function startLiveTranscription(id: string): Promise<void> {
+  if (liveSessions.has(id)) return;
+  const prefs = await loadPrefs().catch(() => null);
+  if (!prefs?.liveTranscription) return;
+
+  // A previa so roda com o Vosk instalado. O fallback do whisper durante a
+  // gravacao carregava o modelo e transcrevia no meio da captura: era ele que
+  // congelava a onda e a interface no celular. Sem Vosk, nao ha previa; o texto
+  // final continua sendo feito depois do stop, como antes.
+  const voskPath = voskAsrAvailable() ? voskModelPath() : null;
+  if (!voskPath) return;
+  try {
+    await loadVoskModel(voskPath);
+    await startVosk();
+  } catch {
+    releaseVosk();
+    return;
+  }
+
+  const session: LiveSession = {
+    timer: null,
+    stopped: false,
+    busy: false,
+    mode: 'vosk',
+    lastByte: 0,
+    nextMs: 0,
+    modelId: '',
+    finalized: '',
+    windowText: '',
+    windowMs: 0,
+    partial: '',
+    lastPersist: 0,
+  };
+  session.timer = setInterval(() => void liveTick(id), VOSK_INTERVAL_MS);
+  liveSessions.set(id, session);
+  void liveTick(id);
+}
+
+/** Encerra o ao vivo (pausa, stop ou descarte) e espera a janela em curso. */
+export async function stopLiveTranscription(id: string): Promise<void> {
+  const session = liveSessions.get(id);
+  if (!session) return;
+  if (__DEV__) console.log('[ao-vivo] parando', { id, busy: session.busy, mode: session.mode });
+  session.stopped = true;
+  if (session.timer) clearInterval(session.timer);
+  liveSessions.delete(id);
+  await session.stopWindow?.().catch(() => undefined);
+  // A janela pode estar decodificando (nao abortavel). Esperar para sempre
+  // travava o botao Parar; esperar de menos e liberar o Vosk com um accept em
+  // voo derrubava o processo. Espera curta e, se ainda estiver ocupado, NAO
+  // libera o modelo nesta hora: fica para a proxima gravacao, que recarrega.
+  const waitUntil = Date.now() + 3_000;
+  while (session.busy && Date.now() < waitUntil) {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  if (session.busy) {
+    if (__DEV__) console.warn('[ao-vivo] ocupado ao parar; modelo fica carregado', { id });
+  } else if (session.mode === 'vosk') {
+    try {
+      // O `finish` devolve so o texto da janela atual (o Vosk foi reaberto a
+      // cada 15 s); o que veio antes ja esta em `session.finalized`.
+      const tail = await finishVosk();
+      const preview = [session.finalized, tail].filter(Boolean).join(' ').trim();
+      if (preview) {
+        const current = await getRecording(id).catch(() => null);
+        if (current) {
+          // A nota abre com o rascunho ja inteiro; a passada do whisper troca
+          // pelo texto de qualidade assim que terminar.
+          await persist(current, {
+            transcript: preview,
+            transcriptStatus: 'pending',
+            transcriptOrigin: 'local',
+          }).catch(() => undefined);
+        }
+      }
+    } catch {
+      // Sem final do Vosk, o que ja foi fechado na janela ainda vale.
+      const preview = [session.finalized, session.windowText].filter(Boolean).join(' ').trim();
+      if (preview) {
+        const current = await getRecording(id).catch(() => null);
+        if (current) {
+          await persist(current, {
+            transcript: preview,
+            transcriptStatus: 'pending',
+            transcriptOrigin: 'local',
+          }).catch(() => undefined);
+        }
+      }
+    }
+    releaseVosk();
+  }
+  // Com uma janela ainda em voo, os temporarios ficam para a limpeza do proximo
+  // inicio: apagar o arquivo aberto pelo decoder nativo nao vale o risco.
+  if (!session.busy) {
+    deleteWorkFiles(id, [livePath(id, 'aac'), livePath(id, 'wav')]);
+  }
+}
+
+export function isLiveTranscribing(id: string): boolean {
+  return liveSessions.has(id);
+}
+
+function measurePass(
+  engine: 'device' | 'online',
+  audioMs: number,
+  elapsedMs: number,
+): TranscriptionPerf | null {
+  if (audioMs <= 0 || elapsedMs <= 0) return null;
+  const perf: TranscriptionPerf = {
+    audioMs,
+    elapsedMs,
+    rtf: audioMs / elapsedMs,
+    engine,
+  };
+  lastPerf = perf;
+  if (__DEV__) {
+    perfLog('[perf] transcricao.terminou', {
+      engine,
+      audioMs,
+      elapsedMs,
+      rtf: Number(perf.rtf.toFixed(2)),
+      gpu: lastAcceleration?.gpu === true,
+    });
+  }
+  return perf;
 }
 
 async function persist(base: Recording, patch: Partial<Recording>): Promise<void> {
@@ -611,7 +1155,7 @@ async function runTranscription(
   const whisper = isOnline ? null : loadWhisper();
   if (!isOnline && !whisper) return { status: 'skipped', reason: 'unsupported' };
 
-  if (__DEV__) console.log('[perf] transcricao.comecou', { id, engine, ms: Date.now() });
+  if (__DEV__) perfLog('[perf] transcricao.comecou', { id, engine, ms: Date.now() });
 
   const priorSegments = recording.transcriptSegments ?? [];
   const priorCheckpoint =
@@ -747,8 +1291,31 @@ async function runTranscription(
     // Restos de uma passada interrompida nao entram nesta: o WAV e decodificado
     // de novo a partir do audio original (que nunca muda).
     deleteWorkFiles(id, [wavPath, chunkPath]);
+    const sourceBytes = (() => {
+      try {
+        return new File(recording.filePath).size ?? 0;
+      } catch {
+        return 0;
+      }
+    })();
+    if (__DEV__) {
+      console.log('[transcricao] inicio', {
+        id,
+        engine,
+        model: model?.id ?? null,
+        bytes: sourceBytes,
+        checkpoint,
+      });
+    }
+    const decodeStartedAt = Date.now();
     await decodeToWav(recording.filePath, wavPath);
     const durationMs = wavDurationMs(wavPath);
+    if (__DEV__) {
+      console.log('[transcricao] decodificado', {
+        ms: Date.now() - decodeStartedAt,
+        durationMs: Math.round(durationMs),
+      });
+    }
     if (durationMs <= 0) {
       throw new Error('wav sem dados');
     }
@@ -768,6 +1335,7 @@ async function runTranscription(
     // Sobra curta demais vira lixo: fecha a passada com o que ja existe em vez
     // de tentar a janela final e ficar preso nela.
     while (hasTranscribableTail(checkpoint, durationMs) && !cancelled.has(id)) {
+      const windowStartedAt = Date.now();
       const chunkNumber = Math.min(totalChunks, Math.floor(checkpoint / CHUNK_MS) + 1);
       updateActivity(activity, {
         detail: isOnline
@@ -803,7 +1371,10 @@ async function runTranscription(
         const guard = stallGuard(90_000);
         const { promise, stop } = context.transcribe(chunkPath, {
           language: whisperLanguage(prefs.transcriptionLanguage),
-          maxThreads: MAX_THREADS,
+          maxThreads: FINAL_THREADS,
+          // Janelas curtas (a ultima sobra) encodem menos contexto e terminam
+          // antes; nas janelas de 60 s o valor efetivo continua o do modelo.
+          audioCtx: 'auto',
           onProgress: (percent) => {
             // Cada aviso do motor empurra o prazo: so para quem realmente travou.
             guard.tick();
@@ -847,6 +1418,15 @@ async function runTranscription(
 
       latestText = textOf(committed) || latestText;
       checkpoint = chunkEnd;
+      if (__DEV__) {
+        const windowMs = Math.max(1, Date.now() - windowStartedAt);
+        console.log('[transcricao] janela', {
+          n: chunkNumber,
+          audioMs: Math.round(chunkEnd - chunkStart),
+          ms: windowMs,
+          rtf: Number(((chunkEnd - chunkStart) / windowMs).toFixed(2)),
+        });
+      }
       setProgress(id, Math.min(100, (checkpoint / durationMs) * 100));
       queuePersist({
         transcript: latestText,
@@ -878,6 +1458,7 @@ async function runTranscription(
       hasTranscript: true,
     });
     finishActivity(activity, 'Transcrição pronta');
+    measurePass(engine, durationMs, Date.now() - passStartedAt);
     // Avisa o servidor (best-effort) para ele nao transcrever de novo e mostrar
     // o texto no dashboard. Se o entryId ainda nao existir, tenta apos o upload.
     await pushTranscript(id);
@@ -891,6 +1472,37 @@ async function runTranscription(
     // falha real ou parada do usuario vira `failed` e so o botao tenta de novo.
     const manual = manualStops.has(id);
     const failed = !cancelled.has(id) || manual;
+    // O ao vivo pode ter coberto o audio inteiro antes de a passada final
+    // tropecar (decoder/contexto). Nesse caso o texto esta completo: entrega
+    // pronto em vez de pintar erro e esconder o que o usuario ja leu.
+    const covered =
+      knownDuration > 0 && checkpoint >= knownDuration - 1_000 && committed.length > 0;
+    if (__DEV__) {
+      perfLog('[perf] transcricao.falhou', {
+        engine,
+        reason,
+        checkpoint,
+        audioMs: knownDuration,
+        cancelled: cancelled.has(id),
+        covered,
+      });
+    }
+    if (covered && !cancelled.has(id)) {
+      await chain.catch(() => undefined);
+      await persist(recording, {
+        transcript: joinSegmentsText(committed) || latestText || recording.transcript,
+        transcriptSegments: committed,
+        transcriptCheckpointMs: knownDuration,
+        transcriptStatus: 'ready',
+        transcriptOrigin: 'local',
+        hasTranscript: true,
+      });
+      finishActivity(activity, 'Transcrição pronta');
+      measurePass(engine, knownDuration, Date.now() - passStartedAt);
+      await pushTranscript(id).catch(() => undefined);
+      await notifyTranscriptionDone();
+      return { status: 'ready' };
+    }
     if (cancelled.has(id)) {
       cancelActivity(activity, 'Transcrição interrompida');
     } else if (reason === 'invalid_key') {
@@ -900,6 +1512,7 @@ async function runTranscription(
     } else {
       failActivity(activity, 'Não foi possível transcrever');
     }
+    measurePass(engine, knownDuration, Date.now() - passStartedAt);
     if (!cancelled.has(id)) {
       // O Sentry nao via este laco: a falha era so uma atividade local. Sem
       // este evento, "travou de novo" nao deixava rastro nenhum.
@@ -1039,10 +1652,30 @@ export async function transcribePendingLocally(): Promise<void> {
  * comeca a etapa e o outro lado, nunca uma troca silenciosa de motor.
  */
 export async function maybeTranscribeLocally(id: string): Promise<TranscriptionOutcome> {
-  if (!(await willTranscribeLocally())) return { status: 'skipped', reason: 'engine' };
+  if (__DEV__) console.log('[transcricao] pedido', id);
+  const place = await transcriptionPlace();
+  if (!place.runsHere) {
+    if (__DEV__) {
+      console.log('[transcricao] pulou', {
+        place: place.place,
+        needsModel: place.needsModel,
+        needsKey: place.needsKey,
+        needsServer: place.needsServer,
+        blocked: place.blocked,
+      });
+    }
+    return { status: 'skipped', reason: 'engine' };
+  }
   const recording = await getRecording(id);
-  if (!recording?.filePath) return { status: 'skipped' };
+  if (!recording?.filePath) {
+    if (__DEV__) console.log('[transcricao] pulou sem arquivo', id);
+    return { status: 'skipped' };
+  }
   // Transcricao terminada, local ou do servidor, nao e refeita sozinha.
   if (hasFinalTranscript(recording)) return { status: 'ready' };
-  return transcribeRecording(id);
+  const outcome = await transcribeRecording(id);
+  if (__DEV__ && outcome.status === 'skipped') {
+    console.log('[transcricao] ignorada', { id, reason: outcome.reason ?? null });
+  }
+  return outcome;
 }

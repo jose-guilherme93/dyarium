@@ -3,7 +3,7 @@
     "name": "dyarium",
     "slug": "dyarium",
     "version": "0.18.1",
-    "runtimeVersion": "native-4",
+    "runtimeVersion": "native-5",
     "updates": {
       "url": "https://u.expo.dev/bf098a96-cddc-4bf5-9d8e-ee5e89265d9e",
       "checkAutomatically": "NEVER",
@@ -118,6 +118,7 @@
         }
       ],
       "./plugins/withLlamaBaseLib",
+      "./plugins/withWhisperHexagon",
       "expo-asset",
       [
         "@sentry/react-native/expo",
