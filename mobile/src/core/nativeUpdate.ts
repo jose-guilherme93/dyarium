@@ -28,6 +28,14 @@ export const MAX_MANIFEST_BYTES = 64 * 1024;
 export const NATIVE_UPDATE_URL =
   'https://github.com/jose-guilherme93/dyarium/releases/download/mobile-latest/update.json';
 
+/**
+ * Canal do dev client. Rodando pelo Metro o app nao herda as variaveis do
+ * perfil do EAS, entao o canal nao pode depender delas: `__DEV__` e o sinal
+ * estavel de que este e o app de desenvolvimento.
+ */
+export const DEV_NATIVE_UPDATE_URL =
+  'https://github.com/jose-guilherme93/dyarium/releases/download/mobile-latest-dev/update.json';
+
 const CONTROL = /[\u0000-\u001f\u007f]/;
 const SHA256 = /^[a-f0-9]{64}$/i;
 
@@ -38,9 +46,12 @@ function invalid(): never {
 /** URL do manifesto; aceita override de build apenas por HTTPS. */
 export function nativeUpdateManifestUrl(
   override = process.env.EXPO_PUBLIC_NATIVE_UPDATE_URL,
+  dev: boolean = __DEV__,
 ): string {
   const value = (override ?? '').trim();
-  return /^https:\/\//i.test(value) ? value : NATIVE_UPDATE_URL;
+  if (/^https:\/\//i.test(value)) return value;
+  // Dev client se atualiza pelo canal de dev, como a producao faz no dela.
+  return dev ? DEV_NATIVE_UPDATE_URL : NATIVE_UPDATE_URL;
 }
 
 export function parseNativeUpdate(text: string): NativeUpdate {

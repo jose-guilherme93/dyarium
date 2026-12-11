@@ -1,4 +1,5 @@
 import {
+  DEV_NATIVE_UPDATE_URL,
   isNewerNativeUpdate,
   nativeUpdateManifestUrl,
   parseNativeUpdate,
@@ -44,15 +45,23 @@ describe('isNewerNativeUpdate', () => {
 });
 
 describe('nativeUpdateManifestUrl', () => {
-  it('usa o canal estavel por padrao', () => {
-    expect(nativeUpdateManifestUrl('')).toBe(NATIVE_UPDATE_URL);
-    expect(nativeUpdateManifestUrl(undefined)).toBe(NATIVE_UPDATE_URL);
+  it('usa o canal estavel em producao', () => {
+    expect(nativeUpdateManifestUrl('', false)).toBe(NATIVE_UPDATE_URL);
+    expect(nativeUpdateManifestUrl(undefined, false)).toBe(NATIVE_UPDATE_URL);
+  });
+
+  it('usa o canal de dev no dev client, mesmo sem env do perfil', () => {
+    // Metro nao carrega o env do eas.json: __DEV__ e o sinal que sobra.
+    expect(nativeUpdateManifestUrl('', true)).toBe(DEV_NATIVE_UPDATE_URL);
+    expect(nativeUpdateManifestUrl(undefined, true)).toBe(DEV_NATIVE_UPDATE_URL);
   });
 
   it('aceita override apenas https', () => {
     expect(nativeUpdateManifestUrl('https://exemplo.com/update.json')).toBe(
       'https://exemplo.com/update.json',
     );
-    expect(nativeUpdateManifestUrl('http://exemplo.com/update.json')).toBe(NATIVE_UPDATE_URL);
+    expect(nativeUpdateManifestUrl('http://exemplo.com/update.json', false)).toBe(
+      NATIVE_UPDATE_URL,
+    );
   });
 });

@@ -141,28 +141,28 @@ describe('fetchNativeUpdate', () => {
 });
 
 describe('downloadNativeApk', () => {
-  it('baixa, confere o hash e devolve o arquivo', async () => {
+  it('baixa e confere o tamanho (sem hash de 180 MB no JS)', async () => {
     const uri = apkFileFor(update.versionCode).uri;
     mockFiles.set('__next-size', update.size!);
-    mockHashes.set(uri, update.sha256);
 
     await expect(downloadNativeApk(update)).resolves.toBe(uri);
     expect(mockFiles.get(uri)).toBe(update.size);
+    // O hash e responsabilidade do nativo (assinatura/pacote); recalcular no
+    // JS travava o banner em 100% por minutos no celular.
+    expect(mockHashes.has(uri)).toBe(false);
   });
 
-  it('apaga o arquivo e falha quando o hash nao confere', async () => {
+  it('apaga o arquivo e falha quando o tamanho nao confere', async () => {
     const uri = apkFileFor(update.versionCode).uri;
-    mockFiles.set('__next-size', update.size!);
-    mockHashes.set(uri, 'b'.repeat(64));
+    mockFiles.set('__next-size', update.size! - 1);
 
     await expect(downloadNativeApk(update)).rejects.toThrow('APK corrompido');
     expect(mockFiles.has(uri)).toBe(false);
   });
 
-  it('reaproveita o arquivo baixado quando o hash bate', async () => {
+  it('reaproveita o arquivo baixado quando o tamanho bate', async () => {
     const uri = apkFileFor(update.versionCode).uri;
     mockFiles.set(uri, update.size!);
-    mockHashes.set(uri, update.sha256);
 
     await expect(downloadNativeApk(update)).resolves.toBe(uri);
     expect(mockDownloadCount).toBe(0);

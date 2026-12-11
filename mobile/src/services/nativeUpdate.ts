@@ -2,8 +2,13 @@
  * Atualizacao nativa (APK) do app.
  *
  * O manifesto diz qual versao existe; o download vai para um arquivo no cache
- * (nunca para a memoria), o SHA-256 e conferido e o modulo nativo confere
- * pacote/assinatura antes de abrir o instalador do Android.
+ * (nunca para a memoria) e o modulo nativo confere pacote/assinatura antes de
+ * abrir o instalador do Android.
+ *
+ * O SHA-256 do APK (180 MB) NAO e recalculado no JS: o hash em pedacos travava
+ * o banner em "0%" ou "100%" por dezenas de segundos no celular. A assinatura
+ * do APK (conferida no nativo) e o que impede um arquivo trocado; tamanho e
+ * versao impedem download truncado ou de outra build.
  */
 
 import { Directory, File, Paths } from 'expo-file-system';
@@ -17,7 +22,6 @@ import {
 } from '@/core/nativeUpdate';
 
 import ApkInstaller, { type ApkInspection } from '../../modules/apk-installer';
-import { fileSha256 } from './hash';
 
 const APK_DIR = 'apk-installer';
 const MANIFEST_TIMEOUT_MS = 15_000;
@@ -35,6 +39,20 @@ function apkDirectory(): Directory {
 
 export function apkFileFor(versionCode: number): File {
   return new File(apkDirectory(), `dyarium-${versionCode}.apk`);
+}
+
+/**
+ * Joga fora um APK baixado que nao passou na inspecao (arquivo corrompido ou
+ * de outra build). Sem isto, a proxima tentativa reusava o mesmo arquivo pelo
+ * tamanho e falhava de novo para sempre.
+ */
+export function discardDownloadedApk(uri: string): void {
+  try {
+    const file = new File(uri);
+    if (file.exists) file.delete();
+  } catch {
+    // arquivo preso: a proxima tentativa sobrescreve
+  }
 }
 
 /** Le o manifesto e devolve so quando o APK e mais novo que o app. */
@@ -69,8 +87,9 @@ export async function fetchNativeUpdate(): Promise<NativeUpdate | null> {
 async function apkMatches(file: File, update: NativeUpdate): Promise<boolean> {
   try {
     if (!file.exists || file.size <= 0 || file.size > MAX_APK_BYTES) return false;
-    if (update.size !== undefined && file.size !== update.size) return false;
-    return (await fileSha256(file.uri)) === update.sha256;
+    // Tamanho exato e a checagem barata; o hash de 180 MB no JS travava o
+    // banner. O nativo ainda confere pacote, assinatura e versionCode.
+    return update.size === undefined || file.size === update.size;
   } catch {
     return false;
   }
@@ -106,8 +125,7 @@ export async function downloadNativeApk(
     if (
       file.size <= 0 ||
       file.size > MAX_APK_BYTES ||
-      (update.size !== undefined && file.size !== update.size) ||
-      (await fileSha256(file.uri)) !== update.sha256
+      (update.size !== undefined && file.size !== update.size)
     ) {
       if (file.exists) file.delete();
       throw new Error('APK corrompido');
