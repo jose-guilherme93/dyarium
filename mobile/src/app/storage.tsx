@@ -7,12 +7,11 @@ import {
   Alert,
   RefreshControl,
   ScrollView,
+  StyleSheet,
   View,
 } from 'react-native';
 import { Text } from '@/components/AppText';
 import { Press } from '@/components/Press';
-
-import { Button } from '@/components/Button';
 import { Screen } from '@/components/Screen';
 import { formatBytes } from '@/core/format';
 import type {
@@ -22,9 +21,20 @@ import type {
 } from '@/core/storage';
 import { clearAllStorageCaches, scanStorage } from '@/services/storageScan';
 import { useLibrary } from '@/state/LibraryContext';
-import { baseColors, fontSize, radius, spacing, type ThemeColors } from '@/theme/tokens';
-import { useTheme, useThemedStyles } from '@/theme/ThemeContext';
-import { defineStyles } from '@/theme/themedStyles';
+import {
+  designChip,
+  designControl,
+  designFocus,
+  designFont,
+  designIcon,
+  designRadius,
+  designRow,
+  designSpace,
+  designType,
+} from '@/theme/design';
+import { Icon } from '@/ui/icons';
+import { Meter } from '@/ui/Meter';
+import { useDesign } from '@/ui/useDesign';
 
 const CATEGORY_META: Record<StorageCategoryId, { label: string }> = {
   audio: { label: 'Áudio' },
@@ -36,69 +46,128 @@ const CATEGORY_META: Record<StorageCategoryId, { label: string }> = {
   other: { label: 'Outros' },
 };
 
-function categoryColor(id: StorageCategoryId, colors: ThemeColors): string {
-  switch (id) {
-    case 'audio':
-      return colors.accent;
-    case 'images':
-      return colors.info;
-    case 'models-transcription':
-      return colors.warning;
-    case 'models-analysis':
-      return colors.success;
-    case 'cache':
-      return colors.textTertiary;
-    case 'database':
-      return colors.accentStrong;
-    case 'other':
-      return colors.textSecondary;
-  }
-}
-
 const NOTE_PREVIEW = 20;
 
 function categoryBytes(report: StorageReport, id: StorageCategoryId): number {
   return report.categories.find((category) => category.id === id)?.bytes ?? 0;
 }
 
-function Row({ label, value }: { label: string; value: string }) {
-  const styles = useThemedStyles(baseStyles);
+type ActionVariant = 'primary' | 'secondary' | 'danger';
+
+interface ActionButtonProps {
+  label: string;
+  onPress: () => void;
+  variant?: ActionVariant;
+  disabled?: boolean;
+  loading?: boolean;
+}
+
+/** Botao da casa: primaria preenchida, secundaria hairline, danger so no destrutivo. */
+function ActionButton({
+  label,
+  onPress,
+  variant = 'primary',
+  disabled = false,
+  loading = false,
+}: ActionButtonProps) {
+  const colors = useDesign();
+  const isDisabled = disabled || loading;
+
+  const background = isDisabled
+    ? variant === 'primary'
+      ? colors.primarySoft
+      : 'transparent'
+    : variant === 'primary'
+      ? colors.primary
+      : variant === 'secondary'
+        ? colors.surfaceAlt
+        : 'transparent';
+  const border = isDisabled
+    ? colors.line
+    : variant === 'primary'
+      ? colors.primary
+      : variant === 'secondary'
+        ? colors.line
+        : colors.danger;
+  const text = isDisabled
+    ? colors.textMuted
+    : variant === 'primary'
+      ? colors.onPrimary
+      : variant === 'danger'
+        ? colors.danger
+        : colors.text;
 
   return (
-    <View style={styles.row}>
-      <Text style={styles.rowLabel}>{label}</Text>
-      <Text style={styles.rowValue}>{value}</Text>
+    <Press
+      style={[
+        styles.button,
+        {
+          backgroundColor: background,
+          borderColor: border,
+        },
+      ]}
+      onPress={onPress}
+      disabled={isDisabled}
+      accessibilityRole="button"
+      accessibilityState={{ disabled: isDisabled, busy: loading }}
+    >
+      {loading ? (
+        <View style={styles.buttonRow}>
+          <ActivityIndicator size="small" color={text} />
+          <Text style={[styles.buttonLabel, { color: text }]}>{label}</Text>
+        </View>
+      ) : (
+        <Text style={[styles.buttonLabel, { color: text }]}>{label}</Text>
+      )}
+    </Press>
+  );
+}
+
+function CategoryChip({ label, value }: { label: string; value: string }) {
+  const colors = useDesign();
+
+  return (
+    <View style={[styles.chip, { borderColor: colors.line }]}>
+      <View style={[styles.chipDot, { backgroundColor: colors.textMuted }]} />
+      <Text style={[styles.chipLabel, { color: colors.textMuted }]}>{label}</Text>
+      <Text style={[styles.chipValue, { color: colors.text }]}>{value}</Text>
     </View>
   );
 }
 
-function Badge({ children }: { children: string }) {
-  const styles = useThemedStyles(baseStyles);
+function Row({ label, value, last }: { label: string; value: string; last?: boolean }) {
+  const colors = useDesign();
 
   return (
-    <View style={styles.badge}>
-      <Text style={styles.badgeText}>{children}</Text>
+    <View
+      style={[
+        styles.row,
+        last && styles.rowLast,
+        { borderBottomColor: colors.line },
+      ]}
+    >
+      <Text style={[styles.rowLabel, { color: colors.textMuted }]}>{label}</Text>
+      <Text style={[styles.rowValue, { color: colors.text }]} numberOfLines={1}>
+        {value}
+      </Text>
     </View>
   );
 }
 
-function StorageBar({ report }: { report: StorageReport }) {
-  const styles = useThemedStyles(baseStyles);
-  const { colors } = useTheme();
+function Badge({ children, tone }: { children: string; tone: 'muted' | 'warning' }) {
+  const colors = useDesign();
+  const color = tone === 'warning' ? colors.warning : colors.line;
 
-  const visible = report.categories.filter((category) => category.bytes > 0);
-  if (visible.length === 0) return <View style={styles.bar} />;
   return (
-    <View style={styles.bar}>
-      {visible.map((category) => (
-        <View
-          key={category.id}
-          style={{
-            flex: category.bytes,
-            backgroundColor: categoryColor(category.id, colors),
-          }}
-        />
-      ))}
+    <View style={[styles.badge, { borderColor: color }]}>
+      <Text
+        style={[
+          styles.badgeText,
+          { color: tone === 'warning' ? colors.warning : colors.textMuted },
+        ]}
+      >
+        {children}
+      </Text>
     </View>
   );
 }
@@ -106,13 +175,15 @@ function StorageBar({ report }: { report: StorageReport }) {
 function NoteRow({
   note,
   busy,
+  last,
   onFree,
 }: {
   note: NoteStorageUsage;
   busy: boolean;
+  last: boolean;
   onFree(): void;
 }) {
-  const styles = useThemedStyles(baseStyles);
+  const colors = useDesign();
 
   const parts: string[] = [];
   if (note.audioBytes > 0) parts.push(`Áudio ${formatBytes(note.audioBytes)}`);
@@ -120,25 +191,44 @@ function NoteRow({
   if (note.otherBytes > 0) parts.push(`Outros ${formatBytes(note.otherBytes)}`);
 
   return (
-    <View style={styles.noteRow}>
+    <View
+      style={[
+        styles.noteRow,
+        last && styles.rowLast,
+        { borderBottomColor: colors.line },
+      ]}
+    >
       <View style={styles.noteMain}>
         <View style={styles.noteTitleRow}>
-          <Text style={styles.noteTitle} numberOfLines={1}>
+          <Text style={[styles.noteTitle, { color: colors.text }]} numberOfLines={1}>
             {note.title}
           </Text>
-          {note.archived ? <Badge>Arquivada</Badge> : null}
-          {!note.synced ? <Badge>Só no aparelho</Badge> : null}
+          {note.archived ? <Badge tone="muted">Arquivada</Badge> : null}
+          {!note.synced ? <Badge tone="warning">Só no aparelho</Badge> : null}
         </View>
-        <Text style={styles.noteMeta}>{parts.join(' · ')}</Text>
+        <Text style={[styles.noteMeta, { color: colors.textMuted }]}>
+          {parts.join(' · ')}
+        </Text>
       </View>
       {note.canFreeAudio ? (
         <Press
-          style={styles.rowAction}
+          style={[
+            styles.rowAction,
+            { borderColor: busy ? colors.line : colors.danger },
+          ]}
           onPress={onFree}
           disabled={busy}
+          accessibilityRole="button"
           accessibilityLabel={`Liberar áudio de ${note.title}`}
         >
-          <Text style={styles.rowActionText}>Liberar áudio</Text>
+          <Text
+            style={[
+              styles.rowActionText,
+              { color: busy ? colors.textMuted : colors.danger },
+            ]}
+          >
+            Liberar áudio
+          </Text>
         </Press>
       ) : null}
     </View>
@@ -146,8 +236,7 @@ function NoteRow({
 }
 
 export default function StorageScreen() {
-  const styles = useThemedStyles(baseStyles);
-  const { colors } = useTheme();
+  const colors = useDesign();
 
   const { recordings, freeSyncedAudio, freeAudioForNote } = useLibrary();
   const [report, setReport] = useState<StorageReport | null>(null);
@@ -207,6 +296,11 @@ export default function StorageScreen() {
   const modelBytes = report
     ? report.models.transcriptionBytes + report.models.analysisBytes
     : 0;
+  const meterValue =
+    report && report.totalBytes !== null && report.freeBytes !== null
+      ? report.totalBytes - report.freeBytes
+      : 0;
+  const meterMax = report && report.totalBytes !== null ? report.totalBytes : 0;
 
   const handleFreeAll = () => {
     if (!report || report.syncedWithAudio === 0) return;
@@ -296,16 +390,26 @@ export default function StorageScreen() {
 
   return (
     <Screen>
-      <View style={styles.header}>
-        <Press onPress={() => back()} style={styles.iconButton} accessibilityLabel="Voltar">
-          <Ionicons name="chevron-back" size={24} color={colors.text} />
+      <View style={[styles.header, { borderBottomColor: colors.line }]}>
+        <Press
+          onPress={() => back()}
+          style={[styles.iconButton, styles.backButton]}
+          accessibilityLabel="Voltar"
+          accessibilityRole="button"
+        >
+          <Icon name="back" size={designIcon.lg} color={colors.text} />
         </Press>
-        <Text style={styles.headerTitle}>Armazenamento</Text>
-        <Press onPress={() => void refresh()} style={styles.iconButton} accessibilityLabel="Atualizar">
+        <Text style={[styles.headerTitle, { color: colors.text }]}>Armazenamento</Text>
+        <Press
+          onPress={() => void refresh()}
+          style={styles.iconButton}
+          accessibilityLabel="Atualizar"
+          accessibilityRole="button"
+        >
           {scanning ? (
-            <ActivityIndicator size="small" color={colors.textSecondary} />
+            <ActivityIndicator size="small" color={colors.textMuted} />
           ) : (
-            <Ionicons name="refresh" size={20} color={colors.text} />
+            <Icon name="sync" size={designIcon.lg} color={colors.text} />
           )}
         </Press>
       </View>
@@ -317,125 +421,200 @@ export default function StorageScreen() {
           <RefreshControl
             refreshing={scanning}
             onRefresh={() => void refresh()}
-            tintColor={colors.textSecondary}
+            tintColor={colors.textMuted}
+            progressBackgroundColor={colors.surface}
           />
         }
       >
         {!report && !loaded ? (
           <View style={styles.center}>
-            <ActivityIndicator size="large" color={colors.textSecondary} />
+            <ActivityIndicator size="large" color={colors.textMuted} />
           </View>
         ) : null}
 
         {error ? (
-          <View style={styles.card}>
-            <Text style={styles.error}>{error}</Text>
-            <Button label="Tentar de novo" variant="secondary" onPress={() => void refresh()} />
+          <View
+            style={[
+              styles.card,
+              styles.errorCard,
+              { backgroundColor: colors.surfaceAlt, borderColor: colors.line },
+            ]}
+          >
+            <Text style={[styles.error, { color: colors.danger }]}>{error}</Text>
+            <ActionButton
+              label="Tentar de novo"
+              variant="secondary"
+              onPress={() => void refresh()}
+            />
           </View>
         ) : null}
 
         {report ? (
           <>
-            <View style={styles.summaryCard}>
-              <Text style={styles.summaryLabel}>Armazenamento do app</Text>
-              <Text style={styles.summaryValue}>{formatBytes(report.appBytes)}</Text>
+            <View
+              style={[
+                styles.card,
+                styles.summaryCard,
+                { backgroundColor: colors.surfaceAlt, borderColor: colors.line },
+              ]}
+            >
+              <Text style={[styles.summaryLabel, { color: colors.textMuted }]}>
+                Armazenamento do app
+              </Text>
+              <Text style={[styles.summaryValue, { color: colors.text }]}>
+                {formatBytes(report.appBytes)}
+              </Text>
               {report.freeBytes !== null ? (
-                <Text style={styles.summaryHint}>
+                <Text style={[styles.summaryHint, { color: colors.textMuted }]}>
                   {formatBytes(report.freeBytes)} livres
                   {report.totalBytes !== null ? ` de ${formatBytes(report.totalBytes)}` : ''} no aparelho
                 </Text>
               ) : null}
-              <StorageBar report={report} />
+              {report.totalBytes !== null && report.freeBytes !== null ? (
+                <Meter value={meterValue} max={meterMax} showValue={false} />
+              ) : null}
               <View style={styles.legend}>
                 {report.categories
                   .filter((category) => category.bytes > 0)
                   .map((category) => (
-                    <View key={category.id} style={styles.legendRow}>
-                      <View
-                        style={[
-                          styles.dot,
-                          { backgroundColor: categoryColor(category.id, colors) },
-                        ]}
-                      />
-                      <Text style={styles.legendLabel}>{CATEGORY_META[category.id].label}</Text>
-                      <Text style={styles.legendValue}>{formatBytes(category.bytes)}</Text>
-                    </View>
+                    <CategoryChip
+                      key={category.id}
+                      label={CATEGORY_META[category.id].label}
+                      value={formatBytes(category.bytes)}
+                    />
                   ))}
               </View>
             </View>
 
             {report.lowSpace ? (
-              <View style={styles.warning}>
-                <Ionicons name="warning-outline" size={18} color={colors.warning} />
-                <Text style={styles.warningText}>
+              <View
+                style={[
+                  styles.warning,
+                  { backgroundColor: colors.surfaceAlt, borderColor: colors.warning },
+                ]}
+              >
+                <Icon name="alert" size={designIcon.md} color={colors.warning} />
+                <Text style={[styles.warningText, { color: colors.text }]}>
                   Espaço livre baixo no aparelho. Libere áudio ou cache para continuar gravando.
                 </Text>
               </View>
             ) : null}
 
             <View style={styles.metrics}>
-              <View style={styles.metric}>
-                <Text style={styles.metricValue}>{report.noteCount}</Text>
-                <Text style={styles.metricLabel}>Notas</Text>
+              <View
+                style={[
+                  styles.metric,
+                  { backgroundColor: colors.surfaceAlt, borderColor: colors.line },
+                ]}
+              >
+                <Text style={[styles.metricLabel, { color: colors.textMuted }]}>Notas</Text>
+                <Text style={[styles.metricValue, { color: colors.text }]}>{report.noteCount}</Text>
               </View>
-              <View style={styles.metric}>
-                <Text style={styles.metricValue}>{report.withAudio}</Text>
-                <Text style={styles.metricLabel}>Com áudio</Text>
+              <View
+                style={[
+                  styles.metric,
+                  { backgroundColor: colors.surfaceAlt, borderColor: colors.line },
+                ]}
+              >
+                <Text style={[styles.metricLabel, { color: colors.textMuted }]}>Com áudio</Text>
+                <Text style={[styles.metricValue, { color: colors.text }]}>{report.withAudio}</Text>
               </View>
-              <View style={styles.metric}>
-                <Text style={styles.metricValue}>{report.syncedWithAudio}</Text>
-                <Text style={styles.metricLabel}>Podem liberar</Text>
+              <View
+                style={[
+                  styles.metric,
+                  { backgroundColor: colors.surfaceAlt, borderColor: colors.line },
+                ]}
+              >
+                <Text style={[styles.metricLabel, { color: colors.textMuted }]}>
+                  Podem liberar
+                </Text>
+                <Text style={[styles.metricValue, { color: colors.text }]}>
+                  {report.syncedWithAudio}
+                </Text>
               </View>
-              <View style={styles.metric}>
-                <Text style={styles.metricValue}>{report.protectedNotes}</Text>
-                <Text style={styles.metricLabel}>Só no aparelho</Text>
+              <View
+                style={[
+                  styles.metric,
+                  { backgroundColor: colors.surfaceAlt, borderColor: colors.line },
+                ]}
+              >
+                <Text style={[styles.metricLabel, { color: colors.textMuted }]}>
+                  Só no aparelho
+                </Text>
+                <Text style={[styles.metricValue, { color: colors.text }]}>
+                  {report.protectedNotes}
+                </Text>
               </View>
             </View>
 
-            <View style={styles.card}>
+            <View
+              style={[
+                styles.card,
+                { backgroundColor: colors.surfaceAlt, borderColor: colors.line },
+              ]}
+            >
               <Row label="Áudio" value={formatBytes(categoryBytes(report, 'audio'))} />
               <Row label="Imagens" value={formatBytes(categoryBytes(report, 'images'))} />
               <Row label="Banco de dados" value={formatBytes(categoryBytes(report, 'database'))} />
-              <Row label="Outros arquivos" value={formatBytes(categoryBytes(report, 'other'))} />
+              <Row
+                label="Outros arquivos"
+                value={formatBytes(categoryBytes(report, 'other'))}
+                last
+              />
             </View>
 
-            <Text style={styles.sectionLabel}>Cache</Text>
-            <View style={styles.card}>
-              {report.caches.map((cache) => (
-                <Row key={cache.id} label={cache.label} value={formatBytes(cache.bytes)} />
+            <Text style={[styles.sectionLabel, { color: colors.textMuted }]}>Cache</Text>
+            <View
+              style={[
+                styles.card,
+                { backgroundColor: colors.surfaceAlt, borderColor: colors.line },
+              ]}
+            >
+              {report.caches.map((cache, index) => (
+                <Row
+                  key={cache.id}
+                  label={cache.label}
+                  value={formatBytes(cache.bytes)}
+                  last={index === report.caches.length - 1}
+                />
               ))}
             </View>
 
-            <Text style={styles.sectionLabel}>Modelos</Text>
-            <Press onPress={() => push('/transcription')}>
-              <View style={styles.card}>
-                <View style={styles.linkRow}>
-                  <View style={styles.linkText}>
-                    <Text style={styles.linkTitle}>Gerenciar modelos</Text>
-                    <Text style={styles.linkHint}>
-                      Transcrição {formatBytes(report.models.transcriptionBytes)} · Análise{' '}
-                      {formatBytes(report.models.analysisBytes)}
-                    </Text>
-                  </View>
-                  <Ionicons name="chevron-forward" size={18} color={colors.textTertiary} />
-                </View>
+            <Text style={[styles.sectionLabel, { color: colors.textMuted }]}>Modelos</Text>
+            <Press
+              onPress={() => push('/transcription')}
+              accessibilityRole="button"
+              style={[
+                styles.card,
+                styles.linkCard,
+                { backgroundColor: colors.surfaceAlt, borderColor: colors.line },
+              ]}
+            >
+              <View style={styles.linkText}>
+                <Text style={[styles.linkTitle, { color: colors.text }]}>
+                  Gerenciar modelos
+                </Text>
+                <Text style={[styles.linkHint, { color: colors.textMuted }]}>
+                  Transcrição {formatBytes(report.models.transcriptionBytes)} · Análise{' '}
+                  {formatBytes(report.models.analysisBytes)}
+                </Text>
               </View>
+              <Icon name="forward" size={designIcon.md} color={colors.textMuted} />
             </Press>
 
-            <Text style={styles.sectionLabel}>Ações</Text>
+            <Text style={[styles.sectionLabel, { color: colors.textMuted }]}>Ações</Text>
             <View style={styles.actions}>
-              <Button
+              <ActionButton
                 label={
                   report.syncedWithAudio > 0
                     ? `Liberar áudio sincronizado (${report.syncedWithAudio})`
                     : 'Nenhum áudio sincronizado'
                 }
-                variant="secondary"
                 onPress={handleFreeAll}
                 disabled={report.syncedWithAudio === 0 || busy}
                 loading={busy}
               />
-              <Button
+              <ActionButton
                 label={cacheBytes > 0 ? `Limpar cache (${formatBytes(cacheBytes)})` : 'Sem cache'}
                 variant="secondary"
                 onPress={handleClearCache}
@@ -443,18 +622,26 @@ export default function StorageScreen() {
               />
             </View>
 
-            <Text style={styles.sectionLabel}>Notas com arquivos locais</Text>
+            <Text style={[styles.sectionLabel, { color: colors.textMuted }]}>
+              Notas com arquivos locais
+            </Text>
             {notes.length === 0 ? (
-              <Text style={styles.hint}>
+              <Text style={[styles.hint, { color: colors.textMuted }]}>
                 Nenhuma nota com áudio ou imagem local. O texto das notas fica no banco de dados.
               </Text>
             ) : (
-              <View style={styles.card}>
-                {visibleNotes.map((note) => (
+              <View
+                style={[
+                  styles.card,
+                  { backgroundColor: colors.surfaceAlt, borderColor: colors.line },
+                ]}
+              >
+                {visibleNotes.map((note, index) => (
                   <NoteRow
                     key={note.id}
                     note={note}
                     busy={busy}
+                    last={index === visibleNotes.length - 1}
                     onFree={() => handleFreeNote(note)}
                   />
                 ))}
@@ -462,19 +649,24 @@ export default function StorageScreen() {
             )}
 
             {notes.length > NOTE_PREVIEW ? (
-              <Press onPress={() => setShowAll((value) => !value)} style={styles.showAll}>
-                <Text style={styles.showAllText}>
+              <Press
+                onPress={() => setShowAll((value) => !value)}
+                style={styles.showAll}
+                accessibilityRole="button"
+                accessibilityLabel={showAll ? 'Mostrar menos' : `Mostrar todas (${notes.length})`}
+              >
+                <Text style={[styles.showAllText, { color: colors.primary }]}>
                   {showAll ? 'Mostrar menos' : `Mostrar todas (${notes.length})`}
                 </Text>
                 <Ionicons
                   name={showAll ? 'chevron-up' : 'chevron-down'}
-                  size={16}
-                  color={colors.accent}
+                  size={designIcon.sm}
+                  color={colors.primary}
                 />
               </Press>
             ) : null}
 
-            <Text style={styles.hint}>
+            <Text style={[styles.hint, { color: colors.textMuted }]}>
               Liberar áudio remove apenas os arquivos de áudio das notas já sincronizadas. Imagens,
               transcrições e o áudio no servidor continuam intactos. Modelos: {formatBytes(modelBytes)}.
             </Text>
@@ -485,130 +677,294 @@ export default function StorageScreen() {
   );
 }
 
-const baseStyles = defineStyles({
+const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
+    height: designRow.touch,
+    paddingHorizontal: designSpace.s16,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  iconButton: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
-  headerTitle: { color: baseColors.text, fontSize: fontSize.lg, fontWeight: '700' },
-  content: { padding: spacing.xl, gap: spacing.lg, paddingBottom: spacing.xxxl },
-  center: { paddingVertical: spacing.xxxl, alignItems: 'center' },
-  summaryCard: {
-    backgroundColor: baseColors.surface,
-    borderRadius: radius.lg,
-    padding: spacing.lg,
-    gap: spacing.sm,
+  iconButton: {
+    width: designRow.touch,
+    height: designRow.touch,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
+  backButton: { marginStart: -designSpace.s12 },
+  headerTitle: {
+    flex: 1,
+    fontFamily: designFont.semibold,
+    fontSize: designType.title.size,
+    lineHeight: Math.round(designType.title.size * designType.title.lineHeight),
+    letterSpacing: designType.title.letterSpacing,
+    fontWeight: 'normal',
+    textAlign: 'center',
+  },
+  content: {
+    paddingHorizontal: designSpace.s16,
+    paddingBottom: designSpace.s16,
+    gap: designSpace.s8,
+  },
+  center: { paddingVertical: designSpace.s32, alignItems: 'center' },
+
+  card: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: designRadius.surface,
+    paddingHorizontal: designSpace.s12,
+  },
+  errorCard: { paddingVertical: designSpace.s12, gap: designSpace.s8 },
+  summaryCard: { paddingVertical: designSpace.s12, gap: designSpace.s6 },
   summaryLabel: {
-    color: baseColors.textTertiary,
-    fontSize: fontSize.xs,
-    fontWeight: '700',
+    fontFamily: designFont.regular,
+    fontSize: designType.label.size,
+    lineHeight: Math.round(designType.label.size * designType.label.lineHeight),
+    letterSpacing: designType.label.letterSpacing,
     textTransform: 'uppercase',
-    letterSpacing: 0.6,
   },
-  summaryValue: { color: baseColors.text, fontSize: fontSize.xxl, fontWeight: '700' },
-  summaryHint: { color: baseColors.textSecondary, fontSize: fontSize.sm },
-  bar: {
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: baseColors.bgElevated,
-    overflow: 'hidden',
-    flexDirection: 'row',
-    marginTop: spacing.xs,
-  },
-  legend: { gap: spacing.xs, marginTop: spacing.xs },
-  legendRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  dot: { width: 8, height: 8, borderRadius: 4 },
-  legendLabel: { flex: 1, color: baseColors.textSecondary, fontSize: fontSize.sm },
-  legendValue: {
-    color: baseColors.text,
-    fontSize: fontSize.sm,
-    fontWeight: '600',
+  summaryValue: {
+    fontFamily: designFont.semibold,
+    fontSize: designType.display.size,
+    lineHeight: Math.round(designType.display.size * designType.display.lineHeight),
+    letterSpacing: designType.display.letterSpacing,
     fontVariant: ['tabular-nums'],
   },
+  summaryHint: {
+    fontFamily: designFont.regular,
+    fontSize: designType.body.size,
+    lineHeight: Math.round(designType.body.size * designType.body.lineHeight),
+  },
+
+  legend: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: designSpace.s6,
+    marginTop: designSpace.s4,
+  },
+  chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: designSpace.s4,
+    height: designChip.height,
+    paddingHorizontal: designControl.padSm,
+    borderRadius: designChip.radius,
+    borderWidth: designFocus.width,
+  },
+  chipDot: { width: 5, height: 5, borderRadius: 2.5 },
+  chipLabel: {
+    fontFamily: designFont.regular,
+    fontSize: designType.label.size,
+    lineHeight: Math.round(designType.label.size * designType.label.lineHeight),
+    letterSpacing: designType.label.letterSpacing,
+    textTransform: 'uppercase',
+  },
+  chipValue: {
+    fontFamily: designFont.monoStack,
+    fontSize: designType.mono.size,
+    lineHeight: Math.ceil(designType.mono.size * 1.3),
+    letterSpacing: designType.mono.letterSpacing,
+    fontVariant: ['tabular-nums'],
+  },
+
   warning: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: spacing.md,
-    backgroundColor: baseColors.warningSoft,
-    borderRadius: radius.md,
-    padding: spacing.md,
-  },
-  warningText: { flex: 1, color: baseColors.warning, fontSize: fontSize.sm, lineHeight: 20 },
-  metrics: { flexDirection: 'row', gap: spacing.sm },
-  metric: {
-    flex: 1,
-    backgroundColor: baseColors.surface,
-    borderRadius: radius.md,
-    paddingVertical: spacing.md,
     alignItems: 'center',
-    gap: 2,
+    gap: designSpace.s8,
+    borderRadius: designRadius.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: designSpace.s12,
+  },
+  warningText: {
+    flex: 1,
+    fontFamily: designFont.regular,
+    fontSize: designType.body.size,
+    lineHeight: Math.round(designType.body.size * designType.body.lineHeight),
+  },
+
+  metrics: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: designSpace.s8,
+  },
+  metric: {
+    flexBasis: '47%',
+    flexGrow: 1,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: designRadius.surface,
+    padding: designSpace.s12,
+    gap: designSpace.s2,
+  },
+  metricLabel: {
+    fontFamily: designFont.regular,
+    fontSize: designType.label.size,
+    lineHeight: Math.round(designType.label.size * designType.label.lineHeight),
+    letterSpacing: designType.label.letterSpacing,
+    textTransform: 'uppercase',
   },
   metricValue: {
-    color: baseColors.text,
-    fontSize: fontSize.lg,
-    fontWeight: '700',
+    fontFamily: designFont.semibold,
+    fontSize: 22,
+    lineHeight: 26,
+    letterSpacing: designType.display.letterSpacing,
     fontVariant: ['tabular-nums'],
   },
-  metricLabel: { color: baseColors.textTertiary, fontSize: fontSize.xs, textAlign: 'center' },
-  card: {
-    backgroundColor: baseColors.surface,
-    borderRadius: radius.md,
-    padding: spacing.lg,
-    gap: spacing.md,
+
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: designSpace.s12,
+    minHeight: designRow.touch,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  rowLabel: { color: baseColors.textSecondary, fontSize: fontSize.md },
+  rowLast: { borderBottomWidth: 0 },
+  rowLabel: {
+    fontFamily: designFont.regular,
+    fontSize: 11,
+    lineHeight: 15,
+  },
   rowValue: {
-    color: baseColors.text,
-    fontSize: fontSize.md,
-    fontWeight: '600',
+    flexShrink: 1,
+    fontFamily: designFont.monoStack,
+    fontSize: designType.mono.size,
+    lineHeight: Math.ceil(designType.mono.size * 1.3),
+    letterSpacing: designType.mono.letterSpacing,
+    fontVariant: ['tabular-nums'],
+    textAlign: 'right',
+  },
+
+  sectionLabel: {
+    fontFamily: designFont.regular,
+    fontSize: designType.label.size,
+    lineHeight: Math.round(designType.label.size * designType.label.lineHeight),
+    letterSpacing: designType.label.letterSpacing,
+    textTransform: 'uppercase',
+    marginTop: designSpace.s8,
+  },
+
+  linkCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: designSpace.s12,
+    minHeight: designRow.touch,
+  },
+  linkText: { flex: 1, gap: designSpace.s2, paddingVertical: designSpace.s8 },
+  linkTitle: {
+    fontFamily: designFont.semibold,
+    fontSize: designType.body.size,
+    lineHeight: Math.round(designType.body.size * designType.body.lineHeight),
+  },
+  linkHint: {
+    fontFamily: designFont.monoStack,
+    fontSize: designType.mono.size,
+    lineHeight: Math.ceil(designType.mono.size * 1.3),
+    letterSpacing: designType.mono.letterSpacing,
     fontVariant: ['tabular-nums'],
   },
-  sectionLabel: {
-    color: baseColors.textTertiary,
-    fontSize: fontSize.xs,
-    fontWeight: '700',
+
+  actions: { gap: designSpace.s8 },
+  button: {
+    height: designRow.touch,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: designControl.padLg,
+    borderRadius: designRadius.control,
+    borderWidth: designFocus.width,
+  },
+  buttonRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: designSpace.s6,
+  },
+  buttonLabel: {
+    fontFamily: designFont.semibold,
+    fontSize: designType.label.size,
+    lineHeight: Math.round(designType.label.size * designType.label.lineHeight),
+    letterSpacing: designType.label.letterSpacing,
     textTransform: 'uppercase',
-    letterSpacing: 0.6,
-    marginTop: spacing.sm,
   },
-  linkRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  linkText: { flex: 1, gap: 2 },
-  linkTitle: { color: baseColors.text, fontSize: fontSize.md, fontWeight: '600' },
-  linkHint: { color: baseColors.textSecondary, fontSize: fontSize.sm },
-  actions: { gap: spacing.sm },
-  noteRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  noteMain: { flex: 1, gap: 3 },
-  noteTitleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, flexWrap: 'wrap' },
-  noteTitle: { color: baseColors.text, fontSize: fontSize.md, fontWeight: '600', flexShrink: 1 },
-  noteMeta: { color: baseColors.textSecondary, fontSize: fontSize.sm },
+
+  noteRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: designSpace.s12,
+    minHeight: designRow.touch,
+    paddingVertical: designSpace.s6,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  noteMain: { flex: 1, gap: designSpace.s2 },
+  noteTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: designSpace.s4,
+    flexWrap: 'wrap',
+  },
+  noteTitle: {
+    flexShrink: 1,
+    fontFamily: designFont.semibold,
+    fontSize: designType.body.size,
+    lineHeight: Math.round(designType.body.size * designType.body.lineHeight),
+  },
+  noteMeta: {
+    fontFamily: designFont.monoStack,
+    fontSize: designType.mono.size,
+    lineHeight: Math.ceil(designType.mono.size * 1.3),
+    letterSpacing: designType.mono.letterSpacing,
+    fontVariant: ['tabular-nums'],
+  },
   badge: {
-    backgroundColor: baseColors.surfaceElevated,
-    borderRadius: radius.pill,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 2,
+    height: designChip.small,
+    justifyContent: 'center',
+    paddingHorizontal: designSpace.s6,
+    borderRadius: designChip.radius,
+    borderWidth: designFocus.width,
   },
-  badgeText: { color: baseColors.textSecondary, fontSize: fontSize.xs, fontWeight: '600' },
+  badgeText: {
+    fontFamily: designFont.regular,
+    fontSize: designType.label.size,
+    lineHeight: Math.round(designType.label.size * designType.label.lineHeight),
+    letterSpacing: designType.label.letterSpacing,
+    textTransform: 'uppercase',
+  },
   rowAction: {
-    backgroundColor: baseColors.accentSoft,
-    borderRadius: radius.pill,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
+    height: designControl.lg,
+    justifyContent: 'center',
+    paddingHorizontal: designControl.padMd,
+    borderRadius: designRadius.control,
+    borderWidth: designFocus.width,
   },
-  rowActionText: { color: baseColors.accent, fontSize: fontSize.sm, fontWeight: '600' },
+  rowActionText: {
+    fontFamily: designFont.semibold,
+    fontSize: designType.label.size,
+    lineHeight: Math.round(designType.label.size * designType.label.lineHeight),
+    letterSpacing: designType.label.letterSpacing,
+    textTransform: 'uppercase',
+  },
+
   showAll: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: spacing.xs,
-    paddingVertical: spacing.sm,
+    gap: designSpace.s4,
+    minHeight: designRow.touch,
   },
-  showAllText: { color: baseColors.accent, fontSize: fontSize.sm, fontWeight: '600' },
-  hint: { color: baseColors.textSecondary, fontSize: fontSize.sm, lineHeight: 20 },
-  error: { color: baseColors.danger, fontSize: fontSize.sm },
+  showAllText: {
+    fontFamily: designFont.semibold,
+    fontSize: designType.label.size,
+    lineHeight: Math.round(designType.label.size * designType.label.lineHeight),
+    letterSpacing: designType.label.letterSpacing,
+    textTransform: 'uppercase',
+  },
+
+  hint: {
+    fontFamily: designFont.regular,
+    fontSize: designType.body.size,
+    lineHeight: Math.round(designType.body.size * designType.body.lineHeight),
+  },
+  error: {
+    fontFamily: designFont.regular,
+    fontSize: designType.body.size,
+    lineHeight: Math.round(designType.body.size * designType.body.lineHeight),
+  },
 });
