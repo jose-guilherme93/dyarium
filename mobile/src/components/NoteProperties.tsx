@@ -1,8 +1,12 @@
 /**
- * Ficha de propriedades da nota no app, na mesma ordem do web.
+ * Ficha de propriedades da nota no app, na direcao B do prototipo aprovado.
  *
- * Analise, Organizacao, Detalhes recolhidos e Historico. Compartilhar e
- * tipografia continuam no menu ... da nota: aqui so mora o que descreve a nota.
+ * E a tela do "..." do cabecalho: aqui ficam as informacoes da nota
+ * (organizacao, detalhes e historico), a analise e os ajustes de letra. O web
+ * tambem concentra tudo no menu de tres pontos; a analise deixou de ter botao
+ * proprio no cabecalho. Compartilhar vive no cabecalho; cada decisao de letra
+ * tem uma linha de toque com o controle a direita, e a amostra do texto real
+ * fecha o cartao.
  */
 import { Ionicons } from '@expo/vector-icons';
 import { useState, type ReactNode } from 'react';
@@ -12,9 +16,32 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text } from '@/components/AppText';
 import { Press } from '@/components/Press';
 import type { NoteEdit } from '@/core/noteHistory';
-import { designChip, designRadius, designRow, designSpace, designType } from '@/theme/design';
+import {
+  clampFontSize,
+  fontFamilyNative,
+  noteLineHeight,
+  type NoteFontFamily,
+  type NoteFontWeight,
+  type NoteTypography,
+} from '@/core/typography';
+import type { AuthorRole, SummaryDetail } from '@/core/types';
+import {
+  designChip,
+  designControl,
+  designIcon,
+  designRadius,
+  designRow,
+  designSpace,
+  designState,
+  designType,
+  type DesignColors,
+} from '@/theme/design';
 import { useDesign } from '@/ui/useDesign';
-import { useTheme } from '@/theme/ThemeContext';
+
+export interface NoteProperty {
+  label: string;
+  value: string;
+}
 
 export interface NotePropertiesAnalysis {
   reading?: string;
@@ -31,16 +58,60 @@ interface NotePropertiesProps {
   minutes: number | null;
   analysis?: NotePropertiesAnalysis | null;
   notebookName: string;
-  authorLabel: string;
   tags: string[];
   details: { label: string; value: string }[];
   history: NoteEdit[];
   historyLoading: boolean;
   historyError?: string;
+  author?: AuthorRole;
+  authorExplicit?: boolean;
+  authorHint?: string;
+  onChangeAuthor?(author: AuthorRole): void;
+  typography: NoteTypography;
+  onChangeTypography(next: NoteTypography): void;
+  /** Trecho do texto real da nota; vazio esconde a amostra da letra. */
+  sampleText?: string;
+  mcp?: boolean;
+  summaryDetail?: SummaryDetail;
+  initialSummaryDetail?: SummaryDetail;
+  onChangeSummaryDetail?(detail: SummaryDetail): void;
   onClose(): void;
   onOpenNotebook?(): void;
   onOpenTags?(): void;
+  onOpenAnalysis?(): void;
+  onShare?(): void;
 }
+
+const AUTHOR_OPTIONS: { value: AuthorRole; label: string }[] = [
+  { value: 'self', label: 'Eu' },
+  { value: 'other', label: 'Outros' },
+  { value: 'mixed', label: 'Eu e outros' },
+];
+
+const FAMILY_OPTIONS: {
+  value: NoteFontFamily;
+  label: string;
+  fontFamily?: string;
+}[] = [
+  { value: 'system', label: 'Inter' },
+  { value: 'serif', label: 'Serifada', fontFamily: 'serif' },
+  { value: 'mono', label: 'Mono', fontFamily: 'monospace' },
+];
+
+const WEIGHT_OPTIONS: {
+  value: NoteFontWeight;
+  label: string;
+  fontWeight: '300' | '500' | '600';
+}[] = [
+  { value: 'light', label: 'Leve', fontWeight: '300' },
+  { value: 'regular', label: 'Normal', fontWeight: '500' },
+  { value: 'bold', label: 'Forte', fontWeight: '600' },
+];
+
+const SUMMARY_DETAIL_OPTIONS: { value: SummaryDetail; label: string }[] = [
+  { value: 'concise', label: 'Enxuto' },
+  { value: 'full', label: 'Completo' },
+];
 
 export function NoteProperties({
   visible,
@@ -50,20 +121,31 @@ export function NoteProperties({
   minutes,
   analysis,
   notebookName,
-  authorLabel,
   tags,
   details,
   history,
   historyLoading,
   historyError,
+  author,
+  authorExplicit = false,
+  authorHint = '',
+  onChangeAuthor,
+  typography,
+  onChangeTypography,
+  sampleText,
+  mcp = false,
+  summaryDetail,
+  initialSummaryDetail = 'concise',
+  onChangeSummaryDetail,
   onClose,
   onOpenNotebook,
   onOpenTags,
+  onOpenAnalysis,
+  onShare,
 }: NotePropertiesProps) {
   const colors = useDesign();
-  const { name: themeName } = useTheme();
   const insets = useSafeAreaInsets();
-  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(true);
   const [historyAll, setHistoryAll] = useState(false);
 
   const meta = [
@@ -71,6 +153,14 @@ export function NoteProperties({
     words === null ? '...' : `${words} palavras`,
     minutes === null ? '...' : `${minutes} min`,
   ].join(' · ');
+
+  const sample = sampleText?.trim() ?? '';
+
+  // Grade de duas colunas: cada linha do Detalhes carrega ate dois pares.
+  const detailRows: NoteProperty[][] = [];
+  for (let i = 0; i < details.length; i += 2) {
+    detailRows.push(details.slice(i, i + 2));
+  }
 
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
@@ -95,12 +185,24 @@ export function NoteProperties({
               {title}
             </Text>
           </View>
-          <View style={styles.icon} />
+          {onShare ? (
+            <Press
+              style={styles.headerAction}
+              onPress={onShare}
+              accessibilityRole="button"
+              accessibilityLabel="Compartilhar nota"
+            >
+              <Ionicons name="share-outline" size={designIcon.md} color={colors.text} />
+              <Text style={[styles.headerActionText, { color: colors.text }]}>Compartilhar</Text>
+            </Press>
+          ) : (
+            <View style={styles.icon} />
+          )}
         </View>
 
         <ScrollView
           style={styles.scroll}
-          contentContainerStyle={styles.content}
+          contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + designSpace.s24 }]}
           showsVerticalScrollIndicator={false}
         >
           <Text style={[styles.mono, { color: colors.textMuted }]}>{meta}</Text>
@@ -113,7 +215,7 @@ export function NoteProperties({
                     {analysis.reading || analysis.summary}
                   </Text>
                 ) : null}
-                <View style={styles.rowInline}>
+                <View style={styles.stateRow}>
                   {analysis.sentimentLabel ? (
                     <View style={[styles.chip, { borderColor: colors.line }]}>
                       <Text style={[styles.chipText, { color: colors.textMuted }]}>
@@ -121,32 +223,43 @@ export function NoteProperties({
                       </Text>
                     </View>
                   ) : null}
+                  <View style={styles.spacer} />
+                  {typeof analysis.comprehension === 'number' ? (
+                    <Text style={[styles.mono, { color: colors.textMuted }]}>
+                      {analysis.comprehension}/100
+                    </Text>
+                  ) : null}
                 </View>
                 {typeof analysis.comprehension === 'number' ? (
-                  <View style={styles.meter}>
-                    <View style={styles.meterCaption}>
-                      <Text style={[styles.muted11, { color: colors.textMuted }]}>compreensão</Text>
-                      <Text style={[styles.mono, { color: colors.textMuted }]}>
-                        {analysis.comprehension}/100
-                      </Text>
-                    </View>
-                    <View style={[styles.track, { backgroundColor: colors.line }]}>
-                      <View
-                        style={[
-                          styles.fill,
-                          {
-                            backgroundColor: colors.primary,
-                            width: `${Math.max(0, Math.min(100, analysis.comprehension))}%`,
-                          },
-                        ]}
-                      />
-                    </View>
+                  <View style={[styles.track, { backgroundColor: colors.line }]}>
+                    <View
+                      style={[
+                        styles.fill,
+                        {
+                          backgroundColor: colors.primary,
+                          width: `${Math.max(0, Math.min(100, analysis.comprehension))}%`,
+                        },
+                      ]}
+                    />
                   </View>
                 ) : null}
               </>
             ) : (
               <Text style={[styles.muted11, { color: colors.textMuted }]}>sem análise</Text>
             )}
+            {onOpenAnalysis ? (
+              <Press
+                style={[styles.sectionAction, { borderTopColor: colors.line }]}
+                onPress={onOpenAnalysis}
+                accessibilityRole="button"
+                accessibilityLabel={analysis ? 'Ver análise completa' : 'Analisar nota'}
+              >
+                <Text style={[styles.sectionActionText, { color: colors.textMuted }]}>
+                  {analysis ? 'ver análise completa' : 'analisar'}
+                </Text>
+                <Ionicons name="chevron-forward" size={designIcon.md} color={colors.textMuted} />
+              </Press>
+            ) : null}
           </Section>
 
           <Section title="Organização" colors={colors}>
@@ -157,7 +270,54 @@ export function NoteProperties({
               onPress={onOpenNotebook}
               colors={colors}
             />
-            <Row label="Autor" value={authorLabel} colors={colors} />
+            {onChangeAuthor ? (
+              <View style={styles.authorBlock}>
+                <Text style={[styles.label11, { color: colors.textMuted }]}>Autor</Text>
+                <View style={styles.tags}>
+                  {AUTHOR_OPTIONS.map((option) => {
+                    const active = option.value === (author ?? '');
+                    return (
+                      <Press
+                        key={option.value}
+                        style={[
+                          styles.authorChip,
+                          active
+                            ? { backgroundColor: colors.primarySoft, borderColor: colors.primarySoft }
+                            : { borderColor: colors.line },
+                        ]}
+                        onPress={() => onChangeAuthor(option.value)}
+                        hitSlop={{ top: 9, bottom: 9 }}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: active }}
+                        accessibilityLabel={option.label}
+                      >
+                        <Text
+                          style={[
+                            styles.chipText,
+                            { color: active ? colors.primary : colors.textMuted },
+                          ]}
+                        >
+                          {option.label}
+                        </Text>
+                      </Press>
+                    );
+                  })}
+                </View>
+                <View style={styles.hintRow}>
+                  <Text style={[styles.muted11, { color: colors.textMuted }]} numberOfLines={1}>
+                    {authorHint}
+                  </Text>
+                  {authorExplicit ? (
+                    <Press
+                      onPress={() => onChangeAuthor('')}
+                      accessibilityLabel="Usar o padrão de autor"
+                    >
+                      <Text style={[styles.link, { color: colors.primary }]}>usar padrão</Text>
+                    </Press>
+                  ) : null}
+                </View>
+              </View>
+            ) : null}
             <Press
               style={styles.tagsRow}
               onPress={onOpenTags}
@@ -178,6 +338,99 @@ export function NoteProperties({
             </Press>
           </Section>
 
+          <Section title="Letra" colors={colors}>
+            <View style={styles.typeRows}>
+              <View style={[styles.typeRow, styles.typeRowFirst, { borderTopColor: colors.line }]}>
+                <Text style={[styles.label11, { color: colors.textMuted }]}>Fonte</Text>
+                <Segment
+                  compact
+                  value={typography.family}
+                  options={FAMILY_OPTIONS}
+                  onChange={(family) => onChangeTypography({ ...typography, family })}
+                  colors={colors}
+                />
+              </View>
+              <View style={[styles.typeRow, { borderTopColor: colors.line }]}>
+                <Text style={[styles.label11, { color: colors.textMuted }]}>Tamanho</Text>
+                <View style={[styles.stepper, { borderColor: colors.line }]}>
+                  <Press
+                    style={[styles.stepButton, { backgroundColor: colors.surface }]}
+                    onPress={() =>
+                      onChangeTypography({
+                        ...typography,
+                        size: clampFontSize(typography.size - 1),
+                      })
+                    }
+                    accessibilityLabel="Diminuir fonte"
+                  >
+                    <Text style={[styles.stepText, { color: colors.text }]}>A-</Text>
+                  </Press>
+                  <Text style={[styles.stepValue, { color: colors.text }]}>{typography.size}</Text>
+                  <Press
+                    style={[styles.stepButton, { backgroundColor: colors.surface }]}
+                    onPress={() =>
+                      onChangeTypography({
+                        ...typography,
+                        size: clampFontSize(typography.size + 1),
+                      })
+                    }
+                    accessibilityLabel="Aumentar fonte"
+                  >
+                    <Text style={[styles.stepText, { color: colors.text }]}>A+</Text>
+                  </Press>
+                </View>
+              </View>
+              <View style={[styles.typeRow, { borderTopColor: colors.line }]}>
+                <Text style={[styles.label11, { color: colors.textMuted }]}>Peso</Text>
+                <Segment
+                  compact
+                  value={typography.weight}
+                  options={WEIGHT_OPTIONS}
+                  onChange={(weight) => onChangeTypography({ ...typography, weight })}
+                  colors={colors}
+                />
+              </View>
+            </View>
+            {sample ? (
+              <View style={[styles.sampleBox, { borderColor: colors.line }]}>
+                <View
+                  style={[
+                    styles.sampleHead,
+                    { backgroundColor: colors.surfaceRaised, borderBottomColor: colors.line },
+                  ]}
+                >
+                  <Text style={[styles.sampleTag, { color: colors.textMuted }]}>amostra</Text>
+                  <Text style={[styles.mono, { color: colors.textMuted }]}>{dateText}</Text>
+                </View>
+                <Text
+                  numberOfLines={3}
+                  style={[
+                    styles.sampleText,
+                    {
+                      color: colors.text,
+                      fontFamily: fontFamilyNative(typography.family, typography.weight),
+                      fontSize: typography.size,
+                      lineHeight: noteLineHeight(typography.size),
+                    },
+                  ]}
+                >
+                  {sample}
+                </Text>
+              </View>
+            ) : null}
+          </Section>
+
+          {mcp ? (
+            <Section title="Resumo" colors={colors}>
+              <Segment
+                value={summaryDetail ?? initialSummaryDetail}
+                options={SUMMARY_DETAIL_OPTIONS}
+                onChange={(detail) => onChangeSummaryDetail?.(detail)}
+                colors={colors}
+              />
+            </Section>
+          ) : null}
+
           <Section
             title="Detalhes"
             colors={colors}
@@ -197,11 +450,25 @@ export function NoteProperties({
             }
           >
             {detailsOpen ? (
-              <View style={styles.kv}>
-                {details.map((item) => (
-                  <View key={item.label} style={styles.kvRow}>
-                    <Text style={[styles.label11, { color: colors.textMuted }]}>{item.label}</Text>
-                    <Text style={[styles.kvValue, { color: colors.text }]}>{item.value}</Text>
+              <View style={styles.grid}>
+                {detailRows.map((pair, index) => (
+                  <View
+                    key={pair[0].label}
+                    style={[
+                      styles.gridRow,
+                      index > 0 && styles.gridRowLine,
+                      { borderTopColor: colors.line },
+                    ]}
+                  >
+                    {pair.map((item) => (
+                      <View key={item.label} style={styles.gridCell}>
+                        <Text style={[styles.gridLabel, { color: colors.textMuted }]}>
+                          {item.label}
+                        </Text>
+                        <Text style={[styles.gridValue, { color: colors.text }]}>{item.value}</Text>
+                      </View>
+                    ))}
+                    {pair.length === 1 ? <View style={styles.gridCell} /> : null}
                   </View>
                 ))}
               </View>
@@ -233,55 +500,56 @@ export function NoteProperties({
                 sem alterações registradas
               </Text>
             ) : (
-              <View style={styles.timeline}>
-                {(historyAll ? history : history.slice(0, 3)).map((edit) => (
-                  <View key={`${edit.at}-${edit.added.join('-')}`} style={styles.edit}>
-                    <View style={[styles.editRail, { backgroundColor: colors.line }]} />
-                    <View
-                      style={[
-                        styles.editDot,
-                        { backgroundColor: edit.added.length > 0 ? colors.primary : colors.line },
-                      ]}
-                    />
-                    <View style={styles.editBody}>
-                      <View style={styles.editTop}>
-                        <Text style={[styles.mono, { color: colors.textMuted }]}>
-                          {when(edit.at)}
-                        </Text>
-                        <View style={styles.counts}>
-                          {edit.added.length > 0 ? (
-                            <Text style={[styles.count, { color: colors.success }]}>
-                              +{edit.added.length}
-                            </Text>
-                          ) : null}
-                          {edit.removed.length > 0 ? (
-                            <Text style={[styles.count, { color: colors.danger }]}>
-                              −{edit.removed.length}
-                            </Text>
-                          ) : null}
-                        </View>
+              <View style={styles.log}>
+                {(historyAll ? history : history.slice(0, 3)).map((edit, index) => (
+                  <View
+                    key={`${edit.at}-${edit.added.join('-')}`}
+                    style={[
+                      styles.logRow,
+                      index > 0 && styles.logRowLine,
+                      { borderTopColor: colors.line },
+                    ]}
+                  >
+                    <View style={styles.logTop}>
+                      <Text style={[styles.mono, { color: colors.textMuted }]}>
+                        {when(edit.at)}
+                      </Text>
+                      <View style={styles.counts}>
+                        {edit.added.length > 0 ? (
+                          <Text style={[styles.count, { color: colors.success }]}>
+                            +{edit.added.length}
+                          </Text>
+                        ) : null}
+                        {edit.removed.length > 0 ? (
+                          <Text style={[styles.count, { color: colors.danger }]}>
+                            −{edit.removed.length}
+                          </Text>
+                        ) : null}
                       </View>
-                      {edit.created ? (
-                        <Text style={[styles.muted11, { color: colors.textMuted }]}>criada</Text>
-                      ) : edit.added.length === 0 && edit.removed.length === 0 ? (
-                        <Text style={[styles.muted11, { color: colors.textMuted }]}>
-                          reorganizada
-                        </Text>
-                      ) : (
-                        <Text style={styles.diff} numberOfLines={2}>
-                          {edit.removed.map((word) => (
-                            <Text key={`r-${word}`} style={[styles.del, { color: colors.danger }]}>
-                              {word}{' '}
-                            </Text>
-                          ))}
-                          {edit.added.map((word) => (
-                            <Text key={`a-${word}`} style={[styles.add, { color: colors.success }]}>
-                              {word}{' '}
-                            </Text>
-                          ))}
-                        </Text>
-                      )}
                     </View>
+                    {edit.created ? (
+                      <Text style={[styles.muted11, { color: colors.textMuted }]}>criada</Text>
+                    ) : edit.added.length === 0 && edit.removed.length === 0 ? (
+                      <Text style={[styles.muted11, { color: colors.textMuted }]}>
+                        reorganizada
+                      </Text>
+                    ) : (
+                      <Text
+                        style={[styles.diff, { borderTopColor: colors.line }]}
+                        numberOfLines={2}
+                      >
+                        {edit.removed.map((word) => (
+                          <Text key={`r-${word}`} style={[styles.del, { color: colors.danger }]}>
+                            {word}{' '}
+                          </Text>
+                        ))}
+                        {edit.added.map((word) => (
+                          <Text key={`a-${word}`} style={[styles.add, { color: colors.success }]}>
+                            {word}{' '}
+                          </Text>
+                        ))}
+                      </Text>
+                    )}
                   </View>
                 ))}
               </View>
@@ -300,7 +568,7 @@ function Section({
   children,
 }: {
   title: string;
-  colors: ReturnType<typeof useDesign>;
+  colors: DesignColors;
   action?: ReactNode;
   children: ReactNode;
 }) {
@@ -326,7 +594,7 @@ function Row({
   value: string;
   chevron?: boolean;
   onPress?: () => void;
-  colors: ReturnType<typeof useDesign>;
+  colors: DesignColors;
 }) {
   const body = (
     <>
@@ -344,6 +612,56 @@ function Row({
     <Press style={styles.row} onPress={onPress} accessibilityLabel={label}>
       {body}
     </Press>
+  );
+}
+
+function Segment<T extends string>({
+  value,
+  options,
+  onChange,
+  colors,
+  compact,
+}: {
+  value: T;
+  options: { value: T; label: string; fontFamily?: string; fontWeight?: '300' | '500' | '600' }[];
+  onChange: (next: T) => void;
+  colors: DesignColors;
+  compact?: boolean;
+}) {
+  return (
+    <View style={[compact ? styles.segmentCompact : styles.segment, { borderColor: colors.line }]}>
+      {options.map((option) => {
+        const active = option.value === value;
+        return (
+          <Press
+            key={option.value}
+            style={[
+              compact ? styles.segmentItemCompact : styles.segmentItem,
+              active && { backgroundColor: colors.surface },
+            ]}
+            onPress={() => onChange(option.value)}
+            accessibilityRole="button"
+            accessibilityState={{ selected: active }}
+            accessibilityLabel={option.label}
+          >
+            {active ? (
+              <View style={[styles.segmentBar, { backgroundColor: colors.primary }]} />
+            ) : null}
+            <Text
+              style={[
+                compact ? styles.segmentTextCompact : styles.segmentText,
+                { color: active ? colors.text : colors.textMuted },
+                option.fontFamily ? { fontFamily: option.fontFamily } : null,
+                option.fontWeight ? { fontWeight: option.fontWeight } : null,
+              ]}
+              numberOfLines={1}
+            >
+              {option.label}
+            </Text>
+          </Press>
+        );
+      })}
+    </View>
   );
 }
 
@@ -372,11 +690,23 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   icon: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  headerAction: {
+    height: designRow.touch,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: designSpace.s6,
+    paddingHorizontal: designSpace.s4,
+  },
+  headerActionText: {
+    fontSize: designType.mono.size,
+    lineHeight: Math.ceil(designType.mono.size * 1.3),
+    letterSpacing: designType.mono.letterSpacing,
+  },
   headerText: { flex: 1 },
   headerTitle: { fontWeight: '600', letterSpacing: -0.1 },
   headerSubtitle: { fontSize: 11, marginTop: 1 },
   scroll: { flex: 1 },
-  content: { padding: designSpace.s16, gap: designSpace.s12, paddingBottom: designSpace.s32 },
+  content: { padding: designSpace.s16, gap: designSpace.s12 },
   section: {
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: designRadius.surface,
@@ -386,12 +716,28 @@ const styles = StyleSheet.create({
   sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   sectionLabel: {
     fontSize: designType.label.size,
-    letterSpacing: 1.2,
+    lineHeight: Math.round(designType.label.size * designType.label.lineHeight),
+    letterSpacing: designType.label.letterSpacing,
     textTransform: 'uppercase',
     fontWeight: '500',
   },
+  sectionAction: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: designSpace.s6,
+    minHeight: designRow.touch,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    marginTop: designSpace.s4,
+  },
+  sectionActionText: {
+    flex: 1,
+    fontSize: designType.mono.size,
+    lineHeight: Math.ceil(designType.mono.size * 1.3),
+    letterSpacing: designType.mono.letterSpacing,
+  },
   summary: { fontSize: 12.5, lineHeight: 18 },
-  rowInline: { flexDirection: 'row', gap: 4 },
+  stateRow: { flexDirection: 'row', alignItems: 'center', gap: designSpace.s6 },
+  spacer: { flex: 1 },
   chip: {
     height: designChip.small,
     paddingHorizontal: designSpace.s8,
@@ -399,9 +745,14 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     justifyContent: 'center',
   },
+  authorChip: {
+    height: designControl.md,
+    paddingHorizontal: designSpace.s12,
+    borderRadius: designChip.radius,
+    borderWidth: StyleSheet.hairlineWidth,
+    justifyContent: 'center',
+  },
   chipText: { fontSize: 10.5 },
-  meter: { gap: 4 },
-  meterCaption: { flexDirection: 'row', justifyContent: 'space-between' },
   track: { height: 2, borderRadius: 1, overflow: 'hidden' },
   fill: { height: '100%' },
   row: {
@@ -411,25 +762,166 @@ const styles = StyleSheet.create({
     minHeight: designRow.touch,
     width: '100%',
   },
-  label11: { fontSize: 11, width: 74 },
-  rowValue: { flex: 1, fontSize: 13 },
-  tagsRow: { minHeight: designRow.touch, gap: 6, justifyContent: 'center' },
-  tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
-  kv: { gap: 4 },
-  kvRow: { flexDirection: 'row', alignItems: 'baseline', gap: designSpace.s8 },
-  kvValue: { flex: 1, textAlign: 'right', fontSize: 11.5, fontVariant: ['tabular-nums'] },
-  timeline: { gap: 0 },
-  edit: { flexDirection: 'row', gap: 8, paddingVertical: 6 },
-  editRail: { position: 'absolute', left: 2, top: 0, bottom: 0, width: StyleSheet.hairlineWidth },
-  editDot: { width: 5, height: 5, borderRadius: 3, marginTop: 6 },
-  editBody: { flex: 1, gap: 3 },
-  editTop: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
-  counts: { flexDirection: 'row', gap: 8 },
+  label11: {
+    fontSize: designType.mono.size,
+    lineHeight: Math.ceil(designType.mono.size * 1.3),
+    letterSpacing: designType.mono.letterSpacing,
+    width: 74,
+  },
+  rowValue: { flex: 1, fontSize: designType.body.size },
+  tagsRow: { minHeight: designRow.touch, gap: designSpace.s6, justifyContent: 'center' },
+  tags: { flexDirection: 'row', flexWrap: 'wrap', gap: designSpace.s4 },
+  authorBlock: { gap: designSpace.s4 },
+  hintRow: { flexDirection: 'row', alignItems: 'center', gap: designSpace.s8 },
+  typeRows: { gap: 0 },
+  typeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: designSpace.s8,
+    minHeight: designRow.touch,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  typeRowFirst: { borderTopWidth: 0 },
+  segment: {
+    flexDirection: 'row',
+    gap: designSpace.s2,
+    padding: designSpace.s2,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: designRadius.control,
+  },
+  segmentCompact: {
+    flexDirection: 'row',
+    flexShrink: 1,
+    gap: designSpace.s2,
+    padding: designSpace.s2,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: designRadius.control,
+  },
+  segmentItem: {
+    flex: 1,
+    height: designControl.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: designRadius.control,
+    overflow: 'hidden',
+  },
+  segmentItemCompact: {
+    height: designControl.md,
+    flexShrink: 1,
+    paddingHorizontal: designSpace.s8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: designRadius.control,
+    overflow: 'hidden',
+  },
+  segmentBar: { position: 'absolute', left: 0, top: 0, bottom: 0, width: designState.bar },
+  segmentText: { fontSize: designType.body.size },
+  segmentTextCompact: {
+    fontSize: designType.mono.size,
+    letterSpacing: designType.mono.letterSpacing,
+  },
+  stepper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: designSpace.s2,
+    padding: designSpace.s2,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: designRadius.control,
+  },
+  stepButton: {
+    minWidth: designControl.lg,
+    height: designControl.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: designRadius.control,
+    paddingHorizontal: designSpace.s6,
+  },
+  stepText: {
+    fontSize: designType.mono.size,
+    letterSpacing: designType.mono.letterSpacing,
+  },
+  stepValue: {
+    minWidth: designControl.lg,
+    textAlign: 'center',
+    fontSize: designType.mono.size,
+    fontVariant: ['tabular-nums'],
+  },
+  sampleBox: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: designRadius.control,
+    overflow: 'hidden',
+    marginTop: designSpace.s4,
+  },
+  sampleHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: designSpace.s12,
+    paddingVertical: designSpace.s6,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  sampleTag: {
+    fontSize: designType.label.size,
+    lineHeight: Math.round(designType.label.size * designType.label.lineHeight),
+    letterSpacing: designType.label.letterSpacing,
+    textTransform: 'uppercase',
+    fontWeight: '500',
+  },
+  sampleText: {
+    paddingHorizontal: designSpace.s12,
+    paddingVertical: designSpace.s12,
+  },
+  grid: { gap: 0 },
+  gridRow: { flexDirection: 'row', gap: designSpace.s12 },
+  gridRowLine: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    marginTop: designSpace.s6,
+    paddingTop: designSpace.s6,
+  },
+  gridCell: { flex: 1, gap: designSpace.s2, paddingVertical: designSpace.s6 },
+  gridLabel: {
+    fontSize: designType.label.size,
+    lineHeight: Math.round(designType.label.size * designType.label.lineHeight),
+    letterSpacing: 0.12,
+    textTransform: 'uppercase',
+    fontWeight: '500',
+  },
+  gridValue: {
+    fontSize: 12.5,
+    lineHeight: 17,
+    fontVariant: ['tabular-nums'],
+  },
+  log: { gap: 0 },
+  logRow: {
+    paddingVertical: designSpace.s6,
+    gap: designSpace.s2,
+  },
+  logRowLine: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  logTop: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
+  counts: { flexDirection: 'row', gap: designSpace.s8 },
   count: { fontSize: 10.5, fontVariant: ['tabular-nums'] },
-  diff: { fontSize: 11, lineHeight: 16 },
+  diff: {
+    fontSize: 11,
+    lineHeight: 16,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    marginTop: designSpace.s2,
+    paddingTop: designSpace.s4,
+  },
   del: { textDecorationLine: 'line-through' },
   add: {},
-  link: { fontSize: 10 },
-  mono: { fontSize: 11.5, fontVariant: ['tabular-nums'] },
-  muted11: { fontSize: 11 },
+  link: {
+    fontSize: designType.mono.size,
+    lineHeight: Math.ceil(designType.mono.size * 1.3),
+    letterSpacing: designType.mono.letterSpacing,
+  },
+  mono: {
+    fontSize: designType.mono.size,
+    lineHeight: Math.ceil(designType.mono.size * 1.3),
+    letterSpacing: designType.mono.letterSpacing,
+    fontVariant: ['tabular-nums'],
+  },
+  muted11: { fontSize: designType.mono.size, lineHeight: Math.ceil(designType.mono.size * 1.3) },
 });

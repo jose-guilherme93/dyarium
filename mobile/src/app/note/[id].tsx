@@ -29,8 +29,7 @@ import { NoteBody } from '@/components/NoteBody';
 import type { NoteBodyHandle } from '@/components/noteBodyTypes';
 import { NoteMetaRow } from '@/components/NoteMetaRow';
 import { AnalysisView } from '@/components/AnalysisView';
-import { NoteMenu, type NoteProperty } from '@/components/NoteMenu';
-import { NoteProperties } from '@/components/NoteProperties';
+import { NoteProperties, type NoteProperty } from '@/components/NoteProperties';
 import { buildNoteHistory, type NoteEdit } from '@/core/noteHistory';
 import { loadNoteRevisions } from '@/services/entries';
 import { NotebookPicker } from '@/components/NotebookPicker';
@@ -86,7 +85,7 @@ import {
 } from '@/core/transcriptReview';
 import { clearNoteConflict, keepMine } from '@/core/noteSync';
 import { attachmentRefTarget } from '@/core/attachments';
-import { BUILD_STAMP, mark, useRenderCount } from '@/dev/perf';
+import { BUILD_STAMP, mark, perfLog, useRenderCount } from '@/dev/perf';
 
 import {
   attachmentUri,
@@ -200,6 +199,19 @@ function mergeImageSources(
     changed = true;
   }
   return changed ? merged : current;
+}
+
+/**
+ * Amostra de texto real para o cartao de letra na ficha de propriedades: o
+ * comeco do corpo em texto puro, ate 150 caracteres, cortado no ultimo espaco
+ * para nao partir palavra. Vazio esconde a amostra.
+ */
+function propertiesSampleOf(markdown: string): string {
+  const plain = markdownToPlain(markdown).trim();
+  const head = plain.slice(0, 150);
+  if (plain.length <= head.length) return plain;
+  const cut = head.lastIndexOf(' ');
+  return (cut > 100 ? head.slice(0, cut) : head).trim();
 }
 
 function ToolButton({
@@ -406,7 +418,6 @@ export default function NoteScreen() {
   // aparece no lugar, borrado e com giro, em vez de a nota ficar parada.
   const [imageLoading, setImageLoading] = useState<Record<string, boolean>>({});
   const [notebookPickerOpen, setNotebookPickerOpen] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
   const [propertiesOpen, setPropertiesOpen] = useState(false);
   const [historyEdits, setHistoryEdits] = useState<NoteEdit[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
@@ -720,7 +731,6 @@ export default function NoteScreen() {
   const flushingBackRef = useRef(false);
   const replayRemovalRef = useRef(false);
   /** Janela do toque duplo: a saida so e despachada depois dela. */
-  const removalTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     const unsubscribe = navigation.addListener('beforeRemove', (event) => {
       if (replayRemovalRef.current || leavingRef.current) return;
@@ -734,18 +744,14 @@ export default function NoteScreen() {
       void flushEditor().finally(() => {
         // Um segundo "voltar" durante a janela morre no `flushingBackRef`
         // acima, em vez de sair da nota e fechar o app. Só entao a acao real
-        // e despachada, uma unica vez.
-        removalTimerRef.current = setTimeout(() => {
-          removalTimerRef.current = null;
-          replayRemovalRef.current = true;
-          navigation.dispatch(event.data.action);
-        }, 400);
+        // e despachada, uma unica vez. Sem atraso artificial: o flush ja e o
+        // custo real; 400 ms a mais so fazia o botao parecer morto.
+        replayRemovalRef.current = true;
+        navigation.dispatch(event.data.action);
       });
     });
     return () => {
       unsubscribe();
-      if (removalTimerRef.current) clearTimeout(removalTimerRef.current);
-      removalTimerRef.current = null;
     };
   }, [flushEditor, navigation]);
   // Handlers estaveis: o editor (memoizado) nao pode re-renderizar a cada tecla.
@@ -1125,7 +1131,7 @@ export default function NoteScreen() {
       chars: (note.text ?? '').length,
     });
     if (__DEV__) {
-      console.log('[perf] note.corpo', {
+      perfLog('[perf] note.corpo', {
         bundle: BUILD_STAMP,
         chars: (note.text ?? '').length,
         linhas: (note.text ?? '').split('\n').length,
@@ -1152,7 +1158,7 @@ export default function NoteScreen() {
     downloadsStartedRef.current = true;
     const attachments = note.attachments ?? {};
     if (__DEV__) {
-      console.log('[perf] note.fotos', { fotos: Object.keys(attachments).length });
+      perfLog('[perf] note.fotos', { fotos: Object.keys(attachments).length });
     }
     void downloadMissingImageSources(
       note.id,
@@ -1818,16 +1824,17 @@ export default function NoteScreen() {
     analysisStopRef.current();
   }, []);
 
-  // Ficha da nota: soma os arquivos locais ao abrir a folha de detalhes.
-  const openMenu = useCallback(() => {
-    // O menu mostra contadores/propriedades: materializa o corpo mais novo que
+  // Ficha da nota: o "..." do cabecalho abre direto as propriedades; a ficha
+  // soma os arquivos locais e as contagens ao abrir.
+  const openProperties = useCallback(() => {
+    // A ficha mostra contadores/propriedades: materializa o corpo mais novo que
     // ficou em `bodyRef` durante a digitacao. Sem mudanca, o estado atual fica:
     // trocar a identidade remontaria todas as views do corpo a toa.
     setBody((current) => (current === bodyRef.current ? current : bodyRef.current));
     setMenuStats(null);
-    // A folha ocupa o rodape: fecha o teclado para ela nao nascer atras dele.
+    // O modal ocupa a tela: fecha o teclado para ele nao nascer atras dele.
     // Se o teclado esta aberto, espera a animacao de saida terminar; abrir a
-    // folha junto fazia o padding do modal encolher durante a entrada (a folha
+    // ficha junto fazia o padding do modal encolher durante a entrada (a ficha
     // parecia cortar a altura).
     const keyboardOpen = Keyboard.isVisible();
     Keyboard.dismiss();
@@ -1835,10 +1842,10 @@ export default function NoteScreen() {
       if (menuOpenTimerRef.current) clearTimeout(menuOpenTimerRef.current);
       menuOpenTimerRef.current = setTimeout(() => {
         menuOpenTimerRef.current = null;
-        setMenuOpen(true);
+        setPropertiesOpen(true);
       }, 180);
     } else {
-      setMenuOpen(true);
+      setPropertiesOpen(true);
     }
     // Somar arquivos lista a pasta da nota: faz depois da animacao da folha,
     // nao no caminho do toque.
@@ -1884,7 +1891,7 @@ export default function NoteScreen() {
   }, [propertiesOpen, noteId]);
 
   useEffect(() => {
-    if (!menuOpen) return undefined;
+    if (!propertiesOpen) return undefined;
     let alive = true;
     const timer = setTimeout(() => {
       if (alive) setMenuStats(noteStats(bodyRef.current));
@@ -1893,7 +1900,7 @@ export default function NoteScreen() {
       alive = false;
       clearTimeout(timer);
     };
-  }, [menuOpen, noteId]);
+  }, [noteId, propertiesOpen]);
 
   /**
    * Transcricao local sob demanda.
@@ -2172,22 +2179,6 @@ export default function NoteScreen() {
     return () => clearTimeout(timer);
   }, [action, noteId, handleAddImage, openLinkModal]);
 
-  // Contagens varrem o texto inteiro e so servem ao menu de propriedades. Sao
-  // calculadas quando o menu abre (depois do primeiro frame), nunca no caminho
-  // de abrir a nota.
-  useEffect(() => {
-    if (!menuOpen) return undefined;
-    let alive = true;
-    const timer = setTimeout(() => {
-      if (!alive) return;
-      setMenuStats(noteStats(bodyRef.current));
-    }, 0);
-    return () => {
-      alive = false;
-      clearTimeout(timer);
-    };
-  }, [menuOpen]);
-
   // Derivados do documento: digitar no titulo re-renderiza a tela, e o corpo
   // inteiro nao precisa ser varrido de novo a cada letra.
   const bodyHasAudio = useMemo(() => /(^|\n)!audio\[/.test(body), [body]);
@@ -2298,6 +2289,11 @@ export default function NoteScreen() {
     authorSettings.ownerName,
     authorSettings.allNotesMine,
   );
+  // A amostra da letra na ficha usa texto real da nota: o trecho ate 150
+  // caracteres cortado no ultimo espaco, para nao partir palavra. So calcula
+  // com a ficha aberta; enquanto se digita nada passa por aqui. O `body` ja foi
+  // materializado do ref por `openProperties` quando a ficha abriu.
+  const propertiesSample = propertiesOpen ? propertiesSampleOf(body) : '';
   const properties: NoteProperty[] = [
     { label: 'Caderno', value: notebookName },
     { label: 'Gravada em', value: noteDateText },
@@ -2435,15 +2431,6 @@ export default function NoteScreen() {
           </Press>
         )}
         <View style={styles.headerActions}>
-          {!isChapter && (
-            <Press
-              style={styles.circleButton}
-              onPress={() => setAnalysisOpen(true)}
-              accessibilityLabel="Análise da nota"
-            >
-              <Ionicons name="sparkles-outline" size={17} color={colors.text} />
-            </Press>
-          )}
           {isChapter && chapterPaginable && (
             <Press
               style={styles.circleButton}
@@ -2462,8 +2449,8 @@ export default function NoteScreen() {
           )}
           <Press
             style={styles.circleButton}
-            onPress={openMenu}
-            accessibilityLabel="Configurações da nota"
+            onPress={openProperties}
+            accessibilityLabel="Propriedades da nota"
           >
             <Ionicons name="ellipsis-horizontal" size={18} color={colors.text} />
           </Press>
@@ -2780,32 +2767,6 @@ export default function NoteScreen() {
         />
       ) : null}
 
-      {menuOpen ? (
-        <NoteMenu
-          visible
-          title={title}
-          properties={properties}
-          author={noteAuthor}
-          authorExplicit={noteAuthorExplicit}
-          authorHint={noteAuthorHint}
-          onChangeAuthor={(next: AuthorRole) => void library.setNoteAuthor(note.id, next)}
-          mcp={currentNotebook?.kind === 'mcp'}
-          summaryDetail={note.summaryDetail ?? 'concise'}
-          onChangeSummaryDetail={(detail) => void library.setNoteSummaryDetail(note.id, detail)}
-          typography={typography}
-          onChangeTypography={(next) => void setTypography(next)}
-          onClose={() => setMenuOpen(false)}
-          onShare={() => {
-            setMenuOpen(false);
-            void handleShare();
-          }}
-          onOpenProperties={() => {
-            setMenuOpen(false);
-            setPropertiesOpen(true);
-          }}
-        />
-      ) : null}
-
       {propertiesOpen ? (
         <NoteProperties
           visible
@@ -2815,10 +2776,19 @@ export default function NoteScreen() {
           minutes={menuStats ? Math.max(1, Math.round(menuStats.words / 200)) : null}
           analysis={analysisView}
           notebookName={notebookName}
-          authorLabel={noteAuthorLabel}
+          author={noteAuthor}
+          authorExplicit={noteAuthorExplicit}
+          authorHint={noteAuthorHint}
+          onChangeAuthor={(next: AuthorRole) => void library.setNoteAuthor(note.id, next)}
+          typography={typography}
+          onChangeTypography={(next) => void setTypography(next)}
+          sampleText={propertiesSample}
+          mcp={currentNotebook?.kind === 'mcp'}
+          summaryDetail={note.summaryDetail ?? 'concise'}
+          onChangeSummaryDetail={(detail) => void library.setNoteSummaryDetail(note.id, detail)}
           tags={noteTags}
           details={properties.filter((item) =>
-            ['Criada em', 'Importada em', 'Origem', 'Caracteres', 'Tamanho', 'Status'].includes(
+            ['Gravada em', 'Criada em', 'Importada em', 'Origem', 'Palavras', 'Caracteres', 'Tamanho', 'Status'].includes(
               item.label,
             ),
           )}
@@ -2828,6 +2798,11 @@ export default function NoteScreen() {
           onClose={() => setPropertiesOpen(false)}
           onOpenNotebook={() => setNotebookPickerOpen(true)}
           onOpenTags={() => setTagPickerOpen(true)}
+          onOpenAnalysis={() => setAnalysisOpen(true)}
+          onShare={() => {
+            setPropertiesOpen(false);
+            void handleShare();
+          }}
         />
       ) : null}
 

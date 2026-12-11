@@ -14,7 +14,7 @@ import { displayTitle } from '@/core/title';
 import type { Recording } from '@/core/types';
 import { baseColors, fontSize, radius, spacing } from '@/theme/tokens';
 
-import type { NoteProperty } from './NoteMenu';
+import type { NoteProperty } from './NoteProperties';
 import { useTheme, useThemedStyles } from '@/theme/ThemeContext';
 import { defineStyles } from '@/theme/themedStyles';
 

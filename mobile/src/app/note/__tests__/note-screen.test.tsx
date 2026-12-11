@@ -60,6 +60,13 @@ jest.mock('expo-router', () => ({
   }),
 }));
 
+// A ficha de propriedades mede a area segura; o mock oficial entrega as
+// constantes sem exigir um SafeAreaProvider em volta de cada render.
+jest.mock('react-native-safe-area-context', () =>
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  require('react-native-safe-area-context/jest/mock').default,
+);
+
 // O corpo nativo e testado com um TextInput que faz o mesmo papel (entrega
 // markdown, foco e as acoes imperativas do editor).
 jest.mock('@/components/NoteBody', () => {
@@ -437,13 +444,39 @@ describe('tela da nota', () => {
     // Cabecalho, titulo e editor rico aparecem de imediato: a nota nunca troca
     // de aparencia por causa de carregamento.
     expect(screen.getByPlaceholderText('título da nota')).toBeTruthy();
-    expect(screen.getByLabelText('Configurações da nota')).toBeTruthy();
+    expect(screen.getByLabelText('Propriedades da nota')).toBeTruthy();
     expect(screen.getByTestId('note-body')).toBeTruthy();
     expect(screen.queryByTestId('note-body-hydrating')).toBeNull();
     expect(screen.queryByTestId('note-body-preview')).toBeNull();
 
     // O corpo ja vem com o texto da nota (o markdown vira o formato do editor).
     expect(screen.getByDisplayValue('primeira linha')).toBeTruthy();
+  });
+
+  it('abre a ficha de propriedades direto no ... do cabecalho', async () => {
+    await renderNote();
+
+    fireEvent.press(screen.getByLabelText('Propriedades da nota'));
+    await act(async () => {
+      await Promise.resolve();
+      jest.advanceTimersByTime(300);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    // A ficha e a primeira tela: infos da versao antiga, analise e letra juntas.
+    expect(screen.getByText('Propriedades')).toBeTruthy();
+    expect(screen.getByText('Análise')).toBeTruthy();
+    expect(screen.getByText('Organização')).toBeTruthy();
+    expect(screen.getByText('Letra')).toBeTruthy();
+    expect(screen.getByText('Detalhes')).toBeTruthy();
+    expect(screen.getByText('Histórico')).toBeTruthy();
+    expect(screen.getByText('Gravada em')).toBeTruthy();
+    expect(screen.getByText('Palavras')).toBeTruthy();
+    expect(screen.getByText('Status')).toBeTruthy();
+    // A IA nao tem mais botao proprio no cabecalho: a entrada esta aqui.
+    expect(screen.getByLabelText('Analisar nota')).toBeTruthy();
+    expect(screen.queryByLabelText('Análise da nota')).toBeNull();
   });
 
   it('marca a captura como feita pelo check ao lado da data', async () => {
@@ -1025,7 +1058,6 @@ describe('tela da nota', () => {
       expect(screen.getByLabelText('Voltar para Meu livro')).toBeTruthy();
       expect(screen.queryByTestId('note-body')).toBeNull();
       expect(screen.queryByLabelText('Caderno Notas ao acaso. Trocar de caderno')).toBeNull();
-      expect(screen.queryByLabelText('Análise da nota')).toBeNull();
       expect(screen.queryByLabelText('Concluir captura')).toBeNull();
       expect(screen.queryByLabelText('Reabrir captura')).toBeNull();
       expect(screen.queryByLabelText('Gravar áudio')).toBeNull();
@@ -1074,11 +1106,13 @@ describe('tela da nota', () => {
     }
   });
 
-  it('nota comum continua mostrando o seletor de caderno e analise', async () => {
+  it('nota comum mostra o seletor de caderno e o menu de propriedades', async () => {
     await renderNote();
 
     expect(screen.getByLabelText('Caderno Notas ao acaso. Trocar de caderno')).toBeTruthy();
-    expect(screen.getByLabelText('Análise da nota')).toBeTruthy();
+    expect(screen.getByLabelText('Propriedades da nota')).toBeTruthy();
+    // A analise nao tem mais botao proprio ao lado do menu.
+    expect(screen.queryByLabelText('Análise da nota')).toBeNull();
   });
 
   it('capítulo abre em leitura e não monta o editor', async () => {

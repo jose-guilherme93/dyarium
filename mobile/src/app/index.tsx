@@ -13,7 +13,7 @@ import { useActivities } from '@/state/useActivities';
 import { HomeHeader } from '@/components/HomeHeader';
 import { HomeNoteCard, type HomeNoteBusy } from '@/components/HomeNoteCard';
 import { NoteActionsSheet } from '@/components/NoteActionsSheet';
-import type { NoteProperty } from '@/components/NoteMenu';
+import type { NoteProperty } from '@/components/NoteProperties';
 import { NotebookPicker } from '@/components/NotebookPicker';
 import { Screen } from '@/components/Screen';
 import { UpdateBanner } from '@/components/UpdateBanner';
@@ -23,6 +23,8 @@ import { STATUS_LABELS } from '@/components/StatusChip';
 import { RecentCard } from '@/components/RecentCard';
 import { NoteOrderSheet } from '@/components/NoteOrderSheet';
 import { formatBytes, formatDateTime, noteDateIso } from '@/core/format';
+import { newId } from '@/core/id';
+import { buildDraftNote } from '@/core/note';
 import { recordingNotebookId } from '@/core/notebookFilter';
 import { DEFAULT_NOTEBOOK_ID, noteNotebooks } from '@/core/notebooks';
 import { buildRecentItems, filterRecent, sortRecent, type RecentItem } from '@/core/recent';
@@ -312,11 +314,17 @@ export default function NotebookScreen() {
 
   const startAudio = useCallback(async () => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => undefined);
-    // O microfone abre no toque, antes da nota ser criada: a tela de gravacao
-    // entra na frente enquanto o rascunho e resolvido por tras.
+    // O microfone abre no toque e a tela de gravacao entra em seguida. O id e
+    // criado aqui, sem tocar no banco: esperar o SQLite antes do push deixava o
+    // microfone ligado e a interface travada na home (o banco pode estar
+    // ocupado por sync/analise). A escrita do rascunho corre atras.
     void startRecording();
-    const note = await createDraftNote(notebookId);
+    const note = {
+      ...buildDraftNote({ id: newId('note_'), now: new Date() }),
+      notebookId,
+    };
     push({ pathname: '/record', params: { noteId: note.id, from: 'home' } });
+    void createDraftNote(notebookId, note).catch(() => undefined);
   }, [createDraftNote, notebookId, startRecording]);
 
   const openNote = useCallback(
