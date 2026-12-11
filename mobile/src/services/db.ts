@@ -19,6 +19,8 @@ import {
 import { resetRepositoryState } from '@/core/repo';
 import { applyMigrations } from '@/core/schema';
 
+import { perfEnabled } from '@/dev/perf';
+
 import { deviceIdentity } from './device';
 import { instrumentDb, type SlowQuery } from './dbSpans';
 import { markBoot, markSpan, traced } from './trace';
@@ -62,6 +64,10 @@ function reportSlowQuery({ method, label, ms }: SlowQuery): void {
  * conexao crua. Perder o medidor e melhor do que perder o banco.
  */
 async function instrumentSafe(db: SQLite.SQLiteDatabase): Promise<SQLite.SQLiteDatabase> {
+  // O medidor embrulha TODA consulta. Em dev, com a instrumentacao desligada,
+  // a conexao vai crua: a lista sai com centenas de leituras curtas e o proxy
+  // em cada uma nao paga o proprio custo.
+  if (!perfEnabled()) return db;
   const wrapped = instrumentDb(db, reportSlowQuery, SLOW_QUERY_MS);
   try {
     await wrapped.getFirstAsync('SELECT 1');

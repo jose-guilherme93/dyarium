@@ -45,15 +45,17 @@ describe('LiveWaveform', () => {
     expect(MIN_BAR).toBeGreaterThanOrEqual(2);
   });
 
-  it('amostra o microfone no ritmo da onda enquanto grava', () => {
+  it('amostra o microfone a 1/4 do ritmo da onda enquanto grava', () => {
     const sampleMetering = jest.fn(() => -20);
     render(<LiveWaveform active sampleMetering={sampleMetering} bars={8} />);
 
     act(() => {
-      jest.advanceTimersByTime(SAMPLE_MS * 3);
+      // 12 quadros da fita; o medidor sincrono e lido a cada 4.
+      jest.advanceTimersByTime(SAMPLE_MS * 12);
     });
 
     expect(sampleMetering.mock.calls.length).toBeGreaterThanOrEqual(3);
+    expect(sampleMetering.mock.calls.length).toBeLessThanOrEqual(4);
   });
 
   it('nao amostra com a gravacao parada ou pausada', () => {

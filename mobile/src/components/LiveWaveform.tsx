@@ -102,12 +102,18 @@ export function LiveWaveform({
   useEffect(() => {
     if (!active || paused || !sampleMetering) return undefined;
     let last = Date.now();
+    let tick = 0;
+    let metering = METER_SILENCE_DB;
     envelopeDb.current = METER_SILENCE_DB;
     const timer = setInterval(() => {
       const now = Date.now();
       const delta = now - last;
       last = now;
-      const metering = sampleMetering();
+      // `getStatus` e uma chamada JSI sincrona que faz IPC de permissao e le
+      // maxAmplitude no thread de JS. Amostrar a 20 Hz saturava o JS e a onda
+      // virava foto; a fita continua a 20 Hz, mas o medidor e lido a 5 Hz.
+      if (tick % 4 === 0) metering = sampleMetering();
+      tick += 1;
       envelopeDb.current = smoothMetering(envelopeDb.current, metering, delta);
       const previous = track.current;
       const next = previous

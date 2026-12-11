@@ -68,7 +68,7 @@ import {
 import { htmlToMarkdown, markdownToHtml, noteImages, tableBlockEnd } from '@/core/noteHtml';
 import { fontFamilyNative, fontWeightNative, noteLineHeight, NOTE_LETTER_SPACING } from '@/core/typography';
 import type { TranscriptSegment } from '@/core/types';
-import { mark } from '@/dev/perf';
+import { mark, perfLog } from '@/dev/perf';
 import { useTheme, useThemedStyles } from '@/theme/ThemeContext';
 import { cachedImageRatio, imageRatio, measureImageRatio, rememberImageRatio } from '@/services/imageRatios';
 import { baseColors, radius, spacing } from '@/theme/tokens';
@@ -549,7 +549,7 @@ const NativeNoteBody = memo(
       if (__DEV__ && process.env.NODE_ENV !== 'test') {
         // O corpo remontando tira o editor do lugar (o cursor pisca de novo):
         // e o que mostra quando isso acontece.
-        console.log('[perf] note.rehydrate', {
+        perfLog('[perf] note.rehydrate', {
           chars: value.length,
           nodes: parseNoteDocument(value).length,
         });

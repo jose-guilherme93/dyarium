@@ -7,6 +7,13 @@
 
 import { useEffect } from 'react';
 
+/**
+ * A instrumentacao e opt-in: sem `EXPO_PUBLIC_PERF=1` ela nao loga nada. Em
+ * dev cada render/consulta emitindo log pelo websocket do Metro e o que deixava
+ * o app de desenvolvimento lento; para medir, suba o Metro com a variavel.
+ */
+const ENABLED = __DEV__ && process.env.EXPO_PUBLIC_PERF === '1';
+
 const renders = new Map<string, number>();
 const durations = new Map<string, number[]>();
 
@@ -19,14 +26,23 @@ export const BUILD_STAMP = Date.now();
 
 let started = false;
 
+/** Log de performance: so existe com `EXPO_PUBLIC_PERF=1`. */
+export function perfLog(...args: unknown[]): void {
+  if (ENABLED) console.log(...args);
+}
+
+export function perfEnabled(): boolean {
+  return ENABLED;
+}
+
 export function bumpRender(name: string): void {
-  if (!__DEV__) return;
+  if (!ENABLED) return;
   renders.set(name, (renders.get(name) ?? 0) + 1);
 }
 
 /** Registra quanto tempo (ms) um marco levou. */
 export function mark(name: string, ms: number): void {
-  if (!__DEV__) return;
+  if (!ENABLED) return;
   const list = durations.get(name) ?? [];
   list.push(ms);
   durations.set(name, list);
@@ -42,7 +58,7 @@ export function useRenderCount(name: string): void {
 
 /** Comeca a imprimir o resumo a cada `intervalMs`. Idempotente. */
 export function startPerfReport(intervalMs = 5000): void {
-  if (!__DEV__ || started) return;
+  if (!ENABLED || started) return;
   started = true;
   setInterval(() => {
     const rows: [string, number][] = [];
