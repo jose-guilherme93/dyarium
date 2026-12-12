@@ -32,6 +32,18 @@ interface ContextMenuProps {
 export function ContextMenu({ x, y, label, items, onClose }: ContextMenuProps) {
   const menu = useRef<HTMLDivElement | null>(null);
   const [position, setPosition] = useState({ left: x, top: y });
+  const [closing, setClosing] = useState(false);
+
+  // Fecha com a saida animada: marca `closing`, deixa o pop-out rodar e so ai
+  // avisa o pai (que desmonta). Sem isso o menu sumiria de repente.
+  const closeRef = useRef<() => void>(() => {});
+  closeRef.current = () => {
+    setClosing((already) => {
+      if (already) return already;
+      window.setTimeout(onClose, 130);
+      return true;
+    });
+  };
 
   useLayoutEffect(() => {
     const node = menu.current;
@@ -47,7 +59,7 @@ export function ContextMenu({ x, y, label, items, onClose }: ContextMenuProps) {
   }, [x, y]);
 
   useEffect(() => {
-    const close = () => onClose();
+    const close = () => closeRef.current();
     const onPointer = (event: MouseEvent) => {
       if (!menu.current?.contains(event.target as Node)) close();
     };
@@ -67,12 +79,12 @@ export function ContextMenu({ x, y, label, items, onClose }: ContextMenuProps) {
       window.removeEventListener("resize", close);
       window.removeEventListener("scroll", close, true);
     };
-  }, [onClose]);
+  }, []);
 
   return createPortal(
     <div
       ref={menu}
-      className="context-menu"
+      className={closing ? "context-menu context-menu--closing" : "context-menu"}
       role="menu"
       aria-label={label}
       style={{ left: position.left, top: position.top }}
@@ -85,7 +97,7 @@ export function ContextMenu({ x, y, label, items, onClose }: ContextMenuProps) {
           className={item.danger ? "context-menu-item context-menu-item--danger" : "context-menu-item"}
           disabled={item.disabled}
           onClick={() => {
-            onClose();
+            closeRef.current();
             item.onSelect();
           }}
         >
