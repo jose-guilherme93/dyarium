@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from "react";
+import { Capacitor } from "@capacitor/core";
+import { Directory, Filesystem } from "@capacitor/filesystem";
 import { uploadFile } from "../api";
 import { formatDuration } from "../lib/format";
 import { MicIcon } from "./icons";
+import DyariumRecorder from "../native/recorder";
 
 interface RecorderProps {
   onUploaded: (entryId: string) => void;
@@ -9,9 +12,13 @@ interface RecorderProps {
   entryId?: string;
 }
 
-// Recorder captures audio in the browser and uploads it as a new note (or adds
-// it to an existing note when entryId is given). Fechar a tela no meio da
-// gravacao descarta o audio sem enviar: nada e publicado depois do cancelamento.
+// Recorder captures audio and uploads it as a new note (or adds it to an
+// existing note when entryId is given). Fechar a tela no meio da gravacao
+// descarta o audio sem enviar: nada e publicado depois do cancelamento.
+//
+// No Capacitor (app Android) a gravacao roda num servico nativo em primeiro
+// plano: a tela pode apagar que a captura continua. No navegador usa
+// MediaRecorder como antes.
 export function Recorder({ onUploaded, entryId }: RecorderProps) {
   const [recording, setRecording] = useState(false);
   const [seconds, setSeconds] = useState(0);
@@ -24,14 +31,19 @@ export function Recorder({ onUploaded, entryId }: RecorderProps) {
   const chunksRef = useRef<Blob[]>([]);
   const timerRef = useRef<number | null>(null);
   const cancelledRef = useRef(false);
+  const nativeRef = useRef(false);
+
+  const stopTimer = () => {
+    if (timerRef.current) {
+      window.clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+  };
 
   useEffect(() => {
     return () => {
       cancelledRef.current = true;
-      if (timerRef.current) {
-        window.clearInterval(timerRef.current);
-        timerRef.current = null;
-      }
+      stopTimer();
       const recorder = recorderRef.current;
       if (recorder && recorder.state !== "inactive") {
         recorder.onstop = null;
@@ -39,13 +51,15 @@ export function Recorder({ onUploaded, entryId }: RecorderProps) {
       }
       streamRef.current?.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
+      // Se sair da tela durante a gravacao nativa, descarta (igual ao navegador).
+      if (nativeRef.current) {
+        void DyariumRecorder.stop();
+        nativeRef.current = false;
+      }
     };
   }, []);
 
-  const finish = async (mimeType: string) => {
-    const blob = new Blob(chunksRef.current, { type: mimeType || "audio/webm" });
-    const ext = mimeType.includes("ogg") ? "ogg" : mimeType.includes("mp4") ? "m4a" : "webm";
-    const file = new File([blob], `gravacao.${ext}`, { type: mimeType || "audio/webm" });
+  const upload = async (file: File) => {
     setBusy(true);
     setProgress(0);
     setError("");
@@ -67,8 +81,44 @@ export function Recorder({ onUploaded, entryId }: RecorderProps) {
     }
   };
 
+  const finish = async (mimeType: string) => {
+    const blob = new Blob(chunksRef.current, { type: mimeType || "audio/webm" });
+    const ext = mimeType.includes("ogg") ? "ogg" : mimeType.includes("mp4") ? "m4a" : "webm";
+    const file = new File([blob], `gravacao.${ext}`, { type: mimeType || "audio/webm" });
+    await upload(file);
+  };
+
+  const finishNative = async () => {
+    try {
+      const res = await DyariumRecorder.stop();
+      if (!res.path) throw new Error("gravacao sem arquivo");
+      const { data } = await Filesystem.readFile({ path: res.path, directory: Directory.Data });
+      const bytes = Uint8Array.from(atob(data as string), (c) => c.charCodeAt(0));
+      const blob = new Blob([bytes], { type: "audio/wav" });
+      const file = new File([blob], "gravacao.wav", { type: "audio/wav" });
+      await upload(file);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "falha ao salvar a gravacao");
+      setBusy(false);
+    }
+  };
+
   const start = async () => {
     setError("");
+    if (Capacitor.isNativePlatform()) {
+      try {
+        const res = await DyariumRecorder.start();
+        if (res.value) {
+          nativeRef.current = true;
+          setSeconds(0);
+          setRecording(true);
+          timerRef.current = window.setInterval(() => setSeconds((value) => value + 1), 1000);
+        }
+      } catch {
+        setError("Não foi possível acessar o microfone.");
+      }
+      return;
+    }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       if (cancelledRef.current) {
@@ -101,11 +151,13 @@ export function Recorder({ onUploaded, entryId }: RecorderProps) {
   };
 
   const stop = () => {
-    recorderRef.current?.stop();
-    if (timerRef.current) {
-      window.clearInterval(timerRef.current);
-      timerRef.current = null;
+    if (nativeRef.current) {
+      nativeRef.current = false;
+      void finishNative();
+    } else {
+      recorderRef.current?.stop();
     }
+    stopTimer();
     setRecording(false);
   };
 
