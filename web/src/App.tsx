@@ -86,9 +86,11 @@ import { WritingView } from "./views/WritingView";
 import { BookView } from "./views/BookView";
 import type { ChapterKind, EntityKind, Entry, Notebook, ServerEvent } from "./types";
 import { WorkspaceTree } from "./components/WorkspaceTree";
+import { Recorder } from "./components/Recorder";
 import { WorkspacePage, type WorkspaceScope } from "./views/WorkspacePage";
 import { useWorkspaceIndex } from "./lib/useWorkspaceIndex";
 import "./App.css";
+import "./ui/mobile.css";
 
 type ViewId = "notes" | "map" | "calendar" | "writing" | "settings" | "vault" | "lab";
 
@@ -331,6 +333,7 @@ export function App() {
   const [tagPage, setTagPage] = useState<string | null>(null);
   const [helpOpen, setHelpOpen] = useState(false);
   const { mounted: helpMounted, closing: helpClosing } = useDeferredUnmount(helpOpen);
+  const [captureOpen, setCaptureOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<
     "transcricao" | "analise" | "projetos" | "autor" | "cofre" | "dados"
   >("analise");
@@ -1587,6 +1590,18 @@ export function App() {
     setView(target);
   };
 
+  // Voltar visivel no celular: quando ha para onde voltar (nota aberta, view
+  // empurrada, config, cofre). No desktop a navegacao e pela lateral.
+  const canBack =
+    openEntryId !== null ||
+    returnView !== null ||
+    view === "settings" ||
+    view === "vault";
+  const onMobileBack = () => {
+    if (openEntryId !== null) openRecents();
+    else goBack();
+  };
+
   // A barra de abas so vale com duas ou mais, e so na superficie de notas
   // comuns: com uma aba e so o editor, e livro/caderno de projetos abrem a nota
   // dentro da propria tela, sem aba.
@@ -1737,15 +1752,27 @@ export function App() {
       )}
       <PulseBoot />
       <header className="mobile-bar">
-        <button
-          type="button"
-          className="icon-button"
-          onClick={() => setNavOpen(true)}
-          aria-label="Abrir menu"
-          title="Abrir menu"
-        >
-          <MenuIcon size={18} />
-        </button>
+        {canBack ? (
+          <button
+            type="button"
+            className="icon-button"
+            onClick={onMobileBack}
+            aria-label="Voltar"
+            title="Voltar"
+          >
+            <Icon name="back" size={20} />
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="icon-button"
+            onClick={() => setNavOpen(true)}
+            aria-label="Abrir menu"
+            title="Abrir menu"
+          >
+            <MenuIcon size={18} />
+          </button>
+        )}
         <span className="mobile-bar-title">{mobileTitle}</span>
         {!isMcp && (
           <button
@@ -1770,6 +1797,101 @@ export function App() {
           </button>
         )}
       </header>
+      {compact ? (
+        <nav className="mobile-tabs" aria-label="Navegação principal">
+          <button
+            type="button"
+            className={view === "notes" ? "mobile-tab mobile-tab--on" : "mobile-tab"}
+            onClick={openRecents}
+            aria-current={view === "notes" ? "page" : undefined}
+          >
+            <Icon name="clock" size={22} />
+            <span>Recentes</span>
+          </button>
+          <button
+            type="button"
+            className={view === "map" ? "mobile-tab mobile-tab--on" : "mobile-tab"}
+            onClick={() => openView("map")}
+            aria-current={view === "map" ? "page" : undefined}
+          >
+            <Icon name="network" size={22} />
+            <span>Mapa</span>
+          </button>
+          <button
+            type="button"
+            className={view === "calendar" ? "mobile-tab mobile-tab--on" : "mobile-tab"}
+            onClick={() => openView("calendar")}
+            aria-current={view === "calendar" ? "page" : undefined}
+          >
+            <Icon name="calendar" size={22} />
+            <span>Agenda</span>
+          </button>
+          <button
+            type="button"
+            className={view === "writing" ? "mobile-tab mobile-tab--on" : "mobile-tab"}
+            onClick={() => openView("writing")}
+            aria-current={view === "writing" ? "page" : undefined}
+          >
+            <Icon name="chart" size={22} />
+            <span>Stats</span>
+          </button>
+          <button
+            type="button"
+            className="mobile-tab"
+            onClick={() => setNavOpen(true)}
+            aria-label="Mais"
+          >
+            <Icon name="more" size={22} />
+            <span>Mais</span>
+          </button>
+        </nav>
+      ) : null}
+      {compact ? (
+        <div className="capture-dock" role="group" aria-label="Nova captura">
+          <button
+            type="button"
+            className="capture-dock-btn"
+            onClick={() => setCaptureOpen(true)}
+            aria-label="Nova nota de áudio"
+            title="Gravar"
+          >
+            <Icon name="mic" size={22} />
+          </button>
+          <span className="capture-dock-div" aria-hidden="true" />
+          <button
+            type="button"
+            className="capture-dock-btn"
+            onClick={() => void createNote()}
+            aria-label="Nova nota de texto"
+            title="Escrever"
+          >
+            <Icon name="doc" size={22} />
+          </button>
+        </div>
+      ) : null}
+      {captureOpen ? (
+        <div
+          className="modal-backdrop capture-backdrop"
+          role="presentation"
+          onMouseDown={() => setCaptureOpen(false)}
+        >
+          <div
+            className="modal-card"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Nova gravação"
+            onMouseDown={(e) => e.stopPropagation()}
+          >
+            <h2 className="modal-title">Nova gravação</h2>
+            <Recorder
+              onUploaded={(id) => {
+                setCaptureOpen(false);
+                openNote(id);
+              }}
+            />
+          </div>
+        </div>
+      ) : null}
       {navOpen && (
         <button
           type="button"

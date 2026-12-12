@@ -1,0 +1,329 @@
+/* ==========================================================================
+   Escala MOBILE do dyarium: fazer o dashboard parecer um app, nao um site
+   espremido. Vale so em tela estreita (<= 640px); no desktop nada muda.
+
+   Regras de ouro:
+   - Alvo de toque >= 44px, fonte de leitura >= 16px (e evita o zoom do iOS/
+     Android ao focar um campo).
+   - Valores por token, nao espalhados: aqui re-declaro as variaveis do sistema
+     para o breakpoint estreito. Nao mexo em ui/tokens.css (gerado por
+     `make tokens`); esta camada e autoral e fica separada dela.
+   - Conservador no layout: aumento controles e tipografia primeiro; layouts
+     propriamente novos (barra inferior, sheets, cards, grafo) viram a seguir.
+   ========================================================================== */
+
+@media (max-width: 640px) {
+  :root {
+    /* Controles no tamanho do dedo, nao do mouse. */
+    --dy-control-sm: 32px;
+    --dy-control-md: 44px;
+    --dy-control-lg: 48px;
+    --dy-control-pad-sm: 12px;
+    --dy-control-pad-md: 15px;
+    --dy-control-pad-lg: 17px;
+
+    /* Linhas e chips legiveis e tocaveis. */
+    --dy-row-list: 56px;
+    --dy-row-dense: 42px;
+    --dy-chip-height: 30px;
+    --dy-chip-small: 28px;
+
+    /* Leitura com folga no telefone. */
+    --dy-reading-size: 17px;
+
+    /* Icones um pouco maiores (caixa de toque continua no controle). */
+    --dy-icon-sm: 16px;
+    --dy-icon-md: 20px;
+  }
+
+  body {
+    font-size: 16px;
+    line-height: 1.45;
+  }
+
+  /* Botoes: altura de polegar, rotulo legivel. */
+  .button,
+  .first-run-btn,
+  .first-run-btn-outline,
+  .recorder-start,
+  .recorder-stop,
+  .account-gate .button,
+  .modal-actions .button {
+    min-height: 50px;
+    padding-left: 18px;
+    padding-right: 18px;
+    font-size: 16px;
+  }
+
+  /* Icone-botoes: a area tocavel vira 44, o desenho permanece discreto. */
+  .icon-button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  /* Campos: 16px evita o zoom automatico ao focar; altura de toque. */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select,
+  textarea {
+    font-size: 16px;
+    min-height: 46px;
+  }
+  .modal-field input {
+    font-size: 16px;
+    padding: 12px 14px;
+  }
+
+  /* Chips e contagens de entidade: alvos decentes, nao pontinhos. */
+  .chip,
+  .entity-chip,
+  .pjx-chip {
+    min-height: 30px;
+    font-size: 13px;
+    padding-top: 5px;
+    padding-bottom: 5px;
+  }
+
+  /* Itens de menu com altura de toque. */
+  .context-menu-item,
+  .menu-item {
+    min-height: 46px;
+    font-size: 15px;
+  }
+
+  /* Barra do celular: respeita a area de status e da respiro. */
+  .mobile-bar {
+    height: 56px;
+    padding-top: env(safe-area-inset-top);
+    height: calc(56px + env(safe-area-inset-top));
+  }
+  .workspace {
+    padding-top: calc(56px + env(safe-area-inset-top));
+  }
+
+  /* Rodape dos dialogos com botao cheio na largura, como sheet de app. */
+  .modal-actions .button {
+    flex: 1;
+  }
+
+  /* Segmentos de visao (Lista|Tabela|...) e qualquer .segmented: altura e
+     rotulo de toque, nao o 26px/11px de desktop. */
+  :root {
+    --dy-tab: 40px;
+  }
+  .ws-seg-btn,
+  .segmented button,
+  .segmented > button,
+  .tab,
+  [role="tab"] {
+    min-height: 40px;
+    font-size: 14px;
+  }
+  .ws-seg-btn {
+    padding: 0 12px;
+  }
+
+  /* Pill/chip de contagem e filtro (qualquer classe com "chip"). */
+  [class*="chip"] {
+    min-height: 28px;
+    font-size: 13px;
+  }
+
+  /* Abas de nota no topo: alvo de toque. */
+  .app-tabs button,
+  .tabs .tab {
+    min-height: 42px;
+  }
+
+  /* Lista de notas = CARTAO como no app: caixa com borda/raio, titulo+preview em
+     cima, tags · data · acoes embaixo. Ocupa a largura, sem as colunas de
+     desktop (grip/checkbox/marca somem no cartao). */
+  .ws-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 8px;
+    border-top: 0;
+  }
+  .ws-grip,
+  .ws-check,
+  .ws-mark,
+  .ws-row-words {
+    display: none;
+  }
+  .ws-lrow {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    min-height: 62px;
+    padding: 12px 14px;
+    border: 1px solid var(--dy-line);
+    border-radius: var(--dy-radius-surface);
+    background: var(--dy-surface-alt);
+    cursor: pointer;
+  }
+  .ws-lrow::before {
+    display: none;
+  }
+  .ws-row-main {
+    flex: 1 1 100%;
+    display: block;
+    height: auto;
+    order: 1;
+  }
+  .ws-row-title {
+    display: block;
+    max-width: 100%;
+    font-size: 15px;
+    line-height: 1.25;
+  }
+  .ws-row-preview {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    white-space: normal;
+    overflow: hidden;
+    margin-top: 3px;
+    font-size: 13px;
+    line-height: 1.35;
+  }
+  .ws-row-tags {
+    display: flex;
+    order: 2;
+  }
+  .ws-row-date {
+    order: 3;
+    margin-left: auto;
+    font-size: 12px;
+  }
+  .ws-row-more {
+    order: 4;
+    width: 44px;
+    height: 44px;
+  }
+
+  /* Dialogo vira sheet: sobe de baixo, largura cheia, canto so em cima. */
+  .modal-backdrop {
+    align-items: flex-end;
+    padding: 0;
+  }
+  .modal-card,
+  .conflict-sheet,
+  .chapter-sheet {
+    width: 100%;
+    max-width: none;
+    max-height: 90vh;
+    border-radius: var(--dy-radius-surface) var(--dy-radius-surface) 0 0;
+    border-bottom: 0;
+    padding-bottom: calc(var(--space) * 6 + env(safe-area-inset-bottom));
+  }
+  .modal-card--closing {
+    animation: sheet-out 160ms cubic-bezier(0.4, 0, 1, 1) forwards;
+  }
+}
+
+/* Barra inferior de navegacao: so no layout compacto (<= 900px), que e quando o
+   App renderiza `.mobile-tabs`. Fica colada embaixo, respeita a area de gestos. */
+@media (max-width: 900px) {
+  .mobile-tabs {
+    position: fixed;
+    inset: auto 0 0 0;
+    z-index: 66;
+    display: flex;
+    align-items: stretch;
+    background: var(--color-surface);
+    border-top: 1px solid var(--color-border);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .mobile-tab {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    min-height: 58px;
+    padding: 8px 4px;
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--color-muted);
+    border: 0;
+    background: none;
+    cursor: pointer;
+  }
+  .mobile-tab--on {
+    color: var(--color-accent);
+  }
+  .mobile-tab:active {
+    transform: scale(0.96);
+  }
+  /* Nada de conteudo escondido atras da barra. */
+  .workspace {
+    padding-bottom: calc(64px + env(safe-area-inset-bottom));
+  }
+
+  /* Dock de captura: pílula flutuante (mic | doc) acima da barra inferior, como
+     no app. Z acima das abas. */
+  .capture-dock {
+    position: fixed;
+    right: 16px;
+    bottom: calc(74px + env(safe-area-inset-bottom));
+    z-index: 67;
+    display: inline-flex;
+    align-items: center;
+    height: 52px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: var(--color-accent);
+    color: var(--color-bg);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+  }
+  .capture-dock-btn {
+    display: grid;
+    place-items: center;
+    width: 48px;
+    height: 48px;
+    border: 0;
+    background: none;
+    color: inherit;
+    border-radius: 999px;
+    cursor: pointer;
+  }
+  .capture-dock-btn:active {
+    transform: scale(0.94);
+  }
+  .capture-dock-div {
+    width: 1px;
+    height: 22px;
+    background: currentColor;
+    opacity: 0.35;
+  }
+}
+
+@keyframes sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: none;
+  }
+}
+
+@keyframes sheet-out {
+  from {
+    transform: none;
+  }
+  to {
+    transform: translateY(100%);
+  }
+}
+
+/* Entrada de sheet sobe de baixo (no lugar do pop-in desktop), so com movimento
+   permitido e em tela estreita. */
+@media (max-width: 640px) and (prefers-reduced-motion: no-preference) {
+  .modal-card,
+  .conflict-sheet,
+  .chapter-sheet {
+    animation: sheet-in 220ms var(--dy-motion-ease);
+  }
+}
