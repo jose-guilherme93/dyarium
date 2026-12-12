@@ -17,11 +17,12 @@
  */
 
 import { adminApiUrl } from "../lib/apiBase";
+import { Capacitor } from "@capacitor/core";
+import { Browser } from "@capacitor/browser";
 import { DRIVE_SCOPE } from "./drive";
 import { googleClientId, type DriveToken } from "./google";
 
-const AUTH_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth";
-export const AUTH_SESSION_KEY = "dyarium.auth.session";
+const AUTH_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth";export const AUTH_SESSION_KEY = "dyarium.auth.session";
 export const AUTH_VERIFIER_KEY = "dyarium.auth.verifier";
 export const AUTH_STATE_KEY = "dyarium.auth.state";
 export const AUTH_STATE_AT_KEY = "dyarium.auth.state.at";
@@ -102,9 +103,21 @@ export function hasAuthReturn(): boolean {
  * `prompt=consent` e o que garante o refresh token na primeira vez; depois o
  * Worker renova sozinho.
  */
-export async function startAuthLogin(
-  nav: (url: string) => void = (url) => window.location.assign(url),
-): Promise<void> {
+/**
+ * Abre o URL de login. No app (Capacitor) abre no navegador do sistema (Custom
+ * Tab), porque o Google recusa OAuth dentro de WebView; o retorno
+ * (https://<host>/?code=...) volta ao WebView por App Link (MainActivity). No
+ * navegador e a navegacao normal da aba.
+ */
+function abrirLogin(url: string): void {
+  if (Capacitor.isNativePlatform()) {
+    void Browser.open({ url });
+    return;
+  }
+  window.location.assign(url);
+}
+
+export async function startAuthLogin(nav: (url: string) => void = abrirLogin): Promise<void> {
   const clientId = googleClientId();
   if (!clientId) throw new Error("falta configurar VITE_GOOGLE_CLIENT_ID");
   const verifier = aleatorio(64);
