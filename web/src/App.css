@@ -8197,6 +8197,26 @@
   }
 }
 
+@keyframes pop-out {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.985);
+  }
+}
+
+@keyframes fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   /* A coluna recolhida do menu desliza em vez de pular. */
   .app {
@@ -8240,6 +8260,21 @@
   .note-aside--closing {
     animation: aside-out 150ms ease-in forwards;
     pointer-events: none;
+  }
+
+  /* Saidas simetricas: o menu e os dialogos recolhem em vez de sumir a meio
+     caminho. Os componentes marcam a classe `--closing` e adiam o desmonte. */
+  .context-menu--closing {
+    animation: pop-out 130ms ease-in forwards;
+    pointer-events: none;
+  }
+
+  .modal-backdrop--closing {
+    animation: fade-out 140ms ease-in forwards;
+  }
+
+  .modal-card--closing {
+    animation: pop-out 140ms cubic-bezier(0.4, 0, 1, 1) forwards;
   }
 }
 

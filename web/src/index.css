@@ -113,6 +113,14 @@
 
 * {
   box-sizing: border-box;
+  /* WebView Android pinta uma caixa azul a cada toque por padrao; e o principal
+     sinal de "isso e um site". Some com um toque transparente. */
+  -webkit-tap-highlight-color: transparent;
+}
+
+html {
+  /* Sem o bounce/pull-to-refresh do navegador nas bordas: rolagem vira a do app. */
+  overscroll-behavior: none;
 }
 
 html,
@@ -132,6 +140,9 @@ body {
   font-optical-sizing: auto;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  /* Sem o atraso de duplo-toque nem zoom acidental ao tocar: resposta imediata
+     de app. Pinch-zoom continua. */
+  touch-action: manipulation;
 }
 
 h1,

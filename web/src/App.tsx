@@ -17,6 +17,7 @@ import { renewWithRetry } from "./lib/renewal";
 import { vaultStatus } from "./lib/vaultStatus";
 import { EpubError, epubTitleFromFilename, parseEpub } from "./lib/epub";
 import { importEpubAsBook } from "./lib/epubImport";
+import { useDeferredUnmount } from "./ui/motion";
 
 /**
  * O laboratorio (inferencia no navegador) carrega o onnxruntime, cujo wasm
@@ -329,6 +330,7 @@ export function App() {
   /** Pagina de tag aberta; null deixa o caderno/recentes no lugar. */
   const [tagPage, setTagPage] = useState<string | null>(null);
   const [helpOpen, setHelpOpen] = useState(false);
+  const { mounted: helpMounted, closing: helpClosing } = useDeferredUnmount(helpOpen);
   const [settingsTab, setSettingsTab] = useState<
     "transcricao" | "analise" | "projetos" | "autor" | "cofre" | "dados"
   >("analise");
@@ -2216,14 +2218,14 @@ export function App() {
         />
       )}
 
-      {helpOpen ? (
+      {helpMounted ? (
         <div
-          className="modal-backdrop"
+          className={helpClosing ? "modal-backdrop modal-backdrop--closing" : "modal-backdrop"}
           role="presentation"
           onMouseDown={() => setHelpOpen(false)}
         >
           <div
-            className="modal-card"
+            className={helpClosing ? "modal-card modal-card--closing" : "modal-card"}
             role="dialog"
             aria-modal="true"
             aria-label="Atalhos"
