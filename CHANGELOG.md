@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.20.0](https://github.com/jose-guilherme93/dyarium/compare/v0.19.0...v0.20.0) (2026-12-12)
+
+
+### Features
+
+* **shell:** cliente Android Capacitor com gravacao nativa e auto-update ([c2fe11a](https://github.com/jose-guilherme93/dyarium/commit/c2fe11ae4f4260bd60a112415dad78e27c1ad17d))
+* **web:** cara de app em WebView (sem caixa azul, sem delay, saidas animadas) ([84b62b0](https://github.com/jose-guilherme93/dyarium/commit/84b62b04c882f364669d5b38eac4c3c5de4ec525))
+* **web:** Recorder usa gravacao nativa do Capacitor ([1bd2492](https://github.com/jose-guilherme93/dyarium/commit/1bd24926fa60e2c9aaa680844a359c353f851ec6))
+
 ## [0.19.0](https://github.com/jose-guilherme93/dyarium/compare/v0.18.1...v0.19.0) (2026-12-11)
 
 
