@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.21.0](https://github.com/jose-guilherme93/dyarium/compare/v0.20.0...v0.21.0) (2026-12-12)
+
+
+### Features
+
+* **shell:** recebe o retorno do login por App Link e entrega ao WebView ([52b4e24](https://github.com/jose-guilherme93/dyarium/commit/52b4e247a5a3d9405b3269da03305824d8518c9c))
+* **web:** login do Google abre em aba do sistema no app ([d2e85e7](https://github.com/jose-guilherme93/dyarium/commit/d2e85e738078db8b5497fa9be72ef5380020c0d6))
+
 ## [0.20.0](https://github.com/jose-guilherme93/dyarium/compare/v0.19.0...v0.20.0) (2026-12-12)
 
 
