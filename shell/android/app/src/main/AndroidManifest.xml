@@ -22,6 +22,16 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!-- App Link: recebe o retorno do login que o Custom Tab devolve em
+                 https://<host>/?code=... . autoVerify confere o assetlinks.json
+                 hospedado no proprio servidor (na raiz/.well-known/). -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="${authHost}" />
+            </intent-filter>
+
         </activity>
 
         <provider

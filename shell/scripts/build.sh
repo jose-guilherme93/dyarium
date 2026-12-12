@@ -28,6 +28,12 @@ die() { printf '%s\n' "$*" >&2; exit 1; }
 [ -d "$SDK" ] || die "Android SDK ausente em $SDK"
 : "${DYARIUM_URL:?defina DYARIUM_URL (o endereco https do servidor)}"
 
+# Host do servidor para o App Link de retorno do login (derivado da URL; nunca
+# fica um dominio real no repositorio, so no build).
+DYARIUM_AUTH_HOST="${DYARIUM_URL#*://}"
+DYARIUM_AUTH_HOST="${DYARIUM_AUTH_HOST%%/*}"
+export DYARIUM_AUTH_HOST
+
 # Release: traz a keystore de producao (fica fora do repositorio). Nao imprime
 # os valores; so exporta o ambiente que o gradle le.
 if [ "$PROFILE" = "release" ] && [ -f "$HOME/.config/dyarium/android-signing.env" ]; then

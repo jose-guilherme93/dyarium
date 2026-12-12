@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@capacitor/android": "^8.7.1",
+    "@capacitor/browser": "^8.0.5",
     "@capacitor/core": "^8.7.1",
     "@capacitor/filesystem": "^8.1.6"
   },

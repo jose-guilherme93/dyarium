@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.dyarium.shell",
+      "sha256_cert_fingerprints": [
+        "4B:C1:AF:D3:77:7F:6D:00:1B:37:5C:B1:BB:68:15:82:6E:43:DF:BF:EF:5E:DC:BF:E0:B5:0F:40:BA:86:FC:CA"
+      ]
+    }
+  }
+]

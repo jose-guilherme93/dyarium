@@ -1,5 +1,6 @@
 package com.dyarium.shell;
 
+import android.content.Intent;
 import android.os.Bundle;
 import android.webkit.WebView;
 
@@ -24,6 +25,39 @@ public class MainActivity extends BridgeActivity {
                 webView.getSettings().setUserAgentString(ua.replace("; wv)", ""));
             }
         }
+
+        // Retorno do login que chegou antes do bridge existir (app fechado).
+        handleAuthReturn(getIntent());
+    }
+
+    @Override
+    public void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        // O App Link do host do site entrega o retorno aqui com o app vivo.
+        handleAuthReturn(intent);
+    }
+
+    /**
+     * Quando o Custom Tab do Google devolve o redirect do site
+     * (https://<host>/?code=...&state=...), o Android entrega essa URL ao app
+     * via App Link. Carregar a URL no proprio WebView reativa o fluxo do web,
+     * que le code/state e troca no Worker com o verifier guardado em
+     * localStorage. Assim o app nao precisa de client Android nem de trocar o
+     * Worker: o redirect continua https da mesma origem.
+     */
+    private void handleAuthReturn(Intent intent) {
+        if (intent == null) return;
+        String url = intent.getDataString();
+        if (url == null) return;
+        // So o retorno de OAuth (code ou error). Qualquer outro App Link segue
+        // para o roteamento normal do web na proxima iteracao.
+        if (!url.contains("code=") && !url.contains("error=")) return;
+        WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+        if (webView == null) return;
+        // O intent-filter so deixa entrar link do host do servidor (regra 3 do
+        // manifesto); nao precisamos revalidar aqui.
+        webView.loadUrl(url);
     }
 
     @Override
