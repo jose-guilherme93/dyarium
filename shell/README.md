@@ -16,6 +16,27 @@ quando atingir paridade; `mobile/` fica legacy no caminho.
 - **Capacitor 8**, porque o SDK instalado na VPS e o android-36 (o Capacitor 9
   exige android-37).
 
+## Login do Google (deep link)
+
+O Google recusa OAuth dentro de WebView. O fluxo no app:
+
+1. O web (`local/authSession.ts`) detecta `Capacitor.isNativePlatform()` e abre
+   a tela do Google num **Custom Tab** (`@capacitor/browser`), com o MESMO
+   `redirect_uri` do site (`https://<host>/`): nada muda no Worker.
+2. O Google redireciona para `https://<host>/?code=...`; o **App Link** entrega a
+   URL ao `MainActivity` (`onNewIntent`), que faz `loadUrl` no proprio WebView.
+3. O web le `code`/`state`, confere o `state` guardado e troca no Worker.
+
+Pre-requisitos (fora do codigo):
+
+- `web/public/.well-known/assetlinks.json` precisa estar servido no host com o
+  pacote `com.dyarium.shell` e a SHA-256 da keystore de release (ja incluido;
+  deploya junto com o site). Sem ele, o retorno cai no navegador em vez do app.
+- O `intent-filter` do App Link usa `${authHost}`, injetado no build a partir de
+  `DYARIUM_URL` (o host real nunca fica no repositorio).
+- Consequencia: o shell passa a reivindicar os links de `<host>` (App Links
+  verificados). E o esperado para "o app e o cliente", mas vale saber.
+
 ## Build
 
 ```bash
