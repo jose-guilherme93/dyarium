@@ -1,0 +1,20 @@
+{
+  "name": "dyarium-shell",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Cliente Android Capacitor do dyarium: um WebView que carrega o dashboard (origem do Go, mesma origem da API).",
+  "scripts": {
+    "sync": "cap sync android",
+    "android": "cap open android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^8.7.1",
+    "@capacitor/core": "^8.7.1",
+    "@capacitor/filesystem": "^8.1.6"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.7.1",
+    "typescript": "^7.0.2"
+  }
+}

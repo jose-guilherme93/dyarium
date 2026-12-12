@@ -1,0 +1,44 @@
+# dyarium-shell
+
+Cliente Android do dyarium via Capacitor: um WebView que carrega o dashboard
+web na mesma origem da API (o binario Go). Substitui o app Expo (`mobile/`)
+quando atingir paridade; `mobile/` fica legacy no caminho.
+
+## Decisao de desenho
+
+- **Um cliente so.** O app e o dashboard eram duas interfaces do mesmo produto.
+  O shell usa a interface web dentro de um WebView; a unica camada nativa que
+  sobrevive e a que o WebView nao cobre (gravacao com tela apagada, share
+  target, notificacoes, auto-update).
+- **Origem remota, mesma origem.** `DYARIUM_URL` aponta para o servidor Go;
+  todas as chamadas `/api/v1` do dashboard continuam relativas e funcionam sem
+  mudanca. Nao ha dominio/IP no repositorio (regra de seguranca).
+- **Capacitor 8**, porque o SDK instalado na VPS e o android-36 (o Capacitor 9
+  exige android-37).
+
+## Build
+
+```bash
+# release (keystore de debug; so para smoke)
+DYARIUM_URL=https://<host> scripts/build.sh --profile debug
+
+# release assinado (mesmas variaveis de keystore do scripts/android-build.sh)
+DYARIUM_URL=https://<host> ANDROID_VERSION_CODE=1 scripts/build.sh --profile release
+```
+
+O build respeita os tetos de RAM da VPS (mesmo padrao do
+`scripts/android-build.sh`): 1 worker, `-Xmx2048m`, cgroup se disponivel.
+
+## Fases
+
+1. Shell + APK abrindo o dashboard (esta fase).
+2. Camada nativa minima: gravacao em foreground, share target, notificacoes.
+3. Offline-first no web: outbox + upload retomavel.
+4. ASR/LLM offline: `VITE_ORT=1` + worker local.
+5. Auto-update (canal GitHub release).
+
+## Nao commitado
+
+- `android/` e gerado por `cap add android` e versionado (padrao Capacitor,
+  diferente do Expo/CNG em `mobile/`). Nao edite a mao o que `cap sync` regera.
+- `server.url` nunca leva valor real; entra por `DYARIUM_URL` no build.
