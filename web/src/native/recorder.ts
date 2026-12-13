@@ -12,6 +12,16 @@ export interface DyariumRecorderPlugin {
   start(): Promise<{ value: boolean }>;
   stop(): Promise<RecordingResult>;
   isRecording(): Promise<{ value: boolean }>;
+  pause(): Promise<{ paused: boolean }>;
+  resume(): Promise<{ paused: boolean }>;
+  getElapsed(): Promise<{ elapsedMs: number }>;
+  /** Comeca a empurrar eventos "level" ({level, elapsedMs}) p/ JS a ~22fps. */
+  startMeter(): Promise<void>;
+  stopMeter(): Promise<void>;
+  addListener(
+    event: "level",
+    cb: (data: { level: number; elapsedMs: number }) => void,
+  ): Promise<{ remove: () => void }>;
 }
 
 // Registro do plugin nativo (shell/android). Em navegador comum a chamada nunca

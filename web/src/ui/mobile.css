@@ -342,3 +342,123 @@
   .ws-lrow:nth-child(7) { animation-delay: 210ms; }
   .ws-lrow:nth-child(n + 8) { animation-delay: 245ms; }
 }
+
+/* ==========================================================================
+   Tela cheia de gravacao (RecordScreen): igual ao app — timer grande em mono,
+   data, onda pelo nivel do mic, pausar e parar. Overlay acima de tudo.
+   ========================================================================== */
+.record-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: flex;
+  flex-direction: column;
+  background: var(--color-bg);
+  color: var(--color-text);
+  padding: calc(env(safe-area-inset-top) + 8px) env(safe-area-inset-right)
+    calc(env(safe-area-inset-bottom) + 8px) env(safe-area-inset-left);
+  animation: sheet-in 220ms var(--dy-motion-ease);
+}
+
+.record-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 16px;
+}
+
+.record-x {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  background: none;
+  color: var(--color-muted);
+  cursor: pointer;
+}
+
+.record-label {
+  color: var(--color-muted);
+  font-size: 14px;
+}
+
+.record-top-spacer {
+  flex: 1;
+}
+
+.record-center {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 0 20px;
+  min-height: 0;
+}
+
+.record-timer {
+  font-family: var(--dy-font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 48px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.record-date {
+  font-family: var(--dy-font-mono);
+  font-size: 12px;
+  color: var(--color-muted);
+}
+
+.record-wave {
+  width: 100%;
+  max-width: 560px;
+  height: 140px;
+}
+
+.record-error {
+  color: var(--color-danger);
+  font-size: 13px;
+  text-align: center;
+}
+
+.record-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 28px 0 12px;
+}
+
+.record-pause {
+  width: 64px;
+  height: 64px;
+  border-radius: 999px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-2);
+  color: var(--color-text);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: transform var(--dy-motion-fast) var(--dy-motion-ease);
+}
+
+.record-stop {
+  width: 78px;
+  height: 78px;
+  margin-left: 28px;
+  border-radius: 999px;
+  border: 0;
+  background: var(--color-danger);
+  color: var(--color-bg);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: transform var(--dy-motion-fast) var(--dy-motion-ease);
+}
+
+.record-pause:active,
+.record-stop:active {
+  transform: scale(0.94);
+}

@@ -86,7 +86,7 @@ import { WritingView } from "./views/WritingView";
 import { BookView } from "./views/BookView";
 import type { ChapterKind, EntityKind, Entry, Notebook, ServerEvent } from "./types";
 import { WorkspaceTree } from "./components/WorkspaceTree";
-import { Recorder } from "./components/Recorder";
+import { RecordScreen } from "./components/RecordScreen";
 import { WorkspacePage, type WorkspaceScope } from "./views/WorkspacePage";
 import { useWorkspaceIndex } from "./lib/useWorkspaceIndex";
 import "./App.css";
@@ -1870,28 +1870,13 @@ export function App() {
         </div>
       ) : null}
       {captureOpen ? (
-        <div
-          className="modal-backdrop capture-backdrop"
-          role="presentation"
-          onMouseDown={() => setCaptureOpen(false)}
-        >
-          <div
-            className="modal-card"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Nova gravação"
-            onMouseDown={(e) => e.stopPropagation()}
-          >
-            <h2 className="modal-title">Nova gravação</h2>
-            <Recorder
-              autoStart
-              onUploaded={(id) => {
-                setCaptureOpen(false);
-                openNote(id);
-              }}
-            />
-          </div>
-        </div>
+        <RecordScreen
+          onDone={(id) => {
+            setCaptureOpen(false);
+            openNote(id);
+          }}
+          onClose={() => setCaptureOpen(false)}
+        />
       ) : null}
       {navOpen && (
         <button
