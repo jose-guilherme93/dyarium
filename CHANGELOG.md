@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.22.0](https://github.com/jose-guilherme93/dyarium/compare/v0.21.0...v0.22.0) (2026-12-12)
+
+
+### Features
+
+* **web:** dock de captura e lista em cartao no celular ([444ca9f](https://github.com/jose-guilherme93/dyarium/commit/444ca9f31345efbaa533a5f2e30d2408e7312413))
+
+
+### Bug Fixes
+
+* **shell:** auto-update mostra dialog em tela, nao so notificacao ([ccdf6c5](https://github.com/jose-guilherme93/dyarium/commit/ccdf6c5c9fb8d848f7630de995fb9decc77aa6f7))
+
 ## [0.21.0](https://github.com/jose-guilherme93/dyarium/compare/v0.20.0...v0.21.0) (2026-12-12)
 
 
