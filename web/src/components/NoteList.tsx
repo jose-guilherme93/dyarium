@@ -16,7 +16,7 @@ function readNoteOrder(): NoteOrder {
   }
 }
 import { normalizeSearch } from "../lib/search";
-import { formatShortDateTime } from "../lib/format";
+import { formatShortDateTime, formatDuration } from "../lib/format";
 import { tagColor } from "../lib/tags";
 import { noteTitle } from "../lib/noteTitle";
 import { plainPreview } from "../lib/notePreview";
@@ -466,6 +466,12 @@ export function NoteList({
                   <span className="note-row-failed">falhou</span>
                 )}
                 <span className="note-row-date">{formatShortDateTime(noteDate(entry))}</span>
+                {entry.duration_seconds > 0 ? (
+                  <span className="note-row-aud">
+                    <Icon name="mic" size={11} />
+                    {formatDuration(entry.duration_seconds)}
+                  </span>
+                ) : null}
                 {unsynced && (
                   <Icon name="cloud-off" size={12} className="note-row-sync--off" label="sem envio" />
                 )}

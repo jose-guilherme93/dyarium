@@ -316,4 +316,67 @@ describe("WorkspacePage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Nova nota" }));
     expect(props.onNewNote).toHaveBeenCalled();
   });
+
+  it("no telefone o cartao mostra data, duracao, estado e progresso", () => {
+    setup({
+      compact: true,
+      entries: [
+        entry("n1", "Gravação da manhã", "2026-12-13T07:41:00", {
+          duration_seconds: 252,
+          tags: ["mudança", "orçamento"],
+          preview: "Fechei com a Marina.",
+        }),
+        entry("n2", "Call com a imobiliária", "2026-12-12T19:02:00", {
+          duration_seconds: 65,
+        }),
+      ],
+      failures: { n2: "falhou" },
+      progress: { n1: { stage: "transcribing", done: 64, total: 100 } },
+    });
+
+    // Sem o cabecalho da pagina: a barra do app diz o escopo.
+    expect(screen.queryByRole("textbox", { name: "Título do caderno" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Tabela" })).not.toBeInTheDocument();
+
+    const cartao = screen.getByRole("button", { name: "Abrir Gravação da manhã" }).closest(".ws-lrow")!;
+    expect(cartao.querySelector(".ws-row-when")).toHaveTextContent("07:41");
+    expect(cartao.querySelector(".ws-row-aud")).toHaveTextContent("4:12");
+    expect(cartao.querySelector(".ws-row-pct")).toHaveTextContent("64%");
+    expect(cartao.querySelector(".ws-row-foot .ws-mark--run")).not.toBeNull();
+    expect(cartao.querySelectorAll(".ws-row-foot .ws-chip")).toHaveLength(2);
+
+    const falhou = screen.getByRole("button", { name: "Abrir Call com a imobiliária" }).closest(".ws-lrow")!;
+    expect(falhou.querySelector(".ws-row-foot .ws-mark--failed")).not.toBeNull();
+  });
+
+  it("a folha de filtros ordena, alterna arquivadas e troca a visao", async () => {
+    const props = setup({ compact: true, mobileSheet: "filters", onMobileState: vi.fn() });
+
+    const folha = await screen.findByRole("dialog", { name: "Filtrar" });
+    fireEvent.click(within(folha).getByRole("button", { name: "Maior duração" }));
+    await waitFor(() =>
+      expect(props.onMobileState).toHaveBeenLastCalledWith(
+        expect.objectContaining({ order: "duracao" }),
+      ),
+    );
+
+    fireEvent.click(within(folha).getByRole("switch", { name: "Arquivadas" }));
+    await waitFor(() =>
+      expect(within(folha).getByRole("switch", { name: "Arquivadas" })).toHaveAttribute(
+        "aria-checked",
+        "true",
+      ),
+    );
+  });
+
+  it("a folha de tags filtra pelo toque", async () => {
+    const props = setup({ compact: true, mobileSheet: "tags", onMobileState: vi.fn() });
+    const folha = await screen.findByRole("dialog", { name: "Tags" });
+    fireEvent.click(within(folha).getByRole("button", { name: /produto/ }));
+    await waitFor(() =>
+      expect(props.onMobileState).toHaveBeenLastCalledWith(
+        expect.objectContaining({ tags: 1 }),
+      ),
+    );
+  });
 });
