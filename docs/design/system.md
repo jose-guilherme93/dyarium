@@ -114,7 +114,9 @@ da tela (`.workspace-stack`); barra superior, abas e dock ficam parados. A troca
 é de 240 ms, curva `cubic-bezier(0.2, 0, 0, 1)`, e sem a API (ou com
 `prefers-reduced-motion`) a tela troca direto. O helper é `web/src/ui/navigate.ts`
 e a direção vem do gesto: abrir nota, capítulo ou visão é `forward`; recentes,
-caderno, tag e voltar é `back`.
+caderno, tag e voltar é `back`. As abas do rodapé usam `forward` ao entrar numa
+visão (a nova tela vem da direita) e `back` ao voltar para Recentes; a troca de
+aba de nota também é `forward`, e fechar a aba ativa é `back`.
 
 ## Onda
 
@@ -203,7 +205,7 @@ Histórico) são cartões `surface-alt` com borda de 1px, raio 7 e 8 de respiro.
 
 ### Folha (`Sheet`)
 
-Abaixo de 640 px todo menu ancorado vira folha inferior. No desktop nada muda: o
+Abaixo de 900 px (o layout compacto) todo menu ancorado vira folha inferior. No desktop nada muda: o
 popover continua preso ao gatilho.
 
 - Casca única em `web/src/ui/Sheet.tsx`; o painel mantém as classes do popover
@@ -219,6 +221,9 @@ popover continua preso ao gatilho.
   (`useDeferredUnmount`, 160 ms). Com `prefers-reduced-motion` não há animação.
 - A folha é o único lugar onde a linha cresce para 44 de toque sem mudar o texto:
   rótulo de uma a três palavras, sem parágrafo explicativo.
+- Exceção conhecida: os menus da BlockNote (`.bn-*-menu`) fazem parte do DOM da
+  biblioteca e continuam ancorados no editor. Não são folhas; mexer neles exige
+  CSS próprio da biblioteca e fica fora desta camada.
 
 ### Chip
 

@@ -1329,240 +1329,8 @@ export function NoteEditor({
     </>
   );
 
-  return (
-    <div
-      className={`note note-font--${font}${fullWidth ? " note--wide" : ""}${asideOpen ? " note--aside-open" : ""}`}
-    >
-      <div className="note-main">
-        {/* Barra de edicao: estado da gravacao a esquerda, acoes a direita.
-            Fica logo abaixo da barra do app e nao muda de altura quando o
-            painel abre ou fecha. */}
-        <header className="note-editbar">
-          <span
-            className="note-save"
-            data-state={saveState}
-            aria-live="polite"
-          >
-            {saving === "saving" ? (
-              <>
-                <UiIcon name="cloud" size={12} label="salvando" />
-                <span>salvando</span>
-              </>
-            ) : savedAt ? (
-              <>
-                <span className="note-save-dot" aria-hidden="true" />
-                <span>{saveLabel}</span>
-              </>
-            ) : null}
-          </span>
-          <div className="note-head-actions">
-            <button
-              type="button"
-              className="icon-button editbar-btn"
-              onClick={() => notesRef.current?.addImage()}
-              aria-label="Anexar imagem"
-              title="Anexar imagem"
-            >
-              <ImageIcon size={14} />
-              <span className="editbar-label">Imagem</span>
-            </button>
-            <button
-              type="button"
-              className="icon-button editbar-btn"
-              onClick={() => notesRef.current?.openLink()}
-              aria-label="Link para nota"
-              title="Link para nota"
-            >
-              <LinkIcon size={14} />
-              <span className="editbar-label">Link</span>
-            </button>
-            <button
-              type="button"
-              className="icon-button editbar-btn"
-              onClick={() => notesRef.current?.addAudio()}
-              aria-label="Enviar áudio"
-              title="Enviar áudio"
-            >
-              <MicIcon size={14} />
-              <span className="editbar-label">Áudio</span>
-            </button>
-            <span className="head-sep" aria-hidden />
-            <button
-              type="button"
-              className={rawOpen ? "icon-button editbar-btn icon-button--active" : "icon-button editbar-btn"}
-              onClick={toggleRaw}
-              aria-pressed={rawOpen}
-              aria-label={rawOpen ? "Ver nota formatada" : "Ver markdown"}
-              title={rawOpen ? "Ver nota formatada" : "Ver markdown"}
-            >
-              <CodeIcon size={14} />
-              <span className="editbar-label">Markdown</span>
-            </button>
-            <button
-              type="button"
-              className={asideOpen ? "icon-button editbar-btn icon-button--active" : "icon-button editbar-btn"}
-              onClick={() => setAsideOpen((value) => !value)}
-              aria-pressed={asideOpen}
-              aria-label={asideOpen ? "Fechar propriedades" : "Abrir propriedades"}
-              title="Propriedades e insights"
-            >
-              <SparkIcon size={14} />
-              <span className="editbar-label">Propriedades</span>
-            </button>
-            <div className="note-options">
-              <button
-                type="button"
-                className="icon-button"
-                onClick={() => setOptionsOpen((value) => !value)}
-                aria-label="Mais opções da nota"
-                aria-expanded={optionsOpen}
-                title="Mais opções"
-              >
-                <MoreIcon size={16} />
-              </button>
-              {narrow ? (
-                <Sheet
-                  open={optionsOpen}
-                  label="Opções da nota"
-                  onClose={() => setOptionsOpen(false)}
-                >
-                  <div className="menu note-menu" role="menu">
-                    {noteOptions}
-                  </div>
-                </Sheet>
-              ) : optionsOpen ? (
-                <>
-                  <div className="menu-backdrop" onClick={() => setOptionsOpen(false)} />
-                  <div className="menu" role="menu">
-                    {noteOptions}
-                  </div>
-                </>
-              ) : null}
-            </div>
-          </div>
-        </header>
-
-        <div
-          className="note-doc"
-          ref={docRef}
-          onScroll={(event) => {
-            viewStateRef.current.scrollTop = event.currentTarget.scrollTop;
-            patchNoteViewState(entryId, { scrollTop: event.currentTarget.scrollTop });
-          }}
-        >
-        <textarea
-          ref={titleRef}
-          className="note-title"
-          rows={1}
-          value={title}
-          onChange={(event) => {
-            titleDirtyRef.current = true;
-            setTitle(event.target.value);
-            saveTitleDraft(entryId, event.target.value);
-            setSaving("saving");
-            setSavedAt(null);
-            if (titleSaveTimer.current !== null) {
-              window.clearTimeout(titleSaveTimer.current);
-            }
-            // O titulo tambem entra no autosave; sair da nota ou fechar a aba
-            // continua gravando na hora.
-            titleSaveTimer.current = window.setTimeout(() => {
-              titleSaveTimer.current = null;
-              void saveTitleRef.current();
-            }, 600);
-          }}
-          onBlur={() => {
-            if (titleSaveTimer.current !== null) {
-              window.clearTimeout(titleSaveTimer.current);
-              titleSaveTimer.current = null;
-            }
-            void saveTitle();
-          }}
-          placeholder="Sem título"
-          aria-label="Título da nota"
-        />
-
-        <p className="note-byline">
-          <span>{formatDateTime(entry.recorded_at ?? entry.created_at)}</span>
-          <span className={status === "failed" ? "note-status note-status--failed" : "note-status"}>
-            {deviceState.status === "running" ? "Transcrevendo no aparelho" : statusLabel(status)}
-          </span>
-          {entry.archived && <span className="note-archived">Arquivada</span>}
-          {entry.duration_seconds > 0 && <span>{formatDuration(entry.duration_seconds)}</span>}
-        </p>
-
-        {failureReason && <div className="banner banner--error">Falha: {failureReason}</div>}
-        {error && <p className="error">{error}</p>}
-
-        {/* Audios sem marcador no corpo (notas antigas e os enviados por aqui)
-            ficam na pilha do topo. */}
-        {stackAudios.length > 0 ? (
-          <div className="audio-stack">
-            {stackAudios.map((audio) => (
-              <AudioTrack
-                key={audio.id}
-                audio={audio}
-                entryId={entry.id}
-                initialExpanded={expandedAudios.includes(audio.id)}
-                initialTime={viewStateRef.current.audioTimes[audio.id] ?? 0}
-                onExpandedChange={(expanded) => {
-                  setExpandedAudios((current) =>
-                    expanded
-                      ? current.includes(audio.id) ? current : [...current, audio.id]
-                      : current.filter((id) => id !== audio.id),
-                  );
-                }}
-                onDelete={() => void deleteAudio(audio.id)}
-              />
-            ))}
-          </div>
-        ) : null}
-
-        <div className="note-body">
-          {bodyLoaded ? (
-            rawOpen ? (
-              <div className="note-raw">
-                <textarea
-                  className="note-raw-area"
-                  value={rawMarkdown}
-                  spellCheck={false}
-                  onChange={(event) => handleBodyChange(event.target.value)}
-                  aria-label="Markdown da nota"
-                />
-              </div>
-            ) : (
-              <NotesEditor
-                key={editorEpoch}
-                ref={notesRef}
-                entryId={entry.id}
-                initialContent={initialBody}
-                audios={audioMap}
-                onChange={handleBodyChange}
-                onMediaAdded={() => {
-                  void loadLight();
-                  onChanged();
-                }}
-                onOpenEntry={onOpenEntry}
-                onDeleteAudio={(id) => void deleteAudio(id)}
-              />
-            )
-          ) : bodyError ? (
-            <div className="note-body-error">
-              <p className="error">{bodyError}</p>
-              <button type="button" className="button button--ghost" onClick={() => void loadFull()}>
-                Tentar novamente
-              </button>
-            </div>
-          ) : null}
-        </div>
-        </div>
-      </div>
-
-      {asideMounted && (
-        <aside
-          className={asideOpen ? "note-aside" : "note-aside note-aside--closing"}
-          aria-label="Propriedades"
-        >
+  const asideContent = (
+    <>
           <header className="aside-head">
             <h2 className="aside-head-title">Propriedades</h2>
             <button
@@ -1960,8 +1728,258 @@ export function NoteEditor({
               </button>
             )}
           </section>
-        </aside>
-      )}
+    </>
+  );
+
+  return (
+    <div
+      className={`note note-font--${font}${fullWidth ? " note--wide" : ""}${asideOpen ? " note--aside-open" : ""}`}
+    >
+      <div className="note-main">
+        {/* Barra de edicao: estado da gravacao a esquerda, acoes a direita.
+            Fica logo abaixo da barra do app e nao muda de altura quando o
+            painel abre ou fecha. */}
+        <header className="note-editbar">
+          <span
+            className="note-save"
+            data-state={saveState}
+            aria-live="polite"
+          >
+            {saving === "saving" ? (
+              <>
+                <UiIcon name="cloud" size={12} label="salvando" />
+                <span>salvando</span>
+              </>
+            ) : savedAt ? (
+              <>
+                <span className="note-save-dot" aria-hidden="true" />
+                <span>{saveLabel}</span>
+              </>
+            ) : null}
+          </span>
+          <div className="note-head-actions">
+            <button
+              type="button"
+              className="icon-button editbar-btn"
+              onClick={() => notesRef.current?.addImage()}
+              aria-label="Anexar imagem"
+              title="Anexar imagem"
+            >
+              <ImageIcon size={14} />
+              <span className="editbar-label">Imagem</span>
+            </button>
+            <button
+              type="button"
+              className="icon-button editbar-btn"
+              onClick={() => notesRef.current?.openLink()}
+              aria-label="Link para nota"
+              title="Link para nota"
+            >
+              <LinkIcon size={14} />
+              <span className="editbar-label">Link</span>
+            </button>
+            <button
+              type="button"
+              className="icon-button editbar-btn"
+              onClick={() => notesRef.current?.addAudio()}
+              aria-label="Enviar áudio"
+              title="Enviar áudio"
+            >
+              <MicIcon size={14} />
+              <span className="editbar-label">Áudio</span>
+            </button>
+            <span className="head-sep" aria-hidden />
+            <button
+              type="button"
+              className={rawOpen ? "icon-button editbar-btn icon-button--active" : "icon-button editbar-btn"}
+              onClick={toggleRaw}
+              aria-pressed={rawOpen}
+              aria-label={rawOpen ? "Ver nota formatada" : "Ver markdown"}
+              title={rawOpen ? "Ver nota formatada" : "Ver markdown"}
+            >
+              <CodeIcon size={14} />
+              <span className="editbar-label">Markdown</span>
+            </button>
+            <button
+              type="button"
+              className={asideOpen ? "icon-button editbar-btn icon-button--active" : "icon-button editbar-btn"}
+              onClick={() => setAsideOpen((value) => !value)}
+              aria-pressed={asideOpen}
+              aria-label={asideOpen ? "Fechar propriedades" : "Abrir propriedades"}
+              title="Propriedades e insights"
+            >
+              <SparkIcon size={14} />
+              <span className="editbar-label">Propriedades</span>
+            </button>
+            <div className="note-options">
+              <button
+                type="button"
+                className="icon-button"
+                onClick={() => setOptionsOpen((value) => !value)}
+                aria-label="Mais opções da nota"
+                aria-expanded={optionsOpen}
+                title="Mais opções"
+              >
+                <MoreIcon size={16} />
+              </button>
+              {narrow ? (
+                <Sheet
+                  open={optionsOpen}
+                  label="Opções da nota"
+                  onClose={() => setOptionsOpen(false)}
+                >
+                  <div className="menu note-menu" role="menu">
+                    {noteOptions}
+                  </div>
+                </Sheet>
+              ) : optionsOpen ? (
+                <>
+                  <div className="menu-backdrop" onClick={() => setOptionsOpen(false)} />
+                  <div className="menu" role="menu">
+                    {noteOptions}
+                  </div>
+                </>
+              ) : null}
+            </div>
+          </div>
+        </header>
+
+        <div
+          className="note-doc"
+          ref={docRef}
+          onScroll={(event) => {
+            viewStateRef.current.scrollTop = event.currentTarget.scrollTop;
+            patchNoteViewState(entryId, { scrollTop: event.currentTarget.scrollTop });
+          }}
+        >
+        <textarea
+          ref={titleRef}
+          className="note-title"
+          rows={1}
+          value={title}
+          onChange={(event) => {
+            titleDirtyRef.current = true;
+            setTitle(event.target.value);
+            saveTitleDraft(entryId, event.target.value);
+            setSaving("saving");
+            setSavedAt(null);
+            if (titleSaveTimer.current !== null) {
+              window.clearTimeout(titleSaveTimer.current);
+            }
+            // O titulo tambem entra no autosave; sair da nota ou fechar a aba
+            // continua gravando na hora.
+            titleSaveTimer.current = window.setTimeout(() => {
+              titleSaveTimer.current = null;
+              void saveTitleRef.current();
+            }, 600);
+          }}
+          onBlur={() => {
+            if (titleSaveTimer.current !== null) {
+              window.clearTimeout(titleSaveTimer.current);
+              titleSaveTimer.current = null;
+            }
+            void saveTitle();
+          }}
+          placeholder="Sem título"
+          aria-label="Título da nota"
+        />
+
+        <p className="note-byline">
+          <span>{formatDateTime(entry.recorded_at ?? entry.created_at)}</span>
+          <span className={status === "failed" ? "note-status note-status--failed" : "note-status"}>
+            {deviceState.status === "running" ? "Transcrevendo no aparelho" : statusLabel(status)}
+          </span>
+          {entry.archived && <span className="note-archived">Arquivada</span>}
+          {entry.duration_seconds > 0 && <span>{formatDuration(entry.duration_seconds)}</span>}
+        </p>
+
+        {failureReason && <div className="banner banner--error">Falha: {failureReason}</div>}
+        {error && <p className="error">{error}</p>}
+
+        {/* Audios sem marcador no corpo (notas antigas e os enviados por aqui)
+            ficam na pilha do topo. */}
+        {stackAudios.length > 0 ? (
+          <div className="audio-stack">
+            {stackAudios.map((audio) => (
+              <AudioTrack
+                key={audio.id}
+                audio={audio}
+                entryId={entry.id}
+                initialExpanded={expandedAudios.includes(audio.id)}
+                initialTime={viewStateRef.current.audioTimes[audio.id] ?? 0}
+                onExpandedChange={(expanded) => {
+                  setExpandedAudios((current) =>
+                    expanded
+                      ? current.includes(audio.id) ? current : [...current, audio.id]
+                      : current.filter((id) => id !== audio.id),
+                  );
+                }}
+                onDelete={() => void deleteAudio(audio.id)}
+              />
+            ))}
+          </div>
+        ) : null}
+
+        <div className="note-body">
+          {bodyLoaded ? (
+            rawOpen ? (
+              <div className="note-raw">
+                <textarea
+                  className="note-raw-area"
+                  value={rawMarkdown}
+                  spellCheck={false}
+                  onChange={(event) => handleBodyChange(event.target.value)}
+                  aria-label="Markdown da nota"
+                />
+              </div>
+            ) : (
+              <NotesEditor
+                key={editorEpoch}
+                ref={notesRef}
+                entryId={entry.id}
+                initialContent={initialBody}
+                audios={audioMap}
+                onChange={handleBodyChange}
+                onMediaAdded={() => {
+                  void loadLight();
+                  onChanged();
+                }}
+                onOpenEntry={onOpenEntry}
+                onDeleteAudio={(id) => void deleteAudio(id)}
+              />
+            )
+          ) : bodyError ? (
+            <div className="note-body-error">
+              <p className="error">{bodyError}</p>
+              <button type="button" className="button button--ghost" onClick={() => void loadFull()}>
+                Tentar novamente
+              </button>
+            </div>
+          ) : null}
+        </div>
+        </div>
+      </div>
+
+      {asideMounted &&
+        (narrow ? (
+          <Sheet
+            open={asideOpen}
+            label="Propriedades"
+            onClose={() => setAsideOpen(false)}
+            className="note-aside-sheet"
+          >
+            <aside className="note-aside note-aside--in-sheet" aria-label="Propriedades">
+              {asideContent}
+            </aside>
+          </Sheet>
+        ) : (
+          <aside
+            className={asideOpen ? "note-aside" : "note-aside note-aside--closing"}
+            aria-label="Propriedades"
+          >
+            {asideContent}
+          </aside>
+        ))}
 
     </div>
   );

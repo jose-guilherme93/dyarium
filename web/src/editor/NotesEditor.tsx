@@ -14,6 +14,7 @@ import { api, uploadAttachment, uploadFile } from "../api";
 import { CloseIcon } from "../components/icons";
 import { useEscape } from "../lib/useEscape";
 import { normalizeSearch } from "../lib/search";
+import { Sheet, useNarrowScreen } from "../ui/Sheet";
 import { removeAudioBlocks } from "./audioBlocks";
 import { blocksToNoteMarkdown } from "./blocknoteMarkdown";
 import { createEditorSchema, MediaContext } from "./editorSchema";
@@ -110,6 +111,8 @@ export const NotesEditor = forwardRef<NotesEditorHandle, NotesEditorProps>(funct
   const [picker, setPicker] = useState(false);
   const [pickerEntries, setPickerEntries] = useState<Entry[]>([]);
   const [term, setTerm] = useState("");
+  // No telefone o seletor de nota sobe como folha.
+  const narrow = useNarrowScreen();
 
   useEffect(() => {
     if (!picker) {
@@ -473,7 +476,8 @@ export const NotesEditor = forwardRef<NotesEditorHandle, NotesEditorProps>(funct
     );
   };
 
-  useEscape(picker, () => {
+  // Na folha, Escape e o veu ficam com o Sheet.
+  useEscape(picker && !narrow, () => {
     setPicker(false);
     setTerm("");
   });
@@ -482,6 +486,58 @@ export const NotesEditor = forwardRef<NotesEditorHandle, NotesEditorProps>(funct
     normalizeSearch(
       `${entry.title} ${entry.original_filename ?? ""} ${entry.preview ?? ""}`,
     ).includes(normalizeSearch(term.trim())),
+  );
+
+  const pickerBody = (
+        <div className="note-picker-card">
+          <div className="note-picker-head">
+            <div>
+              <h3>Link para nota</h3>
+              <p className="muted">A nota escolhida entra como menção, com um link entre as duas.</p>
+            </div>
+            <button
+              type="button"
+              className="icon-button"
+              onClick={() => setPicker(false)}
+              aria-label="Fechar"
+              title="Fechar"
+            >
+              <CloseIcon size={15} />
+            </button>
+          </div>
+          <input
+            autoFocus
+            type="search"
+            value={term}
+            onChange={(event) => setTerm(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") setPicker(false);
+              if (event.key === "Enter" && filtered[0]) insertMention(filtered[0]);
+            }}
+            placeholder="Buscar pelo título ou pelo texto"
+            aria-label="Buscar nota para vincular"
+          />
+          <ul className="note-picker-list">
+            {filtered.length === 0 ? (
+              <li className="muted note-picker-empty">Nenhuma nota encontrada.</li>
+            ) : (
+              filtered.map((entry) => (
+                <li key={entry.id}>
+                  <button type="button" onClick={() => insertMention(entry)}>
+                    <span className="note-picker-title">
+                      {entry.title || entry.original_filename || "Nota"}
+                    </span>
+                    <span className="note-picker-meta">
+                      {new Date(entry.recorded_at ?? entry.created_at).toLocaleDateString("pt-BR")}
+                      {entry.preview ? ` · ${entry.preview}` : ""}
+                    </span>
+                  </button>
+                </li>
+              ))
+            )}
+          </ul>
+        </div>
+
   );
 
   return (
@@ -507,59 +563,21 @@ export const NotesEditor = forwardRef<NotesEditorHandle, NotesEditorProps>(funct
       <input ref={audioInput} type="file" accept="audio/*" hidden onChange={(event) => void onAudioFile(event)} />
       <input ref={imageInput} type="file" accept="image/*" hidden onChange={(event) => void onImageFile(event)} />
 
-      {picker && (
+      {narrow ? (
+        <Sheet
+          open={picker}
+          label="Link para nota"
+          onClose={() => setPicker(false)}
+          className="note-picker-sheet"
+        >
+          <div className="note-picker">{pickerBody}</div>
+        </Sheet>
+      ) : picker ? (
         <div className="note-picker" role="dialog" aria-modal="true" aria-label="Link para nota">
           <div className="note-picker-backdrop" onClick={() => setPicker(false)} />
-          <div className="note-picker-card">
-            <div className="note-picker-head">
-              <div>
-                <h3>Link para nota</h3>
-                <p className="muted">A nota escolhida entra como menção, com um link entre as duas.</p>
-              </div>
-              <button
-                type="button"
-                className="icon-button"
-                onClick={() => setPicker(false)}
-                aria-label="Fechar"
-                title="Fechar"
-              >
-                <CloseIcon size={15} />
-              </button>
-            </div>
-            <input
-              autoFocus
-              type="search"
-              value={term}
-              onChange={(event) => setTerm(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Escape") setPicker(false);
-                if (event.key === "Enter" && filtered[0]) insertMention(filtered[0]);
-              }}
-              placeholder="Buscar pelo título ou pelo texto"
-              aria-label="Buscar nota para vincular"
-            />
-            <ul className="note-picker-list">
-              {filtered.length === 0 ? (
-                <li className="muted note-picker-empty">Nenhuma nota encontrada.</li>
-              ) : (
-                filtered.map((entry) => (
-                  <li key={entry.id}>
-                    <button type="button" onClick={() => insertMention(entry)}>
-                      <span className="note-picker-title">
-                        {entry.title || entry.original_filename || "Nota"}
-                      </span>
-                      <span className="note-picker-meta">
-                        {new Date(entry.recorded_at ?? entry.created_at).toLocaleDateString("pt-BR")}
-                        {entry.preview ? ` · ${entry.preview}` : ""}
-                      </span>
-                    </button>
-                  </li>
-                ))
-              )}
-            </ul>
-          </div>
+          {pickerBody}
         </div>
-      )}
+      ) : null}
     </MediaContext.Provider>
   );
 });

@@ -743,3 +743,52 @@
   border-radius: 50%;
   background: var(--dy-primary);
 }
+
+/* ==========================================================================
+   Configuracoes no telefone: tela cheia empurrada, navegacao horizontal no topo
+   (nunca acordeao) e os menus de acao em folha. O desktop nao muda.
+   ========================================================================== */
+
+@media (max-width: 900px) {
+  .cfg-page {
+    max-width: none;
+    padding-bottom: calc(68px + env(safe-area-inset-bottom));
+  }
+
+  .cfg-head {
+    padding-top: calc(var(--dy-space-8) + env(safe-area-inset-top));
+  }
+
+  .cfg-back {
+    min-width: var(--dy-row-touch);
+    min-height: var(--dy-row-touch);
+  }
+
+  .cfg-tabs {
+    gap: var(--dy-space-2);
+    scroll-snap-type: x proximity;
+  }
+
+  .cfg-tab {
+    height: auto;
+    min-height: var(--dy-row-touch);
+    scroll-snap-align: start;
+  }
+
+  /* "..." do projeto: alvo de 44 e a mesma folha das outras linhas. */
+  .cfg-project-more {
+    display: grid;
+    place-items: center;
+    width: var(--dy-row-touch);
+    height: var(--dy-row-touch);
+    border: 0;
+    background: transparent;
+    color: var(--dy-text-muted);
+    font-size: 16px;
+    cursor: pointer;
+  }
+
+  .cfg-project-more:active {
+    background: var(--dy-surface-alt);
+  }
+}

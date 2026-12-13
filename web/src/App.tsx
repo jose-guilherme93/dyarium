@@ -73,9 +73,9 @@ import { OfflineBanner } from "./components/OfflineBanner";
 import { TagManager } from "./components/TagManager";
 import { ImportServerDialog } from "./components/ImportServerDialog";
 import { NotificationsMenu } from "./components/NotificationsMenu";
+import { ContextMenu } from "./components/ContextMenu";
 import { useToast } from "./components/Toasts";
 import { useEscape } from "./lib/useEscape";
-import { MenuIcon, PlusIcon } from "./components/icons";
 import { ALL_NOTEBOOKS, DEFAULT_NOTEBOOK_ID } from "./lib/notebooks";
 import { orderedChapters } from "./lib/books";
 import { useProjectsIndex, type ProjectsNode } from "./lib/useProjectsIndex";
@@ -330,6 +330,40 @@ export function App() {
   const importMenuRef = useRef<HTMLDivElement | null>(null);
   // No telefone os menus ancorados da barra sobem como folha inferior.
   const narrow = useNarrowScreen();
+  /**
+   * Casca do telefone: a barra tem duas linhas (escopo e acoes), as folhas
+   * substituem a gaveta e a busca expande sobre a primeira linha. O estado
+   * mora aqui porque a barra e de todas as telas de notas.
+   */
+  const [mobileSheet, setMobileSheet] = useState<
+    "notebooks" | "filters" | "tags" | "more" | "you" | "import" | "tagsAll" | null
+  >(null);
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+  const [mobileQuery, setMobileQuery] = useState("");
+  const mobileSearchRef = useRef<HTMLInputElement | null>(null);
+  /** Acoes de um caderno na folha de cadernos (renomear/apagar). */
+  const [mobileNotebookMenu, setMobileNotebookMenu] = useState<{
+    x: number;
+    y: number;
+    notebook: Notebook;
+  } | null>(null);
+  /** Preferencias que a lista informa para a barra (contagem, filtro, visao). */
+  const [mobileList, setMobileList] = useState<{
+    count: number;
+    order: "recent" | "oldest" | "az" | "duracao";
+    archived: boolean;
+    tags: number;
+    view: "lista" | "tabela" | "quadro" | "calendario";
+  }>({ count: 0, order: "recent", archived: false, tags: 0, view: "lista" });
+  // Tema escolhido no telefone; null segue o sistema, como no desktop.
+  const [themeChoice, setThemeChoice] = useState<"light" | "dark" | "amoled" | null>(() => {
+    try {
+      const saved = localStorage.getItem("dyarium.theme");
+      return saved === "light" || saved === "dark" || saved === "amoled" ? saved : null;
+    } catch {
+      return null;
+    }
+  });
   // A busca do workspace: um contador foca o campo da arvore sem depender de o
   // menu estar aberto, pelo mesmo atalho de antes (Ctrl/Cmd+K).
   const [focusSearchKey, setFocusSearchKey] = useState(0);
@@ -353,13 +387,53 @@ export function App() {
     const onKey = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
+        if (compact) {
+          // No telefone a busca expande sobre a primeira linha da barra.
+          setMobileSearchOpen(true);
+          window.setTimeout(() => mobileSearchRef.current?.focus(), 0);
+          return;
+        }
         setNavOpen(true);
         setFocusSearchKey((key) => key + 1);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [compact]);
+
+  // Tema explicito do telefone: `data-dy-theme` troca a paleta gerada. Fora do
+  // estreito o atributo sai, para o desktop continuar seguindo o sistema.
+  useEffect(() => {
+    const root = document.documentElement;
+    if (compact && themeChoice) root.dataset.dyTheme = themeChoice;
+    else delete root.dataset.dyTheme;
+    try {
+      if (themeChoice) localStorage.setItem("dyarium.theme", themeChoice);
+      else localStorage.removeItem("dyarium.theme");
+    } catch {
+      // sem storage: a escolha vale so para esta sessao
+    }
+  }, [themeChoice, compact]);
+
+  // A busca do telefone recebe o foco assim que a linha troca de papel.
+  useEffect(() => {
+    if (mobileSearchOpen) mobileSearchRef.current?.focus();
+  }, [mobileSearchOpen]);
+
+  // Sair da home fecha a busca e as folhas: nota aberta, visao ou caderno novo
+  // comecam limpos.
+  useEffect(() => {
+    setMobileSheet(null);
+    setMobileSearchOpen(false);
+    setMobileQuery("");
+  }, [openEntryId, view, activeNotebookId, tagPage]);
+
+  // Voltar para o desktop com uma folha aberta deixaria um dialogo sem casca.
+  useEffect(() => {
+    if (compact) return;
+    setMobileSheet(null);
+    setMobileSearchOpen(false);
+  }, [compact]);
 
   // Fecha o menu de importacao ao clicar fora ou com Esc, como os outros menus.
   // Na folha, o veu cuida do toque fora.
@@ -1209,26 +1283,34 @@ export function App() {
   };
 
   const selectNoteTab = (id: string) => {
-    atualizarAbas((atual) => activateTab(atual, id));
-    setTagPage(null);
-    setOpenEntryId(id);
-    lastOpenEntryRef.current = id;
-    setView("notes");
+    // Trocar de aba e uma navegacao lateral: a nova nota entra da direita,
+    // como abrir uma nota; fechar devolve pela esquerda.
+    navigate("forward", () => {
+      atualizarAbas((atual) => activateTab(atual, id));
+      setTagPage(null);
+      setOpenEntryId(id);
+      lastOpenEntryRef.current = id;
+      setView("notes");
+    });
   };
 
   /** Fecha a aba; se era a ativa, a vizinha assume (ou o inicio). */
   const closeNoteTab = (id: string) => {
-    const proximo = atualizarAbas((atual) => closeTab(atual, id));
-    if (openEntryRef.current === id) setOpenEntryId(proximo.activeId);
+    navigate("back", () => {
+      const proximo = atualizarAbas((atual) => closeTab(atual, id));
+      if (openEntryRef.current === id) setOpenEntryId(proximo.activeId);
+    });
   };
 
   /** Notas apagadas ou arquivadas levam a aba delas junto. */
   const closeTabsFor = (ids: string[]) => {
     if (ids.length === 0) return;
-    const proximo = atualizarAbas((atual) => closeTabs(atual, ids));
-    if (openEntryRef.current && ids.includes(openEntryRef.current)) {
-      setOpenEntryId(proximo.activeId);
-    }
+    navigate("back", () => {
+      const proximo = atualizarAbas((atual) => closeTabs(atual, ids));
+      if (openEntryRef.current && ids.includes(openEntryRef.current)) {
+        setOpenEntryId(proximo.activeId);
+      }
+    });
   };
 
 
@@ -1615,16 +1697,14 @@ export function App() {
     });
   };
 
-  // Voltar visivel no celular: quando ha para onde voltar (nota aberta, view
-  // empurrada, config, cofre). No desktop a navegacao e pela lateral.
-  const canBack =
-    openEntryId !== null ||
-    returnView !== null ||
-    view === "settings" ||
-    view === "vault";
+  // Voltar no telefone: nota comum volta para a lista; capitulo volta para o
+  // livro/projeto; uma tela empurrada volta para a anterior. Config, cofre e
+  // laboratorio trazem o proprio voltar.
   const onMobileBack = () => {
-    if (openEntryId !== null) openRecents();
-    else goBack();
+    if (openEntryId !== null) {
+      if (isBook || isMcp) navigate("back", () => setOpenEntryId(null));
+      else openRecents();
+    } else goBack();
   };
 
   // A barra de abas so vale com duas ou mais, e so na superficie de notas
@@ -1648,6 +1728,34 @@ export function App() {
   const vaultNeedsYou = vault.needsYou;
   const syncLabel = vault.label;
   const syncState = vault.state;
+
+  // --- casca do telefone -----------------------------------------------------
+  // A home e a raiz das notas (sem nota, livro ou projeto aberto). Fora dela a
+  // barra vira uma linha com voltar e titulo; as telas empurradas trazem o
+  // proprio cabecalho.
+  const notesRoot = view === "notes" && !openEntryId;
+  const notesHome = notesRoot && !isBook && !isMcp;
+  const noteNotebooks = notebooks.filter(
+    (notebook) => notebook.kind !== "book" && notebook.kind !== "mcp",
+  );
+  const shelfBooks = notebooks.filter(
+    (notebook) =>
+      notebook.kind === "book" && (notebook.subtitle ?? "").trim().toLowerCase() !== "epub",
+  );
+  const epubBooks = notebooks.filter(
+    (notebook) =>
+      notebook.kind === "book" && (notebook.subtitle ?? "").trim().toLowerCase() === "epub",
+  );
+  const projectNotebooks = notebooks.filter((notebook) => notebook.kind === "mcp");
+  const accountInitial = (account?.name?.trim() || account?.email?.trim() || "Você").slice(0, 1);
+  const syncNow = () => {
+    void runVaultSync()
+      .then(() => recarregarNotas())
+      .catch(() => notify("Não foi possível sincronizar.", "error"));
+  };
+  const openTagSheet = () => setMobileSheet("tags");
+  const mobileFilterActive =
+    mobileList.order !== "recent" || mobileList.archived || mobileList.tags > 0;
 
   // Escopo da pagina de workspace: tag, recentes ou o caderno aberto. Livro e
   // projetos continuam nas superficies proprias (BookView/ProjectsView).
@@ -1680,7 +1788,7 @@ export function App() {
       : view === "calendar"
         ? "Calendário"
         : view === "writing"
-          ? "Estatísticas"
+          ? "Números"
           : view === "settings"
             ? "Configurações"
             : view === "vault"
@@ -1816,53 +1924,137 @@ export function App() {
         </Suspense>
       )}
       <PulseBoot />
-      <header className="mobile-bar">
-        {canBack ? (
-          <button
-            type="button"
-            className="icon-button"
-            onClick={onMobileBack}
-            aria-label="Voltar"
-            title="Voltar"
-          >
-            <Icon name="back" size={20} />
-          </button>
-        ) : (
-          <button
-            type="button"
-            className="icon-button"
-            onClick={() => setNavOpen(true)}
-            aria-label="Abrir menu"
-            title="Abrir menu"
-          >
-            <MenuIcon size={18} />
-          </button>
-        )}
-        <span className="mobile-bar-title">{mobileTitle}</span>
-        {!isMcp && (
-          <button
-            type="button"
-            className="button button--primary button--small"
-            onClick={() => void createNote()}
-            aria-label={isBook ? "Novo capítulo" : "Nova nota"}
-          >
-            <PlusIcon size={15} />
-            {isBook ? "Capítulo" : "Nova nota"}
-          </button>
-        )}
-        {compact && !isMcp && (
-          <button
-            type="button"
-            className="icon-button"
-            onClick={() => openView("vault")}
-            aria-label="Google Drive"
-            title="Google Drive"
-          >
-            <Icon name={vaultNeedsYou ? "cloud-off" : "cloud"} size={18} className={vaultNeedsYou ? "appbar-cloud--off" : undefined} />
-          </button>
-        )}
-      </header>
-      {compact ? (
+      {compact &&
+      (view === "notes" || view === "map" || view === "calendar" || view === "writing") ? (
+        <header className={notesHome ? "mobile-bar mobile-bar--home" : "mobile-bar"} aria-label="Barra do app">
+          <div className="mbar-row">
+            {view !== "notes" ? (
+              <span className="mbar-title">{mobileTitle}</span>
+            ) : openEntryId || isBook || isMcp ? (
+              <button
+                type="button"
+                className="mbar-ib"
+                onClick={() => {
+                  if (openEntryId) onMobileBack();
+                  else openRecents();
+                }}
+                aria-label="Voltar"
+                title="Voltar"
+              >
+                <Icon name="back" size={18} />
+              </button>
+            ) : mobileSearchOpen ? null : (
+              <button
+                type="button"
+                className="mbar-place"
+                onClick={() => setMobileSheet("notebooks")}
+                aria-label="Cadernos"
+                aria-haspopup="dialog"
+              >
+                <Icon name={tagPage ? "tag" : activeNotebookId === ALL_NOTEBOOKS ? "clock" : "book"} size={16} />
+                <span className="mbar-place-name">{mobileTitle}</span>
+                <span className="mbar-count">{mobileList.count}</span>
+                <Icon name="chevron" size={12} />
+              </button>
+            )}
+            {mobileSearchOpen ? (
+              <div className="mbar-search">
+                <input
+                  ref={mobileSearchRef}
+                  type="search"
+                  value={mobileQuery}
+                  onChange={(event) => setMobileQuery(event.target.value)}
+                  placeholder="Buscar"
+                  aria-label="Buscar nas notas"
+                  autoComplete="off"
+                />
+                <button
+                  type="button"
+                  className="mbar-ib"
+                  onClick={() => {
+                    setMobileSearchOpen(false);
+                    setMobileQuery("");
+                  }}
+                  aria-label="Fechar busca"
+                >
+                  <Icon name="close" size={16} />
+                </button>
+              </div>
+            ) : openEntryId ? (
+              <span className="mbar-title">{openTitle}</span>
+            ) : isBook || isMcp ? (
+              <span className="mbar-title">{mobileTitle}</span>
+            ) : null}
+            {!mobileSearchOpen && !openEntryId ? <span className="mbar-spacer" /> : null}
+          </div>
+          {notesHome ? (
+            <div className="mbar-row mbar-row--acts">
+              <button
+                type="button"
+                className={mobileFilterActive ? "mbar-ib mbar-ib--on" : "mbar-ib"}
+                onClick={() => setMobileSheet("filters")}
+                aria-label="Filtros"
+                title="Filtros"
+                aria-haspopup="dialog"
+              >
+                <Icon name="sort" size={16} />
+              </button>
+              <button
+                type="button"
+                className={mobileList.tags > 0 ? "mbar-ib mbar-ib--on" : "mbar-ib"}
+                onClick={openTagSheet}
+                aria-label="Tags"
+                title="Tags"
+                aria-haspopup="dialog"
+              >
+                <Icon name="tag" size={16} />
+              </button>
+              <button
+                type="button"
+                className="mbar-ib"
+                onClick={() => setMobileSearchOpen(true)}
+                aria-label="Buscar"
+                title="Buscar"
+              >
+                <Icon name="search" size={16} />
+              </button>
+              <NotificationsMenu
+                refreshKey={refreshKey}
+                onOpen={(id) => {
+                  setMobileSheet(null);
+                  openNote(id);
+                }}
+              />
+              <button
+                type="button"
+                className="mbar-ib"
+                onClick={() => openView("settings")}
+                aria-label="Configurações"
+                title="Configurações"
+              >
+                <Icon name="gear" size={16} />
+              </button>
+              <span className="mbar-spacer" />
+              <button
+                type="button"
+                className="mbar-avatar"
+                onClick={() => setMobileSheet("you")}
+                aria-label="Você"
+                title={syncLabel || "Você"}
+                aria-haspopup="dialog"
+              >
+                <span aria-hidden="true">{accountInitial}</span>
+                <span
+                  className="mbar-dot"
+                  data-state={vaultNeedsYou ? "warn" : syncState}
+                  aria-hidden="true"
+                />
+              </button>
+            </div>
+          ) : null}
+        </header>
+      ) : null}
+      {compact && view !== "settings" && view !== "vault" && view !== "lab" && !openEntryId && !isBook && !isMcp ? (
         <nav className="mobile-tabs" aria-label="Navegação principal">
           <button
             type="button"
@@ -1898,20 +2090,21 @@ export function App() {
             aria-current={view === "writing" ? "page" : undefined}
           >
             <Icon name="chart" size={22} />
-            <span>Stats</span>
+            <span>Números</span>
           </button>
           <button
             type="button"
             className="mobile-tab"
-            onClick={() => setNavOpen(true)}
+            onClick={() => setMobileSheet("more")}
             aria-label="Mais"
+            aria-haspopup="dialog"
           >
             <Icon name="more" size={22} />
             <span>Mais</span>
           </button>
         </nav>
       ) : null}
-      {compact ? (
+      {compact && notesHome ? (
         <div className="capture-dock" role="group" aria-label="Nova captura">
           <button
             type="button"
@@ -1943,7 +2136,7 @@ export function App() {
           onClose={() => setCaptureOpen(false)}
         />
       ) : null}
-      {navOpen && (
+      {!compact && navOpen && (
         <button
           type="button"
           className="sidebar-backdrop"
@@ -1953,7 +2146,7 @@ export function App() {
       )}
       <OfflineBanner />
 
-      {(navOpen) && (
+      {!compact && navOpen && (
         <aside className="sidebar sidebar--workspace" aria-label="Navegação principal">
           <WorkspaceTree
             notebooks={notebooks}
@@ -2200,9 +2393,11 @@ export function App() {
                       node={pjNode}
                       onSelectNode={setPjNode}
                       onOpenEntry={(id) => {
-                        setView("notes");
-                        setOpenEntryId(id);
-                        closeDrawer();
+                        navigate("forward", () => {
+                          setView("notes");
+                          setOpenEntryId(id);
+                          closeDrawer();
+                        });
                       }}
                     />
                   </div>
@@ -2213,6 +2408,17 @@ export function App() {
                     tags={workspaceIndex.tags}
                     notebooks={notebooks}
                     loading={workspaceIndex.loading}
+                    compact={compact}
+                    query={mobileQuery}
+                    onQueryChange={setMobileQuery}
+                    mobileSheet={
+                      mobileSheet === "filters" || mobileSheet === "tags" ? mobileSheet : null
+                    }
+                    onMobileSheetClose={() => setMobileSheet(null)}
+                    onMobileState={setMobileList}
+                    onOpenTrash={openTrash}
+                    failures={failures}
+                    progress={entryProgress}
                     onOpenNote={openNote}
                     onOpenNoteInNewTab={(id, title) => openNoteInNewTab(id, title)}
                     onMutated={(removed) => closeTabsFor(removed)}
@@ -2256,7 +2462,7 @@ export function App() {
               />
             </div>
           ) : view === "writing" ? (
-            <div className="page">
+            <div className="page page--writing">
               <WritingView refreshKey={refreshKey} />
             </div>
           ) : view === "calendar" ? (
@@ -2296,6 +2502,409 @@ export function App() {
           </ErrorBoundary>
         </div>
       </main>
+
+      {/* Folhas da casca do telefone. A barra abre cadernos, filtros, tags,
+          atividade e o bloco "Você"; a aba Mais leva as colecoes. Nenhuma
+          acao da gaveta fica so la: cada item tem destino aqui. */}
+      <Sheet
+        open={mobileSheet === "notebooks"}
+        label="Cadernos"
+        onClose={() => setMobileSheet(null)}
+      >
+        <div className="m-sheet">
+          <div className="m-sheet-head">
+            <span className="m-sheet-title">Cadernos</span>
+            <span className="m-sheet-sub">{workspaceIndex.entries.length}</span>
+          </div>
+          <button
+            type="button"
+            className={activeNotebookId === ALL_NOTEBOOKS && !tagPage ? "m-row m-row--on" : "m-row"}
+            onClick={() => {
+              setMobileSheet(null);
+              openRecents();
+            }}
+          >
+            <Icon name="clock" size={16} />
+            <span className="m-row-label">Recentes</span>
+            <span className="m-row-value">{workspaceIndex.entries.length}</span>
+            {activeNotebookId === ALL_NOTEBOOKS && !tagPage ? (
+              <Icon name="check" size={16} />
+            ) : null}
+          </button>
+          {noteNotebooks.map((notebook) => {
+            const active = !tagPage && notebook.id === activeNotebookId;
+            return (
+              <div className="m-row-wrap" key={notebook.id}>
+                <button
+                  type="button"
+                  className={active ? "m-row m-row--on" : "m-row"}
+                  onClick={() => {
+                    setMobileSheet(null);
+                    selectNotebook(notebook.id);
+                  }}
+                >
+                  <Icon name="book" size={16} />
+                  <span className="m-row-label">{notebook.name}</span>
+                  <span className="m-row-value">{notebook.entry_count ?? ""}</span>
+                  {active ? <Icon name="check" size={16} /> : null}
+                </button>
+                <button
+                  type="button"
+                  className="m-row-more"
+                  aria-label={`Ações de ${notebook.name}`}
+                  title="Ações"
+                  onClick={(event) => {
+                    const rect = event.currentTarget.getBoundingClientRect();
+                    setMobileNotebookMenu({
+                      x: rect.right,
+                      y: rect.bottom,
+                      notebook,
+                    });
+                  }}
+                >
+                  <Icon name="more" size={14} />
+                </button>
+              </div>
+            );
+          })}
+          <div className="m-sheet-sep" />
+          <button
+            type="button"
+            className="m-row"
+            onClick={() => {
+              setMobileSheet(null);
+              setNotebookDialog({ mode: "create" });
+            }}
+          >
+            <Icon name="plus" size={16} />
+            <span className="m-row-label">Novo caderno</span>
+            <Icon name="chevron" size={14} />
+          </button>
+        </div>
+      </Sheet>
+
+      <Sheet
+        open={mobileSheet === "more"}
+        label="Mais"
+        onClose={() => setMobileSheet(null)}
+      >
+        <div className="m-sheet">
+          <div className="m-sheet-head">
+            <span className="m-sheet-title">Mais</span>
+          </div>
+          <button
+            type="button"
+            className="m-row"
+            onClick={() => setMobileSheet("notebooks")}
+          >
+            <Icon name="tree" size={16} />
+            <span className="m-row-label">Cadernos</span>
+            <span className="m-row-value">{noteNotebooks.length}</span>
+            <Icon name="chevron" size={14} />
+          </button>
+          <button
+            type="button"
+            className="m-row"
+            onClick={() => setMobileSheet("tagsAll")}
+          >
+            <Icon name="tag" size={16} />
+            <span className="m-row-label">Tags</span>
+            <span className="m-row-value">{workspaceIndex.tags.length}</span>
+            <Icon name="chevron" size={14} />
+          </button>
+          <div className="m-sheet-sep" />
+          <div className="m-sheet-label">Livros</div>
+          {shelfBooks.length === 0 ? (
+            <p className="m-sheet-empty">Nenhum livro</p>
+          ) : (
+            shelfBooks.map((book) => (
+              <button
+                type="button"
+                key={book.id}
+                className="m-row"
+                onClick={() => {
+                  setMobileSheet(null);
+                  selectNotebook(book.id);
+                }}
+              >
+                <Icon name="book" size={16} />
+                <span className="m-row-label">{book.name}</span>
+                <span className="m-row-value">{book.chapter_count ?? ""}</span>
+              </button>
+            ))
+          )}
+          <button
+            type="button"
+            className="m-row"
+            onClick={() => {
+              setMobileSheet(null);
+              setBookDialog({});
+            }}
+          >
+            <Icon name="plus" size={16} />
+            <span className="m-row-label">Novo livro</span>
+            <Icon name="chevron" size={14} />
+          </button>
+          <div className="m-sheet-label">Epubs</div>
+          {epubBooks.length === 0 ? (
+            <p className="m-sheet-empty">Nenhum epub</p>
+          ) : (
+            epubBooks.map((book) => (
+              <button
+                type="button"
+                key={book.id}
+                className="m-row"
+                onClick={() => {
+                  setMobileSheet(null);
+                  selectNotebook(book.id);
+                }}
+              >
+                <Icon name="grid" size={16} />
+                <span className="m-row-label">{book.name}</span>
+                <span className="m-row-value">{book.chapter_count ?? ""}</span>
+              </button>
+            ))
+          )}
+          <button
+            type="button"
+            className="m-row"
+            onClick={() => {
+              setMobileSheet(null);
+              epubInputRef.current?.click();
+            }}
+          >
+            <Icon name="plus" size={16} />
+            <span className="m-row-label">Importar EPUB</span>
+            <Icon name="chevron" size={14} />
+          </button>
+          {projectNotebooks.length > 0 ? (
+            <>
+              <div className="m-sheet-label">Projetos</div>
+              {projectNotebooks.map((project) => (
+                <button
+                  type="button"
+                  key={project.id}
+                  className="m-row"
+                  onClick={() => {
+                    setMobileSheet(null);
+                    selectNotebook(project.id);
+                  }}
+                >
+                  <Icon name="network" size={16} />
+                  <span className="m-row-label">{project.name}</span>
+                  <Icon name="chevron" size={14} />
+                </button>
+              ))}
+            </>
+          ) : null}
+          <div className="m-sheet-sep" />
+          <button
+            type="button"
+            className="m-row"
+            onClick={() => {
+              setMobileSheet(null);
+              openTrash();
+            }}
+          >
+            <Icon name="trash" size={16} />
+            <span className="m-row-label">Lixeira</span>
+            <Icon name="chevron" size={14} />
+          </button>
+          <button
+            type="button"
+            className="m-row"
+            onClick={() => {
+              setMobileSheet(null);
+              openView("settings");
+            }}
+          >
+            <Icon name="gear" size={16} />
+            <span className="m-row-label">Configurações</span>
+            <Icon name="chevron" size={14} />
+          </button>
+        </div>
+      </Sheet>
+
+      <Sheet
+        open={mobileSheet === "tagsAll"}
+        label="Tags"
+        onClose={() => setMobileSheet(null)}
+      >
+        <div className="m-sheet">
+          <div className="m-sheet-head">
+            <span className="m-sheet-title">Tags</span>
+          </div>
+          {workspaceIndex.tags.length === 0 ? (
+            <p className="m-sheet-empty">Nenhuma tag</p>
+          ) : (
+            workspaceIndex.tags.map((tag) => (
+              <button
+                type="button"
+                key={tag.id || tag.name}
+                className={tagPage === tag.name ? "m-row m-row--on" : "m-row"}
+                onClick={() => {
+                  setMobileSheet(null);
+                  openTag(tag.name);
+                }}
+              >
+                <Icon name="tag" size={16} />
+                <span className="m-row-label">{tag.name}</span>
+                <span className="m-row-value">{tag.entry_count}</span>
+              </button>
+            ))
+          )}
+        </div>
+      </Sheet>
+
+      <Sheet
+        open={mobileSheet === "you"}
+        label="Você"
+        onClose={() => setMobileSheet(null)}
+      >
+        <div className="m-sheet">
+          <div className="m-sheet-head">
+            <span className="m-sheet-title">Você</span>
+            <span className="m-sheet-sub">{account?.name || account?.email || "local"}</span>
+          </div>
+          <button
+            type="button"
+            className="m-row"
+            onClick={() => {
+              setMobileSheet(null);
+              openView("vault");
+            }}
+          >
+            <Icon name="cloud" size={16} />
+            <span className="m-row-label">Cofre</span>
+            <span className="m-row-value">{syncLabel}</span>
+            <Icon name="chevron" size={14} />
+          </button>
+          <div className="m-row">
+            <Icon name="sync" size={16} />
+            <span className="m-row-label">Envio</span>
+            <span className="m-row-value">
+              {syncState === "ok"
+                ? "em dia"
+                : syncState === "busy"
+                  ? "sincronizando"
+                  : syncState === "warn"
+                    ? "falhou"
+                    : "local"}
+            </span>
+            <button
+              type="button"
+              className="m-row-more"
+              onClick={syncNow}
+              aria-label="Sincronizar"
+              title="Sincronizar"
+            >
+              <Icon name="sync" size={16} />
+            </button>
+          </div>
+          <div className="m-row">
+            <Icon name="theme" size={16} />
+            <span className="m-row-label">Tema</span>
+            <span className="m-seg" role="group" aria-label="Tema">
+              {(
+                [
+                  ["light", "Claro"],
+                  ["dark", "Escuro"],
+                  ["amoled", "AMOLED"],
+                ] as const
+              ).map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={themeChoice === value}
+                  onClick={() => setThemeChoice(value)}
+                >
+                  {label}
+                </button>
+              ))}
+            </span>
+          </div>
+          <div className="m-sheet-label">Dados</div>
+          <button
+            type="button"
+            className="m-row"
+            onClick={() => {
+              setMobileSheet(null);
+              navigate("forward", () => {
+                setEntityFocus(null);
+                setReturnView(view === "settings" ? returnView : view);
+                setSettingsTab("cofre");
+                setView("settings");
+              });
+            }}
+          >
+            <Icon name="cloud" size={16} />
+            <span className="m-row-label">Backup</span>
+            <Icon name="chevron" size={14} />
+          </button>
+          <button
+            type="button"
+            className="m-row"
+            onClick={() => setMobileSheet("import")}
+          >
+            <Icon name="server" size={16} />
+            <span className="m-row-label">Importar</span>
+            <Icon name="chevron" size={14} />
+          </button>
+          <button
+            type="button"
+            className="m-row"
+            onClick={() => {
+              setMobileSheet(null);
+              openView("settings");
+            }}
+          >
+            <Icon name="gear" size={16} />
+            <span className="m-row-label">Configurações</span>
+            <Icon name="chevron" size={14} />
+          </button>
+        </div>
+      </Sheet>
+
+      <Sheet
+        open={mobileSheet === "import"}
+        label="Importar"
+        onClose={() => setMobileSheet(null)}
+      >
+        <div className="m-sheet" onClickCapture={() => setMobileSheet(null)}>
+          <div className="m-sheet-head">
+            <span className="m-sheet-title">Importar</span>
+          </div>
+          <div className="app-bar-popover" role="menu" aria-label="Importar">
+            {importItems}
+          </div>
+        </div>
+      </Sheet>
+
+      {mobileNotebookMenu ? (
+        <ContextMenu
+          x={mobileNotebookMenu.x}
+          y={mobileNotebookMenu.y}
+          label={`Ações de ${mobileNotebookMenu.notebook.name}`}
+          onClose={() => setMobileNotebookMenu(null)}
+          items={[
+            {
+              key: "rename",
+              label: "Renomear",
+              onSelect: () => setNotebookDialog({ mode: "rename", notebook: mobileNotebookMenu.notebook }),
+            },
+            ...(mobileNotebookMenu.notebook.is_default
+              ? []
+              : [
+                  {
+                    key: "delete",
+                    label: "Apagar caderno",
+                    danger: true,
+                    onSelect: () => deleteNotebook(mobileNotebookMenu.notebook),
+                  },
+                ]),
+          ]}
+        />
+      ) : null}
 
       <NotebookDialog
         open={notebookDialog !== null}

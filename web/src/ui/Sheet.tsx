@@ -6,7 +6,7 @@ import { useDeferredUnmount } from "./motion";
 
 /**
  * Folha inferior do telefone. Um menu ancorado no desktop continua ancorado;
- * abaixo de 640px ele passa a subir do rodape, com veu, largura cheia, canto so
+ * abaixo de 900px ele passa a subir do rodape, com veu, largura cheia, canto so
  * em cima e conteudo que rola dentro (ver `mobile.css`).
  *
  * A casca muda, o conteudo nao: o painel recebe as classes do popover original
@@ -15,7 +15,7 @@ import { useDeferredUnmount } from "./motion";
  */
 
 /** Mesmo limite do layout de telefone em `mobile.css`. */
-export const SHEET_QUERY = "(max-width: 640px)";
+export const SHEET_QUERY = "(max-width: 900px)";
 /** Duracao da saida; combina com `.dy-sheet--closing` em `mobile.css`. */
 export const SHEET_EXIT_MS = 160;
 

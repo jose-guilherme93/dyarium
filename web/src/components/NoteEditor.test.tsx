@@ -830,3 +830,44 @@ describe("NoteEditor transcricao no aparelho", () => {
     expect(screen.getByText("Transcrevendo no aparelho")).toBeInTheDocument();
   });
 });
+
+describe("NoteEditor no telefone", () => {
+  it("as propriedades sobem como folha, com o mesmo conteudo", async () => {
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      writable: true,
+      value: (query: string) => ({
+        matches: query.includes("max-width: 900px"),
+        media: query,
+        onchange: null,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+        addListener: () => undefined,
+        removeListener: () => undefined,
+        dispatchEvent: () => false,
+      }),
+    });
+    try {
+      renderEditor();
+      await screen.findByLabelText("Título da nota");
+      // O estado da ficha e por nota e vive no modulo: outro teste pode ter
+      // deixado a ficha aberta. Fecha antes de abrir pela folha.
+      const fecharAntes = screen.queryAllByLabelText("Fechar propriedades")[0];
+      if (fecharAntes) fireEvent.click(fecharAntes);
+      fireEvent.click(await screen.findByLabelText("Abrir propriedades"));
+
+      const folha = await screen.findByRole("dialog", { name: "Propriedades" });
+      expect(within(folha).getByRole("heading", { name: "Propriedades" })).toBeInTheDocument();
+      for (const bloco of ["Análise", "Organização", "Detalhes", "Histórico"]) {
+        expect(within(folha).getByRole("heading", { name: bloco })).toBeInTheDocument();
+      }
+
+      fireEvent.click(within(folha).getByLabelText("Fechar propriedades"));
+      await waitFor(() =>
+        expect(screen.queryByRole("dialog", { name: "Propriedades" })).not.toBeInTheDocument(),
+      );
+    } finally {
+      Reflect.deleteProperty(window, "matchMedia");
+    }
+  });
+});

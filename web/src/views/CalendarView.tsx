@@ -4,7 +4,9 @@ import { ArrowUpRightIcon, ChevronIcon, CloseIcon, PlusIcon, WaveIcon } from "..
 import { ListSkeleton } from "../components/Skeleton";
 import { useToast } from "../components/Toasts";
 import { ALL_NOTEBOOKS } from "../lib/notebooks";
+import { Sheet, useNarrowScreen } from "../ui/Sheet";
 import type { Entry, Notebook } from "../types";
+import "./calendar.mobile.css";
 
 interface CalendarViewProps {
   refreshKey: number;
@@ -107,6 +109,8 @@ export function CalendarView({
   const [draft, setDraft] = useState("");
   const [saving, setSaving] = useState(false);
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
+  // No telefone o painel do dia sobe como folha.
+  const narrow = useNarrowScreen();
 
   const allNotebooks = notebookId === ALL_NOTEBOOKS;
   const filters = useMemo(
@@ -288,120 +292,8 @@ export function CalendarView({
 
   const openNote = (entry: Entry) => onOpenNote(entry.id);
 
-  if (!loaded && entries.length === 0) {
-    return (
-      <div className="calendar-page">
-        <div className="calendar-loading">
-          <ListSkeleton rows={4} />
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <div className="calendar-page">
-      {error && <p className="error calendar-error">{error}</p>}
-      <div className={sheetOpen ? "calendar calendar--sheet" : "calendar"}>
-        <section className="calendar-main" aria-label="Calendário das notas">
-          <header className="calendar-head">
-            <h1 className="calendar-month">
-              {MONTHS[cursor.month]} <span>{cursor.year}</span>
-            </h1>
-            <span className="calendar-count">
-              {monthCount} {monthCount === 1 ? "nota" : "notas"}
-            </span>
-            <div className="calendar-nav">
-              <button
-                type="button"
-                className="calendar-nav-button"
-                onClick={() => shiftMonth(-1)}
-                aria-label="Mês anterior"
-                title="Mês anterior"
-              >
-                <ChevronIcon size={14} />
-              </button>
-              <button
-                type="button"
-                className="calendar-nav-button"
-                onClick={() => shiftMonth(1)}
-                aria-label="Próximo mês"
-                title="Próximo mês"
-              >
-                <ChevronIcon size={14} />
-              </button>
-              <button type="button" className="calendar-today" onClick={goToday}>
-                hoje
-              </button>
-            </div>
-          </header>
-
-          <div className="calendar-weekdays" aria-hidden="true">
-            {WEEKDAYS.map((label) => (
-              <span key={label}>{label}</span>
-            ))}
-          </div>
-
-          <div className="calendar-grid">
-            {monthDays.map((cell) => {
-              const list = cell.out ? [] : (byDay.get(cell.key) ?? []);
-              const isToday = cell.key === todayKey();
-              const isSelected = cell.key === selected;
-              const extra = list.length - 3;
-              const classes = ["calendar-cell"];
-              if (cell.out) classes.push("calendar-cell--out");
-              else if (cell.weekend) classes.push("calendar-cell--weekend");
-              if (isToday) classes.push("calendar-cell--today");
-              if (isSelected) classes.push("calendar-cell--selected");
-              return (
-                <button
-                  key={cell.key}
-                  type="button"
-                  className={classes.join(" ")}
-                  data-day={cell.key}
-                  disabled={cell.out}
-                  aria-pressed={cell.out ? undefined : isSelected}
-                  aria-label={`${cell.day} de ${MONTHS[new Date(cell.key + "T12:00:00").getMonth()]}${
-                    cell.out ? "" : `, ${list.length} ${list.length === 1 ? "nota" : "notas"}`
-                  }`}
-                  onClick={() => selectDay(cell.key)}
-                >
-                  <span className="calendar-daynum">
-                    <span className={isToday ? "calendar-today-dot" : undefined}>
-                      {cell.day}
-                    </span>
-                    {list.length > 0 && <span className="calendar-daycount">{list.length}</span>}
-                  </span>
-                  {list.slice(0, 3).map((entry) => (
-                    <span key={entry.id} className="calendar-line">
-                      <i style={{ background: notebookColor(entry) }} />
-                      <span>{noteTitle(entry)}</span>
-                    </span>
-                  ))}
-                  {extra > 0 && <span className="calendar-more">+{extra}</span>}
-                  {list.length > 0 && (
-                    <span className="calendar-dots" aria-hidden="true">
-                      {list.slice(0, 5).map((entry) => (
-                        <i key={entry.id} style={{ background: notebookColor(entry) }} />
-                      ))}
-                      {list.length > 5 && (
-                        <span className="calendar-dots-more">+{list.length - 5}</span>
-                      )}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        </section>
-
-        <button
-          type="button"
-          className={sheetOpen ? "calendar-backdrop calendar-backdrop--on" : "calendar-backdrop"}
-          aria-label="Fechar dia"
-          onClick={() => setSheetOpen(false)}
-        />
-
-        <aside className="calendar-panel" aria-label="Dia escolhido">
+  const panelBody = (
+    <>
           <header className="calendar-panel-head">
             <div>
               <div className="calendar-panel-weekday">
@@ -522,7 +414,140 @@ export function CalendarView({
               </div>
             )}
           </div>
-        </aside>
+    </>
+  );
+
+  if (!loaded && entries.length === 0) {
+
+
+  return (
+      <div className="calendar-page">
+        <div className="calendar-loading">
+          <ListSkeleton rows={4} />
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="calendar-page">
+      {error && <p className="error calendar-error">{error}</p>}
+      <div className={sheetOpen ? "calendar calendar--sheet" : "calendar"}>
+        <section className="calendar-main" aria-label="Calendário das notas">
+          <header className="calendar-head">
+            <h1 className="calendar-month">
+              {MONTHS[cursor.month]} <span>{cursor.year}</span>
+            </h1>
+            <span className="calendar-count">
+              {monthCount} {monthCount === 1 ? "nota" : "notas"}
+            </span>
+            <div className="calendar-nav">
+              <button
+                type="button"
+                className="calendar-nav-button"
+                onClick={() => shiftMonth(-1)}
+                aria-label="Mês anterior"
+                title="Mês anterior"
+              >
+                <ChevronIcon size={14} />
+              </button>
+              <button
+                type="button"
+                className="calendar-nav-button"
+                onClick={() => shiftMonth(1)}
+                aria-label="Próximo mês"
+                title="Próximo mês"
+              >
+                <ChevronIcon size={14} />
+              </button>
+              <button type="button" className="calendar-today" onClick={goToday}>
+                hoje
+              </button>
+            </div>
+          </header>
+
+          <div className="calendar-weekdays" aria-hidden="true">
+            {WEEKDAYS.map((label) => (
+              <span key={label}>{label}</span>
+            ))}
+          </div>
+
+          <div className="calendar-grid">
+            {monthDays.map((cell) => {
+              const list = cell.out ? [] : (byDay.get(cell.key) ?? []);
+              const isToday = cell.key === todayKey();
+              const isSelected = cell.key === selected;
+              const extra = list.length - 3;
+              const classes = ["calendar-cell"];
+              if (cell.out) classes.push("calendar-cell--out");
+              else if (cell.weekend) classes.push("calendar-cell--weekend");
+              if (isToday) classes.push("calendar-cell--today");
+              if (isSelected) classes.push("calendar-cell--selected");
+              return (
+                <button
+                  key={cell.key}
+                  type="button"
+                  className={classes.join(" ")}
+                  data-day={cell.key}
+                  disabled={cell.out}
+                  aria-pressed={cell.out ? undefined : isSelected}
+                  aria-label={`${cell.day} de ${MONTHS[new Date(cell.key + "T12:00:00").getMonth()]}${
+                    cell.out ? "" : `, ${list.length} ${list.length === 1 ? "nota" : "notas"}`
+                  }`}
+                  onClick={() => selectDay(cell.key)}
+                >
+                  <span className="calendar-daynum">
+                    <span className={isToday ? "calendar-today-dot" : undefined}>
+                      {cell.day}
+                    </span>
+                    {list.length > 0 && <span className="calendar-daycount">{list.length}</span>}
+                  </span>
+                  {list.slice(0, 3).map((entry) => (
+                    <span key={entry.id} className="calendar-line">
+                      <i style={{ background: notebookColor(entry) }} />
+                      <span>{noteTitle(entry)}</span>
+                    </span>
+                  ))}
+                  {extra > 0 && <span className="calendar-more">+{extra}</span>}
+                  {list.length > 0 && (
+                    <span className="calendar-dots" aria-hidden="true">
+                      {list.slice(0, 5).map((entry) => (
+                        <i key={entry.id} style={{ background: notebookColor(entry) }} />
+                      ))}
+                      {list.length > 5 && (
+                        <span className="calendar-dots-more">+{list.length - 5}</span>
+                      )}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        {narrow ? (
+          <Sheet
+            open={sheetOpen}
+            label="Dia escolhido"
+            onClose={() => setSheetOpen(false)}
+            className="calendar-panel-sheet"
+          >
+            {panelBody}
+          </Sheet>
+        ) : (
+          <>
+            <button
+              type="button"
+              className={sheetOpen ? "calendar-backdrop calendar-backdrop--on" : "calendar-backdrop"}
+              aria-label="Fechar dia"
+              onClick={() => setSheetOpen(false)}
+            />
+            <aside className="calendar-panel" aria-label="Dia escolhido">
+              {panelBody}
+            </aside>
+          </>
+        )}
+
       </div>
     </div>
   );

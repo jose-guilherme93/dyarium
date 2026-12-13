@@ -107,21 +107,29 @@ describe("App casca nova", () => {
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Importar" })).toBeNull());
   });
 
-  it("o topo do celular nomeia a nota aberta e nao repete o Painel", async () => {
+  it("o topo do celular nomeia a nota aberta e volta para a lista", async () => {
     await criarNota("Nota móvel");
-    const sidebar = await abrirApp();
+    const originalWidth = window.innerWidth;
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 700 });
+    mockCompactScreen();
+    try {
+      localStorage.setItem("dyarium.mode", "offline");
+      render(<App />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Abrir Nota móvel" }));
-    await screen.findByLabelText("Título da nota");
+      fireEvent.click(await screen.findByRole("button", { name: "Abrir Nota móvel" }));
+      await screen.findByLabelText("Título da nota");
 
-    expect(document.querySelector(".mobile-bar-title")).toHaveTextContent("Nota móvel");
-    const acoes = screen.getByLabelText("Ações globais");
-    expect(within(acoes).queryByRole("button", { name: "Painel" })).not.toBeInTheDocument();
+      expect(document.querySelector(".mbar-title")).toHaveTextContent("Nota móvel");
+      // A barra do app nao repete o rotulo "Painel" da arvore.
+      expect(screen.queryByRole("button", { name: "Painel" })).not.toBeInTheDocument();
 
-    fireEvent.click(within(sidebar).getByRole("button", { name: /^Recentes/ }));
-    await waitFor(() =>
-      expect(document.querySelector(".mobile-bar-title")).toHaveTextContent("Recentes"),
-    );
+      fireEvent.click(screen.getByRole("button", { name: "Voltar" }));
+      await waitFor(() =>
+        expect(document.querySelector(".mbar-place-name")).toHaveTextContent("Recentes"),
+      );
+    } finally {
+      Object.defineProperty(window, "innerWidth", { configurable: true, value: originalWidth });
+    }
   });
 
   it("o painel de propriedades mostra os mesmos dados ao abrir e fechar", async () => {
@@ -189,9 +197,10 @@ describe("App casca nova", () => {
     ).toBeInTheDocument();
   });
 
-  it("no celular a gaveta abre, fecha no fundo e fecha ao escolher", async () => {
+  it("no estreito nao existe gaveta, hamburguer nem botao de nova nota", async () => {
     const original = window.innerWidth;
-    Object.defineProperty(window, "innerWidth", { configurable: true, value: 700 });
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 490 });
+    mockCompactScreen();
     try {
       localStorage.setItem("dyarium.mode", "offline");
       render(<App />);
@@ -201,41 +210,91 @@ describe("App casca nova", () => {
         expect(node).not.toBeNull();
         return node as HTMLElement;
       });
-      fireEvent.click(within(barra).getByRole("button", { name: "Abrir menu" }));
+      // A gaveta deixou de existir: nenhum complemento e nenhum hamburguer.
+      expect(
+        screen.queryByRole("complementary", { name: /Navegação principal/ }),
+      ).not.toBeInTheDocument();
+      expect(within(barra).queryByRole("button", { name: "Abrir menu" })).not.toBeInTheDocument();
+      expect(within(barra).queryByRole("button", { name: "Nova nota" })).not.toBeInTheDocument();
+      expect(document.querySelector(".sidebar-backdrop")).toBeNull();
 
-      await screen.findByRole("complementary", {
-        name: /Navegação principal/,
-      });
-      fireEvent.click(screen.getByRole("button", { name: "Fechar menu" }));
-      await waitFor(() =>
-        expect(
-          screen.queryByRole("complementary", { name: /Navegação principal/ }),
-        ).not.toBeInTheDocument(),
-      );
+      // Duas linhas: escopo (abre cadernos) e acoes.
+      expect(barra.querySelectorAll(".mbar-row")).toHaveLength(2);
+      expect(within(barra).getByRole("button", { name: "Cadernos" })).toBeInTheDocument();
+      expect(within(barra).getByRole("button", { name: "Filtros" })).toBeInTheDocument();
+      expect(within(barra).getByRole("button", { name: "Configurações" })).toBeInTheDocument();
+    } finally {
+      Object.defineProperty(window, "innerWidth", { configurable: true, value: original });
+    }
+  });
 
-      fireEvent.click(within(barra).getByRole("button", { name: "Abrir menu" }));
-      await screen.findByRole("complementary", {
-        name: /Navegação principal/,
-      });
-      fireEvent.keyDown(document, { key: "Escape" });
-      await waitFor(() =>
-        expect(
-          screen.queryByRole("complementary", { name: /Navegação principal/ }),
-        ).not.toBeInTheDocument(),
-      );
+  it("o avatar abre a folha Você com cofre, envio, tema e configurações", async () => {
+    const original = window.innerWidth;
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 490 });
+    mockCompactScreen();
+    try {
+      localStorage.setItem("dyarium.mode", "offline");
+      render(<App />);
 
-      fireEvent.click(within(barra).getByRole("button", { name: "Abrir menu" }));
-      const reaberta = await screen.findByRole("complementary", {
-        name: /Navegação principal/,
+      const barra = await waitFor(() => {
+        const node = document.querySelector(".mobile-bar");
+        expect(node).not.toBeNull();
+        return node as HTMLElement;
       });
-      fireEvent.click(within(reaberta).getByRole("button", { name: /^Recentes/ }));
-      await waitFor(() =>
-        expect(
-          screen.queryByRole("complementary", { name: /Navegação principal/ }),
-        ).not.toBeInTheDocument(),
-      );
+      fireEvent.click(within(barra).getByRole("button", { name: "Você" }));
+
+      const folha = await screen.findByRole("dialog", { name: "Você" });
+      for (const rotulo of ["Cofre", "Envio", "Tema", "Backup", "Importar", "Configurações"]) {
+        expect(within(folha).getByText(rotulo)).toBeInTheDocument();
+      }
+      // O tema troca a paleta gerada, sem valor solto no componente.
+      fireEvent.click(within(folha).getByRole("button", { name: "Escuro" }));
+      expect(document.documentElement.dataset.dyTheme).toBe("dark");
+
+      fireEvent.click(within(folha).getByRole("button", { name: "Configurações" }));
+      expect(await screen.findByRole("heading", { name: "Configurações" })).toBeInTheDocument();
+    } finally {
+      delete document.documentElement.dataset.dyTheme;
+      Object.defineProperty(window, "innerWidth", { configurable: true, value: original });
+    }
+  });
+
+  it("a pilula de captura so aparece na home", async () => {
+    await criarNota("Nota com dock");
+    const original = window.innerWidth;
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 490 });
+    mockCompactScreen();
+    try {
+      localStorage.setItem("dyarium.mode", "offline");
+      render(<App />);
+
+      expect(await screen.findByRole("group", { name: "Nova captura" })).toBeInTheDocument();
+
+      fireEvent.click(await screen.findByRole("button", { name: "Abrir Nota com dock" }));
+      await screen.findByLabelText("Título da nota");
+      expect(screen.queryByRole("group", { name: "Nova captura" })).not.toBeInTheDocument();
+      // Sem abas no rodape dentro da nota: a tela e cheia.
+      expect(document.querySelector(".mobile-tabs")).toBeNull();
     } finally {
       Object.defineProperty(window, "innerWidth", { configurable: true, value: original });
     }
   });
 });
+
+/** O telefone e reconhecido por innerWidth e matchMedia (<= 900px). */
+function mockCompactScreen() {
+  Object.defineProperty(window, "matchMedia", {
+    configurable: true,
+    writable: true,
+    value: (query: string) => ({
+      matches: query.includes("max-width: 900px"),
+      media: query,
+      onchange: null,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+      addListener: () => undefined,
+      removeListener: () => undefined,
+      dispatchEvent: () => false,
+    }),
+  });
+}
