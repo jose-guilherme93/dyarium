@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { NoteEditor } from "./NoteEditor";
 import { api } from "../api";
 
@@ -56,8 +56,34 @@ vi.mock("../editor/markdownBlocks", () => ({
 
 vi.mock("./TagEditor", () => ({ TagEditor: () => null }));
 
+// O motor do aparelho tem testes proprios; aqui ele vira duble para o menu da
+// nota escolher entre transcrever aqui e devolver a nota ao servidor.
+const device = vi.hoisted(() => ({
+  available: false,
+  local: false,
+  transcribe: vi.fn(async () => ({ text: "pronto" })),
+  fallback: vi.fn(async () => undefined),
+  listeners: new Set<(entryId: string, state: { status: string; progress?: unknown }) => void>(),
+}));
+
+vi.mock("../local/deviceTranscribe", () => ({
+  deviceTranscriptionAvailable: () => device.available,
+  deviceTranscribeState: () => ({ status: "idle" }),
+  transcribeEntryOnDevice: device.transcribe,
+  transcribeFallback: device.fallback,
+  subscribeDeviceTranscribe: (
+    listener: (entryId: string, state: { status: string; progress?: unknown }) => void,
+  ) => {
+    device.listeners.add(listener);
+    return () => {
+      device.listeners.delete(listener);
+    };
+  },
+}));
+
 vi.mock("../api", () => ({
   attachmentUrl: (id: string) => `/api/v1/attachments/${id}`,
+  isLocalMode: () => device.local,
   api: {
     getSettings: vi.fn(async () => ({ owner_name: "", all_notes_mine: true })),
     getEntry: vi.fn(async () => ({
@@ -140,6 +166,9 @@ function deferred<T>() {
 beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
+  device.available = false;
+  device.local = false;
+  device.listeners.clear();
 });
 
 afterEach(() => {
@@ -692,5 +721,112 @@ describe("NoteEditor integridade do corpo", () => {
 
     expect(api.createNote).toHaveBeenCalledTimes(2);
     expect(vi.mocked(api.createNote).mock.calls[1][3]).toBe(firstId);
+  });
+});
+
+describe("NoteEditor transcricao no aparelho", () => {
+  function audio() {
+    return {
+      id: "a1",
+      content_type: "audio/mp4",
+      size_bytes: 3,
+      duration_seconds: 2,
+      created_at: "2026-10-15T12:00:00Z",
+      transcript: null,
+    };
+  }
+
+  /** Abre o menu da nota e clica em Transcrever (ou Transcrever novamente). */
+  async function pedirTranscricao() {
+    fireEvent.click(screen.getByLabelText("Mais opções da nota"));
+    fireEvent.click(screen.getByRole("menuitem", { name: /Transcrever/ }));
+  }
+
+  it("com o motor do aparelho transcreve aqui e nao enfileira no servidor", async () => {
+    device.available = true;
+    vi.mocked(api.getEntry).mockResolvedValueOnce(entry({ audios: [audio()] }) as never);
+
+    renderEditor();
+    await screen.findByLabelText("Mais opções da nota");
+    await pedirTranscricao();
+
+    await waitFor(() => expect(device.transcribe).toHaveBeenCalledWith("e1"));
+    expect(api.retranscribe).not.toHaveBeenCalled();
+    expect(device.fallback).not.toHaveBeenCalled();
+  });
+
+  it("quando o aparelho falha, a nota volta para a fila do servidor", async () => {
+    device.available = true;
+    device.transcribe.mockRejectedValueOnce(new Error("sem memoria"));
+    vi.mocked(api.getEntry).mockResolvedValueOnce(entry({ audios: [audio()] }) as never);
+
+    renderEditor();
+    await screen.findByLabelText("Mais opções da nota");
+    await pedirTranscricao();
+
+    await waitFor(() => expect(device.fallback).toHaveBeenCalledWith("e1"));
+  });
+
+  it("no cofre local a falha do aparelho aparece e nao troca para o provedor", async () => {
+    device.available = true;
+    device.local = true;
+    device.transcribe.mockRejectedValueOnce(new Error("modelo nao carregou"));
+    vi.mocked(api.getEntry).mockResolvedValueOnce(entry({ audios: [audio()] }) as never);
+
+    renderEditor();
+    await screen.findByLabelText("Mais opções da nota");
+    await pedirTranscricao();
+
+    expect(await screen.findByText("modelo nao carregou")).toBeInTheDocument();
+    expect(device.fallback).not.toHaveBeenCalled();
+    expect(api.retranscribe).not.toHaveBeenCalled();
+  });
+
+  it("sem o motor do aparelho o caminho continua o de sempre", async () => {
+    device.available = false;
+    vi.mocked(api.getEntry).mockResolvedValueOnce(entry({ audios: [audio()] }) as never);
+
+    renderEditor();
+    await screen.findByLabelText("Mais opções da nota");
+    await pedirTranscricao();
+
+    await waitFor(() => expect(api.retranscribe).toHaveBeenCalledWith("e1"));
+    expect(device.transcribe).not.toHaveBeenCalled();
+  });
+
+  it("o texto que ficou pronto no aparelho aparece sem sair da nota", async () => {
+    const onChanged = vi.fn();
+    render(
+      <NoteEditor
+        entryId="e1"
+        refreshKey={0}
+        onChanged={onChanged}
+        onDeleted={noop}
+        onOpenEntity={noop}
+        onOpenEntry={noop}
+        notebooks={[]}
+      />,
+    );
+    await screen.findByLabelText("Título da nota");
+
+    // A transcricao terminou em outra tela (a gravacao enviada antes de abrir).
+    act(() => {
+      for (const listener of device.listeners) listener("e1", { status: "done" });
+    });
+
+    expect(onChanged).toHaveBeenCalledTimes(1);
+  });
+
+  it("mostra a transcricao em voo mesmo quando ela comecou na gravacao", async () => {
+    renderEditor();
+    await screen.findByLabelText("Título da nota");
+
+    act(() => {
+      for (const listener of device.listeners) {
+        listener("e1", { status: "running", progress: { stage: "transcribing" } });
+      }
+    });
+
+    expect(screen.getByText("Transcrevendo no aparelho")).toBeInTheDocument();
   });
 });

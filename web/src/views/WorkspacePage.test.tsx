@@ -117,7 +117,26 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.clearAllMocks();
+  Reflect.deleteProperty(window, "matchMedia");
 });
+
+/** A tela do telefone e reconhecida por matchMedia; no jsdom ele nao existe. */
+function mockNarrowScreen(matches: boolean) {
+  Object.defineProperty(window, "matchMedia", {
+    configurable: true,
+    writable: true,
+    value: (query: string) => ({
+      matches,
+      media: query,
+      onchange: null,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+      addListener: () => undefined,
+      removeListener: () => undefined,
+      dispatchEvent: () => false,
+    }),
+  });
+}
 
 describe("WorkspacePage", () => {
   it("abre na lista com titulo editavel, chips e contagens reais", () => {
@@ -172,6 +191,17 @@ describe("WorkspacePage", () => {
     fireEvent.change(screen.getByRole("searchbox", { name: "Buscar no caderno" }), {
       target: { value: "" },
     });
+    fireEvent.click(screen.getByRole("button", { name: "Tags" }));
+    const painel = screen.getByRole("dialog", { name: "Filtrar por tags" });
+    fireEvent.click(within(painel).getByRole("button", { name: /produto/ }));
+
+    expect(screen.getByRole("button", { name: "Abrir Por que o caderno vira livro" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Abrir O que o caderno resolve" })).not.toBeInTheDocument();
+  });
+
+  it("no telefone o filtro de tags sobe como folha e filtra igual", () => {
+    mockNarrowScreen(true);
+    setup();
     fireEvent.click(screen.getByRole("button", { name: "Tags" }));
     const painel = screen.getByRole("dialog", { name: "Filtrar por tags" });
     fireEvent.click(within(painel).getByRole("button", { name: /produto/ }));

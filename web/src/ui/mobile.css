@@ -462,3 +462,274 @@
 .record-stop:active {
   transform: scale(0.94);
 }
+
+/* ==========================================================================
+   Folha inferior (ui/Sheet.tsx): abaixo de 640px todo menu ancorado vira
+   folha. A casca e uma so; o painel mantem as classes do popover original
+   (notifications-popover, context-menu, notebook-menu, ...), e as regras
+   abaixo zeram a posicao flutuante de cada uma. O conteudo continua o mesmo
+   do desktop: nenhum item some ao virar folha.
+   ========================================================================== */
+
+@media (max-width: 640px) {
+  .dy-sheet-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 90;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    background: var(--dy-overlay);
+    animation: fade-in var(--dy-motion-fast) var(--dy-motion-ease);
+  }
+
+  .dy-sheet-backdrop--closing {
+    pointer-events: none;
+    animation: fade-out var(--dy-motion-fast) var(--dy-motion-ease) forwards;
+  }
+
+  /* Casca: largura cheia, canto so em cima, conteudo rola dentro. */
+  .dy-sheet-backdrop .dy-sheet {
+    position: relative;
+    inset: auto;
+    width: 100%;
+    max-width: 100%;
+    max-height: 88vh;
+    max-height: 88dvh;
+    height: auto;
+    margin: 0;
+    padding: 0 0 env(safe-area-inset-bottom);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    border: 0;
+    border-top: 1px solid var(--dy-line);
+    border-radius: var(--dy-radius-surface) var(--dy-radius-surface) 0 0;
+    background: var(--dy-surface-raised);
+    box-shadow: none;
+    color: var(--dy-text);
+  }
+
+  .dy-sheet-backdrop .dy-sheet:focus {
+    outline: none;
+  }
+
+  /* Puxador de 26x2, como nas folhas do app. */
+  .dy-sheet-backdrop .dy-sheet::before {
+    content: "";
+    display: block;
+    width: 26px;
+    height: 2px;
+    margin: var(--dy-space-8) auto var(--dy-space-8);
+    border-radius: 1px;
+    background: var(--dy-line);
+  }
+
+  .dy-sheet-backdrop .dy-sheet > *:last-child {
+    margin-bottom: var(--dy-space-8);
+  }
+
+  /* Painel que ja era o proprio popover (o papel de dialogo vem da folha):
+     so a moldura muda, o desenho das linhas fica. */
+  .dy-sheet-backdrop .dy-sheet.notifications-popover {
+    padding: 0 var(--dy-space-8) env(safe-area-inset-bottom);
+  }
+  .dy-sheet-backdrop .notifications-popover .notification {
+    min-height: var(--dy-row-touch);
+    padding: var(--dy-space-12);
+  }
+  .dy-sheet-backdrop .notifications-popover .notification-title {
+    max-width: none;
+  }
+
+  .dy-sheet-backdrop .dy-sheet.tag-popover {
+    width: 100%;
+    padding: 0 var(--dy-space-16) env(safe-area-inset-bottom);
+  }
+  .dy-sheet-backdrop .tag-popover .tag-filter {
+    gap: var(--dy-space-8);
+  }
+
+  /* Filtro de tags do workspace: mesmo desenho, agora como folha. */
+  .dy-sheet-backdrop .dy-sheet.ws-tagpop {
+    width: 100%;
+    padding: 0 var(--dy-space-16) env(safe-area-inset-bottom);
+  }
+  .dy-sheet-backdrop .ws-tagpop .ws-tag {
+    min-height: var(--dy-row-touch);
+    font-size: 15px;
+  }
+
+  .dy-sheet-backdrop .dy-sheet.map-icon-popover {
+    width: 100%;
+    padding: 0 var(--dy-space-12) env(safe-area-inset-bottom);
+  }
+  .dy-sheet-backdrop .map-icon-grid {
+    grid-template-columns: repeat(auto-fill, minmax(var(--dy-row-touch), 1fr));
+    justify-content: stretch;
+    gap: var(--dy-space-4);
+    margin-top: var(--dy-space-4);
+  }
+  .dy-sheet-backdrop .map-icon-choice {
+    width: auto;
+    min-width: var(--dy-row-touch);
+    min-height: var(--dy-row-touch);
+  }
+
+  /* Popover que mantem o proprio papel (menu, listbox): ele continua sendo o
+     mesmo elemento, agora dentro da folha, sem posicao flutuante. */
+  .dy-sheet-backdrop .dy-sheet > .context-menu,
+  .dy-sheet-backdrop .dy-sheet > .tag-suggest,
+  .dy-sheet-backdrop .dy-sheet > .notebook-menu,
+  .dy-sheet-backdrop .dy-sheet > .notebook-submenu,
+  .dy-sheet-backdrop .dy-sheet > .pj-pop,
+  .dy-sheet-backdrop .dy-sheet > .cfg-sel-menu,
+  .dy-sheet-backdrop .dy-sheet > .app-bar-popover {
+    position: static;
+    inset: auto;
+    z-index: auto;
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    overflow: visible;
+  }
+
+  /* --- menu de contexto: mesmas acoes, agora em folha --- */
+  .dy-sheet-backdrop .context-menu-item {
+    min-height: var(--dy-row-touch);
+    padding: var(--dy-space-12) var(--dy-space-16);
+    font-size: 15px;
+  }
+
+  /* --- sugestoes de tag: lista que acompanha o campo, sem tirar o foco --- */
+  .dy-sheet-backdrop .tag-suggest li button {
+    min-height: var(--dy-row-touch);
+    font-size: 15px;
+  }
+
+  /* --- seletor de cadernos: topo, linhas e rodape fixo --- */
+  .dy-sheet-backdrop .notebook-menu-row,
+  .dy-sheet-backdrop .notebook-menu-new {
+    min-height: var(--dy-row-touch);
+    padding: var(--dy-space-8) var(--dy-space-16);
+  }
+  .dy-sheet-backdrop .notebook-menu-scroll {
+    overscroll-behavior: contain;
+  }
+  .dy-sheet-backdrop .notebook-menu-foot {
+    position: sticky;
+    bottom: 0;
+    padding: var(--dy-space-4) 0;
+    background: var(--dy-surface-raised);
+  }
+  .dy-sheet-backdrop .notebook-menu-more .icon-button {
+    width: var(--dy-row-touch);
+    height: var(--dy-row-touch);
+  }
+
+  /* --- submenus do caderno (acoes da linha e "Novo") --- */
+  .dy-sheet-backdrop .notebook-submenu button {
+    min-height: var(--dy-row-touch);
+    padding: 0 var(--dy-space-16);
+    font-size: 15px;
+  }
+
+  /* --- seletor de emoji --- */
+  .dy-sheet-backdrop .pj-pop .pj-pg {
+    max-height: none;
+    overflow: visible;
+  }
+  .dy-sheet-backdrop .pj-pop .pj-pg button {
+    min-width: var(--dy-row-touch);
+    min-height: var(--dy-row-touch);
+  }
+
+  /* --- escolha de provedor nas configuracoes --- */
+  .dy-sheet-backdrop .cfg-sel-menu button {
+    min-height: var(--dy-row-touch);
+  }
+
+  /* --- menu Importar da barra do app --- */
+  .dy-sheet-backdrop .app-bar-popover .menu-item {
+    height: auto;
+    min-height: var(--dy-row-touch);
+    padding: 0 var(--dy-space-16);
+    font-size: 15px;
+  }
+
+  /* Toque: a linha acende no dedo (o encolhimento do botao vem de motion.css). */
+  .dy-sheet-backdrop .context-menu-item:active:not(:disabled),
+  .dy-sheet-backdrop .menu-item:active:not(:disabled),
+  .dy-sheet-backdrop .notification:active,
+  .dy-sheet-backdrop .notebook-menu-row:active,
+  .dy-sheet-backdrop .notebook-submenu button:active,
+  .dy-sheet-backdrop .tag-suggest li button:active,
+  .dy-sheet-backdrop .cfg-sel-menu button:active {
+    background: var(--dy-surface-alt);
+  }
+
+  /* Saida: o painel desce e o veu some antes do desmonte (ui/Sheet.tsx). */
+  .dy-sheet-backdrop .dy-sheet--closing {
+    animation: sheet-out var(--dy-motion-base) var(--dy-motion-ease) forwards;
+  }
+}
+
+/* Entrada da folha so com movimento permitido: ela sobe de baixo. */
+@media (max-width: 640px) and (prefers-reduced-motion: no-preference) {
+  .dy-sheet-backdrop .dy-sheet {
+    animation: sheet-in var(--dy-motion-base) var(--dy-motion-ease);
+  }
+}
+
+@media (max-width: 640px) and (prefers-reduced-motion: reduce) {
+  .dy-sheet-backdrop,
+  .dy-sheet-backdrop--closing,
+  .dy-sheet-backdrop .dy-sheet,
+  .dy-sheet-backdrop .dy-sheet--closing {
+    animation: none;
+  }
+}
+
+/* ==========================================================================
+   Menus que continuam no documento do editor (opcoes da nota, do player e do
+   trecho): dentro da folha eles perdem a posicao flutuante e usam a linha de
+   toque. O desenho das linhas continua o mesmo do desktop.
+   ========================================================================== */
+@media (max-width: 640px) {
+  .dy-sheet-backdrop .dy-sheet > .menu,
+  .dy-sheet-backdrop .dy-sheet > .transcript-menu {
+    position: static;
+    inset: auto;
+    z-index: auto;
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .dy-sheet-backdrop .note-menu .menu-item,
+  .dy-sheet-backdrop .player-sheet-menu .menu-item,
+  .dy-sheet-backdrop .dy-sheet > .transcript-menu .transcript-menu-item {
+    min-height: var(--dy-row-touch);
+    padding: var(--dy-space-12) var(--dy-space-16);
+    font-size: 15px;
+  }
+
+  .dy-sheet-backdrop .dy-sheet > .transcript-menu .transcript-menu-sep {
+    margin: var(--dy-space-4) 0;
+  }
+}

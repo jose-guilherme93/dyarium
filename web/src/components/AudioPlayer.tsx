@@ -1,6 +1,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { formatDuration } from "../lib/format";
 import { CheckIcon, MoreIcon, PauseIcon, PlayIcon, TrashIcon } from "./icons";
+import { Sheet, useNarrowScreen } from "../ui/Sheet";
 
 interface AudioPlayerProps {
   src: string;
@@ -32,6 +33,8 @@ export const AudioPlayer = forwardRef<AudioPlayerHandle, AudioPlayerProps>(funct
   const [current, setCurrent] = useState(0);
   const [rate, setRate] = useState(1);
   const [menuOpen, setMenuOpen] = useState(false);
+  // No telefone o menu do player sobe como folha.
+  const narrow = useNarrowScreen();
 
   useEffect(() => {
     setPlaying(false);
@@ -90,6 +93,46 @@ export const AudioPlayer = forwardRef<AudioPlayerHandle, AudioPlayerProps>(funct
   const total = Number.isFinite(duration) ? duration : 0;
   const percent = total > 0 ? (current / total) * 100 : 0;
 
+  // Mesmos itens no cartao ancorado (desktop) e na folha (telefone).
+  const rateItems = (
+    <>
+      <div className="menu-label">Velocidade</div>
+      {RATES.map((value) => (
+        <button
+          key={value}
+          type="button"
+          role="menuitemradio"
+          aria-checked={value === rate}
+          className={value === rate ? "menu-item menu-item--active" : "menu-item"}
+          onClick={() => {
+            changeRate(value);
+            setMenuOpen(false);
+          }}
+        >
+          <span>{value}x</span>
+          {value === rate && <CheckIcon size={14} />}
+        </button>
+      ))}
+      {onDelete && (
+        <>
+          <div className="menu-divider" />
+          <button
+            type="button"
+            role="menuitem"
+            className="menu-item menu-item--danger"
+            onClick={() => {
+              setMenuOpen(false);
+              onDelete();
+            }}
+          >
+            <span>Apagar áudio</span>
+            <TrashIcon size={14} />
+          </button>
+        </>
+      )}
+    </>
+  );
+
   return (
     <div className="player">
       <audio
@@ -144,47 +187,24 @@ export const AudioPlayer = forwardRef<AudioPlayerHandle, AudioPlayerProps>(funct
         >
           <MoreIcon size={16} />
         </button>
-        {menuOpen && (
+        {menuOpen && narrow ? (
+          <Sheet
+            open={menuOpen}
+            label="Opções do áudio"
+            onClose={() => setMenuOpen(false)}
+          >
+            <div className="menu player-sheet-menu" role="menu">
+              {rateItems}
+            </div>
+          </Sheet>
+        ) : menuOpen ? (
           <>
             <div className="menu-backdrop" onClick={() => setMenuOpen(false)} />
             <div className="menu" role="menu">
-              <div className="menu-label">Velocidade</div>
-              {RATES.map((value) => (
-                <button
-                  key={value}
-                  type="button"
-                  role="menuitemradio"
-                  aria-checked={value === rate}
-                  className={value === rate ? "menu-item menu-item--active" : "menu-item"}
-                  onClick={() => {
-                    changeRate(value);
-                    setMenuOpen(false);
-                  }}
-                >
-                  <span>{value}x</span>
-                  {value === rate && <CheckIcon size={14} />}
-                </button>
-              ))}
-              {onDelete && (
-                <>
-                  <div className="menu-divider" />
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="menu-item menu-item--danger"
-                    onClick={() => {
-                      setMenuOpen(false);
-                      onDelete();
-                    }}
-                  >
-                    <span>Apagar áudio</span>
-                    <TrashIcon size={14} />
-                  </button>
-                </>
-              )}
+              {rateItems}
             </div>
           </>
-        )}
+        ) : null}
       </div>
     </div>
   );

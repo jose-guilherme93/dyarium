@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from "react";
+import { Sheet, useNarrowScreen } from "../ui/Sheet";
 
 /**
  * Seletor de emoji da entry (icone do projeto), extraido de ProjectsView para
  * ser usado pelos dois pontos que trocam icone: a linha do projeto e o cabecalho
  * da nota (ProjectNote). Mesma aparencia do prototipo (proto-resumos.html,
- * .pop/.pg); o popup e fixo, colado no botao que o abriu.
+ * .pop/.pg); o popup e fixo, colado no botao que o abriu. No telefone ele vira
+ * folha inferior.
  */
 
 interface EmojiPickerProps {
@@ -63,10 +65,12 @@ function popupSpot(anchor: DOMRect): { left: number; top: number } {
 export function EmojiPicker({ anchor, current, onPick, onClose }: EmojiPickerProps) {
   const [query, setQuery] = useState("");
   const popRef = useRef<HTMLDivElement>(null);
+  const narrow = useNarrowScreen();
 
   // Esc fecha, clique fora fecha (mousedown, para o mesmo clique do botao de
-  // abrir nao reabrir).
+  // abrir nao reabrir). Na folha quem cuida disso e o proprio `Sheet`.
   useEffect(() => {
+    if (narrow) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
     };
@@ -81,12 +85,12 @@ export function EmojiPicker({ anchor, current, onPick, onClose }: EmojiPickerPro
       document.removeEventListener("keydown", onKey);
       document.removeEventListener("mousedown", onDown);
     };
-  }, [onClose]);
+  }, [onClose, narrow]);
 
   const { left, top } = popupSpot(anchor);
 
-  return (
-    <div className="pj-pop" ref={popRef} style={{ left, top }}>
+  const body = (
+    <>
       <input
         type="text"
         placeholder="Buscar"
@@ -111,6 +115,22 @@ export function EmojiPicker({ anchor, current, onPick, onClose }: EmojiPickerPro
           ),
         )}
       </div>
+    </>
+  );
+
+  if (narrow) {
+    return (
+      <Sheet open label="Escolher ícone" onClose={onClose}>
+        <div className="pj-pop" ref={popRef}>
+          {body}
+        </div>
+      </Sheet>
+    );
+  }
+
+  return (
+    <div className="pj-pop" ref={popRef} style={{ left, top }}>
+      {body}
     </div>
   );
 }

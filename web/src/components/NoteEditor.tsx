@@ -10,6 +10,14 @@ import { confirmAction } from "../lib/confirm";
 import { modelShortLabel } from "../lib/browserModels";
 import { formatBytes, formatDateTime, formatDuration } from "../lib/format";
 import { clientId } from "../lib/id";
+import {
+  deviceTranscribeState,
+  deviceTranscriptionAvailable,
+  subscribeDeviceTranscribe,
+  transcribeEntryOnDevice,
+  transcribeFallback,
+  type DeviceTranscribeState,
+} from "../local/deviceTranscribe";
 import { subscribeVaultSync, vaultSyncState } from "../local/folderSync";
 import { driveSessionState } from "../local/driveSession";
 import { notesMayBeLost } from "../lib/storageDurability";
@@ -43,6 +51,7 @@ import {
 } from "../lib/browserWorker";
 import { useToast } from "./Toasts";
 import { Icon as UiIcon } from "../ui";
+import { Sheet, useNarrowScreen } from "../ui/Sheet";
 import {
   ArchiveIcon,
   CheckIcon,
@@ -308,6 +317,12 @@ export function NoteEditor({
   const [initialBody, setInitialBody] = useState<PartialBlock[] | undefined>(undefined);
   const [bodyLoaded, setBodyLoaded] = useState(false);
   const [busy, setBusy] = useState<"analyze" | "retranscribe" | null>(null);
+  /** Estado da transcricao no aparelho desta nota, inclusive a que veio da gravacao. */
+  const [deviceState, setDeviceState] = useState<DeviceTranscribeState>(() =>
+    deviceTranscribeState(entryId),
+  );
+  // No telefone o menu de opcoes da nota sobe como folha inferior.
+  const narrow = useNarrowScreen();
   const [saving, setSaving] = useState<"idle" | "saving" | "saved">("idle");
   // Hora da ultima gravacao concluida: a barra de edicao mostra "Salvo · HH:MM"
   // entre uma edicao e outra, em vez de sumir com o estado.
@@ -975,8 +990,25 @@ export function NoteEditor({
     setBusy("retranscribe");
     setError("");
     const local = isLocalMode();
+    const onDevice = deviceTranscriptionAvailable();
     try {
-      if (local) notify("Transcrevendo...", "info");
+      if (local || onDevice) notify("Transcrevendo...", "info");
+      if (onDevice) {
+        try {
+          await transcribeEntryOnDevice(entryId);
+          onChanged();
+          notify("Transcrição pronta", "info");
+          return;
+        } catch (deviceError) {
+          // No cofre local nao existe outro motor: mostrar o erro real do
+          // aparelho, nunca trocar para o provedor em silencio. No servidor a
+          // nota volta para a fila.
+          if (local) throw deviceError;
+          await transcribeFallback(entryId);
+          notify("Transcrição enfileirada", "info");
+          return;
+        }
+      }
       await api.retranscribe(entryId);
       // No cofre a transcricao termina antes da resposta; recarrega a ficha para
       // o texto aparecer sem esperar o proximo evento.
@@ -996,6 +1028,18 @@ export function NoteEditor({
       setBusy(null);
     }
   };
+
+  // A gravacao enviada antes desta nota abrir transcreve no aparelho enquanto a
+  // tela ja esta montada: o estado alimenta o aviso da ficha e, em "pronto", o
+  // texto precisa aparecer sem o usuario sair e voltar.
+  useEffect(() => {
+    setDeviceState(deviceTranscribeState(entryId));
+    return subscribeDeviceTranscribe((changedEntryId, state) => {
+      if (changedEntryId !== entryId) return;
+      setDeviceState(state);
+      if (state.status === "done") onChanged();
+    });
+  }, [entryId, onChanged]);
 
   const analyze = async () => {
     setBusy("analyze");
@@ -1198,6 +1242,93 @@ export function NoteEditor({
             ? `salvo no aparelho${savedAt ? ` · ${clockOf(savedAt)}` : ""}`
             : `salvo no Drive${Number.isFinite(syncAt) ? ` · ${clockOf(syncAt)}` : ""}`;
 
+  // Mesmos itens no cartao ancorado (desktop) e na folha (telefone).
+  const noteOptions = (
+    <>
+      <button
+        type="button"
+        className="menu-item"
+        role="menuitemcheckbox"
+        aria-checked={asideOpen}
+        onClick={() => {
+          setAsideOpen((value) => !value);
+          setOptionsOpen(false);
+        }}
+      >
+        <span>Propriedades e insights</span>
+        {asideOpen && <CheckIcon size={14} />}
+      </button>
+      <button
+        type="button"
+        className="menu-item"
+        role="menuitemcheckbox"
+        aria-checked={fullWidth}
+        onClick={toggleFullWidth}
+      >
+        <span>Largura total</span>
+        {fullWidth && <CheckIcon size={14} />}
+      </button>
+      <div className="menu-label">Fonte</div>
+      {FONTS.map((option) => (
+        <button
+          key={option.id}
+          type="button"
+          role="menuitemradio"
+          aria-checked={option.id === font}
+          className={option.id === font ? "menu-item menu-item--active" : "menu-item"}
+          onClick={() => {
+            chooseFont(option.id);
+            setOptionsOpen(false);
+          }}
+        >
+          <span style={{ fontFamily: option.preview }}>{option.label}</span>
+          {option.id === font && <CheckIcon size={14} />}
+        </button>
+      ))}
+      <div className="menu-label">Nota</div>
+      {audios.length > 0 && (
+        <button
+          type="button"
+          className="menu-item"
+          role="menuitem"
+          disabled={busy === "retranscribe" || running || deviceState.status === "running"}
+          onClick={() => {
+            setOptionsOpen(false);
+            void retranscribe();
+          }}
+        >
+          <span>
+            {entry?.audios?.some((audio) => audio.transcript)
+              ? "Transcrever novamente"
+              : "Transcrever"}
+          </span>
+          {busy === "retranscribe" ? <Spinner /> : <MicIcon size={14} />}
+        </button>
+      )}
+      <button
+        type="button"
+        className="menu-item"
+        role="menuitem"
+        onClick={() => void toggleArchived()}
+      >
+        <span>{entry.archived ? "Desarquivar nota" : "Arquivar nota"}</span>
+        <ArchiveIcon size={14} />
+      </button>
+      <button
+        type="button"
+        role="menuitem"
+        className="menu-item menu-item--danger"
+        onClick={() => {
+          setOptionsOpen(false);
+          void remove();
+        }}
+      >
+        <span>Apagar nota</span>
+        <TrashIcon size={14} />
+      </button>
+    </>
+  );
+
   return (
     <div
       className={`note note-font--${font}${fullWidth ? " note--wide" : ""}${asideOpen ? " note--aside-open" : ""}`}
@@ -1289,94 +1420,24 @@ export function NoteEditor({
               >
                 <MoreIcon size={16} />
               </button>
-              {optionsOpen && (
+              {narrow ? (
+                <Sheet
+                  open={optionsOpen}
+                  label="Opções da nota"
+                  onClose={() => setOptionsOpen(false)}
+                >
+                  <div className="menu note-menu" role="menu">
+                    {noteOptions}
+                  </div>
+                </Sheet>
+              ) : optionsOpen ? (
                 <>
                   <div className="menu-backdrop" onClick={() => setOptionsOpen(false)} />
                   <div className="menu" role="menu">
-                    <button
-                      type="button"
-                      className="menu-item"
-                      role="menuitemcheckbox"
-                      aria-checked={asideOpen}
-                      onClick={() => {
-                        setAsideOpen((value) => !value);
-                        setOptionsOpen(false);
-                      }}
-                    >
-                      <span>Propriedades e insights</span>
-                      {asideOpen && <CheckIcon size={14} />}
-                    </button>
-                    <button
-                      type="button"
-                      className="menu-item"
-                      role="menuitemcheckbox"
-                      aria-checked={fullWidth}
-                      onClick={toggleFullWidth}
-                    >
-                      <span>Largura total</span>
-                      {fullWidth && <CheckIcon size={14} />}
-                    </button>
-                    <div className="menu-label">Fonte</div>
-                    {FONTS.map((option) => (
-                      <button
-                        key={option.id}
-                        type="button"
-                        role="menuitemradio"
-                        aria-checked={option.id === font}
-                        className={option.id === font ? "menu-item menu-item--active" : "menu-item"}
-                        onClick={() => {
-                          chooseFont(option.id);
-                          setOptionsOpen(false);
-                        }}
-                      >
-                        <span style={{ fontFamily: option.preview }}>{option.label}</span>
-                        {option.id === font && <CheckIcon size={14} />}
-                      </button>
-                    ))}
-                    <div className="menu-label">Nota</div>
-                    {audios.length > 0 && (
-                      <button
-                        type="button"
-                        className="menu-item"
-                        role="menuitem"
-                        disabled={busy === "retranscribe" || running}
-                        onClick={() => {
-                          setOptionsOpen(false);
-                          void retranscribe();
-                        }}
-                      >
-                        <span>
-                          {entry?.audios?.some((audio) => audio.transcript)
-                            ? "Transcrever novamente"
-                            : "Transcrever"}
-                        </span>
-                        {busy === "retranscribe" ? <Spinner /> : <MicIcon size={14} />}
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      className="menu-item"
-                      role="menuitem"
-                      onClick={() => void toggleArchived()}
-                    >
-                      <span>{entry.archived ? "Desarquivar nota" : "Arquivar nota"}</span>
-                      <ArchiveIcon size={14} />
-                    </button>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="menu-item menu-item--danger"
-                      onClick={() => {
-                        setOptionsOpen(false);
-                        void remove();
-                      }}
-                    >
-                      <span>Apagar nota</span>
-                      <TrashIcon size={14} />
-                    </button>
+                    {noteOptions}
                   </div>
                 </>
-              )}
+              ) : null}
             </div>
           </div>
         </header>
@@ -1423,7 +1484,9 @@ export function NoteEditor({
 
         <p className="note-byline">
           <span>{formatDateTime(entry.recorded_at ?? entry.created_at)}</span>
-          <span className={status === "failed" ? "note-status note-status--failed" : "note-status"}>{statusLabel(status)}</span>
+          <span className={status === "failed" ? "note-status note-status--failed" : "note-status"}>
+            {deviceState.status === "running" ? "Transcrevendo no aparelho" : statusLabel(status)}
+          </span>
           {entry.archived && <span className="note-archived">Arquivada</span>}
           {entry.duration_seconds > 0 && <span>{formatDuration(entry.duration_seconds)}</span>}
         </p>

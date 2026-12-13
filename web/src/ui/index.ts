@@ -8,5 +8,6 @@ export { StateMark } from "./StateMark";
 export type { MarkState, StateMarkProps } from "./StateMark";
 export { Wave } from "./Wave";
 export type { WaveProps } from "./Wave";
+export { Sheet, useNarrowScreen } from "./Sheet";
 export { Icon } from "./icons";
 export type { IconName, IconProps } from "./icons";

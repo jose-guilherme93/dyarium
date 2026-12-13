@@ -26,6 +26,7 @@ import {
 } from "./icons";
 import { Spinner } from "./Status";
 import { useToast } from "./Toasts";
+import { Sheet, useNarrowScreen } from "../ui/Sheet";
 
 function CaptureIcon({ kind, size = 13 }: { kind: CaptureKind; size?: number }) {
   if (kind === "task") return <CheckIcon size={size} />;
@@ -92,6 +93,8 @@ export function AudioTrack({
   );
   const [floatVisible, setFloatVisible] = useState(false);
   const { notify } = useToast();
+  // No telefone o menu do trecho sobe como folha.
+  const narrow = useNarrowScreen();
   const lineRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const playerWrapRef = useRef<HTMLDivElement | null>(null);
 
@@ -338,6 +341,53 @@ export function AudioTrack({
                   const captureLabel = captureKind
                     ? CAPTURE_OPTIONS.find((option) => option.kind === captureKind)?.label
                     : "";
+                  // Mesmos itens no cartao ancorado (desktop) e na folha (telefone).
+                  const menuItems = (
+                    <>
+                      <button
+                        type="button"
+                        className="transcript-menu-item"
+                        role="menuitem"
+                        disabled={!entryId}
+                        onClick={() => startEdit(index)}
+                      >
+                        <PencilIcon size={14} />
+                        Editar trecho
+                      </button>
+                      <div className="transcript-menu-sep" />
+                      {CAPTURE_OPTIONS.map((option) => (
+                        <button
+                          key={option.kind}
+                          type="button"
+                          className="transcript-menu-item"
+                          role="menuitem"
+                          disabled={capturing || !entryId}
+                          onClick={() => void capture(option.kind)}
+                        >
+                          <CaptureIcon kind={option.kind} size={14} />
+                          {option.label}
+                        </button>
+                      ))}
+                      {revised && (
+                        <>
+                          <div className="transcript-menu-sep" />
+                          <button
+                            type="button"
+                            className="transcript-menu-item"
+                            role="menuitem"
+                            aria-pressed={open}
+                            onClick={() => {
+                              setOriginalAt(open ? null : index);
+                              setMenuAt(null);
+                            }}
+                          >
+                            <SparkIcon size={14} />
+                            {open ? "Ocultar texto original" : "Ver texto original"}
+                          </button>
+                        </>
+                      )}
+                    </>
+                  );
                   return (
                     <div key={`${segment.start_ms}-${index}`} className="transcript-row">
                       <button
@@ -377,7 +427,17 @@ export function AudioTrack({
                         </button>
                       </span>
 
-                      {menuOpen && (
+                      {menuOpen && narrow ? (
+                        <Sheet
+                          open={menuOpen}
+                          label="Opções do trecho"
+                          onClose={() => setMenuAt(null)}
+                        >
+                          <div className="transcript-menu" role="menu">
+                            {menuItems}
+                          </div>
+                        </Sheet>
+                      ) : menuOpen ? (
                         <>
                           <button
                             type="button"
@@ -386,51 +446,10 @@ export function AudioTrack({
                             onClick={() => setMenuAt(null)}
                           />
                           <div className="transcript-menu" role="menu">
-                            <button
-                              type="button"
-                              className="transcript-menu-item"
-                              role="menuitem"
-                              disabled={!entryId}
-                              onClick={() => startEdit(index)}
-                            >
-                              <PencilIcon size={14} />
-                              Editar trecho
-                            </button>
-                            <div className="transcript-menu-sep" />
-                            {CAPTURE_OPTIONS.map((option) => (
-                              <button
-                                key={option.kind}
-                                type="button"
-                                className="transcript-menu-item"
-                                role="menuitem"
-                                disabled={capturing || !entryId}
-                                onClick={() => void capture(option.kind)}
-                              >
-                                <CaptureIcon kind={option.kind} size={14} />
-                                {option.label}
-                              </button>
-                            ))}
-                            {revised && (
-                              <>
-                                <div className="transcript-menu-sep" />
-                                <button
-                                  type="button"
-                                  className="transcript-menu-item"
-                                  role="menuitem"
-                                  aria-pressed={open}
-                                  onClick={() => {
-                                    setOriginalAt(open ? null : index);
-                                    setMenuAt(null);
-                                  }}
-                                >
-                                  <SparkIcon size={14} />
-                                  {open ? "Ocultar texto original" : "Ver texto original"}
-                                </button>
-                              </>
-                            )}
+                            {menuItems}
                           </div>
                         </>
-                      )}
+                      ) : null}
 
                       {open && revised && (
                         <p className="transcript-original">Original do whisper: {segment.text}</p>

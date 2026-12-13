@@ -1,9 +1,31 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MapView } from "./MapView";
 import { api, isLocalMode } from "../api";
 import { ToastProvider } from "../components/Toasts";
 import type { GraphResponse, Settings } from "../types";
+
+/** A tela do telefone e reconhecida por matchMedia; no jsdom ele nao existe. */
+function mockNarrowScreen(matches: boolean) {
+  Object.defineProperty(window, "matchMedia", {
+    configurable: true,
+    writable: true,
+    value: (query: string) => ({
+      matches,
+      media: query,
+      onchange: null,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+      addListener: () => undefined,
+      removeListener: () => undefined,
+      dispatchEvent: () => false,
+    }),
+  });
+}
+
+afterEach(() => {
+  Reflect.deleteProperty(window, "matchMedia");
+});
 
 vi.mock("../api", () => ({
   isLocalMode: vi.fn(() => false),
@@ -508,5 +530,24 @@ describe("MapView insights", () => {
     expect(screen.getByRole("button", { name: "Aproximar" })).toBeInTheDocument();
 
     vi.mocked(isLocalMode).mockReturnValue(false);
+  });
+
+  it("no telefone a grade de icones da bola sobe como folha", async () => {
+    mockNarrowScreen(true);
+    render(
+      <MapView
+        refreshKey={0}
+        onOpen={() => undefined}
+        focus={{ kind: "place", name: "Recife" }}
+      />,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "Ícone da bola" }));
+
+    const sheet = await screen.findByRole("dialog", { name: "Escolher ícone" });
+    expect(within(sheet).getByRole("button", { name: "Ícone do tipo" })).toBeInTheDocument();
+
+    fireEvent.pointerDown(document.querySelector(".dy-sheet-backdrop") as HTMLElement);
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Escolher ícone" })).toBeNull());
   });
 });

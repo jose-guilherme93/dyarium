@@ -4,6 +4,7 @@ import { api } from "../api";
 import { ContextMenu, type ContextMenuItem } from "../components/ContextMenu";
 import { useToast } from "../components/Toasts";
 import { Icon } from "../ui";
+import { Sheet, useNarrowScreen } from "../ui/Sheet";
 import { noteTitle } from "../lib/noteTitle";
 import { noteDate } from "../lib/noteOrder";
 import { ListSkeleton } from "../components/Skeleton";
@@ -170,6 +171,8 @@ export function WorkspacePage({
   const [busy, setBusy] = useState(false);
   const titleRef = useRef<HTMLInputElement | null>(null);
   const tagPopRef = useRef<HTMLDivElement | null>(null);
+  // No telefone o filtro de tags sobe como folha; no desktop fica no popover.
+  const narrow = useNarrowScreen();
 
   const notebook = scope.kind === "notebook" ? scope.notebook : null;
   const scopeId = scope.kind === "notebook" ? scope.notebook.id : scope.kind === "tag" ? scope.tag : "";
@@ -204,7 +207,8 @@ export function WorkspacePage({
   }, [scopeId, scope.kind]);
 
   useEffect(() => {
-    if (!tagsOpen) return;
+    // Na folha, o veu cuida do toque fora; o painel esta no body (portal).
+    if (!tagsOpen || narrow) return;
     const onPointer = (event: MouseEvent) => {
       if (tagPopRef.current && !tagPopRef.current.contains(event.target as Node)) {
         setTagsOpen(false);
@@ -212,7 +216,7 @@ export function WorkspacePage({
     };
     document.addEventListener("mousedown", onPointer);
     return () => document.removeEventListener("mousedown", onPointer);
-  }, [tagsOpen]);
+  }, [tagsOpen, narrow]);
 
   useEffect(() => {
     if (scope.kind !== "notebook") return;
@@ -728,6 +732,54 @@ export function WorkspacePage({
     );
   };
 
+  const tagPopBody = (
+    <>
+      <div className="ws-tagpop-head">
+        <span>Tags</span>
+        <button
+          type="button"
+          className="ws-link"
+          onClick={() => {
+            setTagsOpen(false);
+            onOpenTagManager();
+          }}
+        >
+          Gerenciar
+        </button>
+      </div>
+      {counts.length === 0 ? (
+        <p className="ws-empty">Nenhuma tag</p>
+      ) : (
+        <div className="ws-taglist">
+          <button
+            type="button"
+            className={selectedTags.length === 0 ? "ws-tag ws-tag--on" : "ws-tag"}
+            onClick={() => setSelectedTags([])}
+          >
+            Todas
+          </button>
+          {counts.map((tag) => {
+            const on = selectedTags.some(
+              (item) => normalizeSearch(item) === normalizeSearch(tag.name),
+            );
+            return (
+              <button
+                key={normalizeSearch(tag.name)}
+                type="button"
+                className={on ? "ws-tag ws-tag--on" : "ws-tag"}
+                aria-pressed={on}
+                onClick={() => toggleTag(tag.name)}
+              >
+                {tag.name}
+                <span className="ws-mono">{tag.count}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </>
+  );
+
   return (
     <div className="ws-page">
       <div className="ws-page-head">
@@ -844,51 +896,18 @@ export function WorkspacePage({
             >
               Tags{selectedTags.length > 0 ? ` ${selectedTags.length}` : ""}
             </button>
-            {tagsOpen ? (
+            {narrow ? (
+              <Sheet
+                open={tagsOpen}
+                label="Filtrar por tags"
+                onClose={() => setTagsOpen(false)}
+                className="ws-tagpop"
+              >
+                {tagPopBody}
+              </Sheet>
+            ) : tagsOpen ? (
               <div className="ws-tagpop" role="dialog" aria-label="Filtrar por tags">
-                <div className="ws-tagpop-head">
-                  <span>Tags</span>
-                  <button
-                    type="button"
-                    className="ws-link"
-                    onClick={() => {
-                      setTagsOpen(false);
-                      onOpenTagManager();
-                    }}
-                  >
-                    Gerenciar
-                  </button>
-                </div>
-                {counts.length === 0 ? (
-                  <p className="ws-empty">Nenhuma tag</p>
-                ) : (
-                  <div className="ws-taglist">
-                    <button
-                      type="button"
-                      className={selectedTags.length === 0 ? "ws-tag ws-tag--on" : "ws-tag"}
-                      onClick={() => setSelectedTags([])}
-                    >
-                      Todas
-                    </button>
-                    {counts.map((tag) => {
-                      const on = selectedTags.some(
-                        (item) => normalizeSearch(item) === normalizeSearch(tag.name),
-                      );
-                      return (
-                        <button
-                          key={normalizeSearch(tag.name)}
-                          type="button"
-                          className={on ? "ws-tag ws-tag--on" : "ws-tag"}
-                          aria-pressed={on}
-                          onClick={() => toggleTag(tag.name)}
-                        >
-                          {tag.name}
-                          <span className="ws-mono">{tag.count}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
+                {tagPopBody}
               </div>
             ) : null}
           </div>

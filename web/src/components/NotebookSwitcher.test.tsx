@@ -1,8 +1,30 @@
-import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { NotebookSwitcher } from "./NotebookSwitcher";
 import { ALL_NOTEBOOKS } from "../lib/notebooks";
 import type { Notebook } from "../types";
+
+/** A tela do telefone e reconhecida por matchMedia; no jsdom ele nao existe. */
+function mockNarrowScreen(matches: boolean) {
+  Object.defineProperty(window, "matchMedia", {
+    configurable: true,
+    writable: true,
+    value: (query: string) => ({
+      matches,
+      media: query,
+      onchange: null,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+      addListener: () => undefined,
+      removeListener: () => undefined,
+      dispatchEvent: () => false,
+    }),
+  });
+}
+
+afterEach(() => {
+  Reflect.deleteProperty(window, "matchMedia");
+});
 
 function notebook(overrides: Partial<Notebook> & { id: string; name: string }): Notebook {
   return {
@@ -466,5 +488,97 @@ describe("seletor de cadernos", () => {
     expect(document.activeElement).toBe(
       screen.getByRole("menuitemradio", { name: /Todas as notas/ }),
     );
+  });
+});
+
+describe("seletor de cadernos no telefone", () => {
+  const sheetOf = () =>
+    screen.getByRole("dialog", { name: "Escolher caderno" });
+
+  it("o seletor sobe como folha com todas as linhas do menu", () => {
+    mockNarrowScreen(true);
+    setup();
+    open();
+
+    const sheet = sheetOf();
+    const menu = within(sheet).getByRole("menu", { name: "Escolher caderno" });
+    expect(within(menu).getByRole("menuitemradio", { name: /Todas as notas/ })).toHaveTextContent(
+      "62",
+    );
+    expect(within(menu).getByRole("menuitemradio", { name: /Caderno de sonhos/ })).toBeInTheDocument();
+    expect(within(menu).getByRole("menuitemradio", { name: /O silencio das tardes/ })).toHaveTextContent(
+      "12 caps",
+    );
+    expect(within(menu).getByText("Livros")).toBeInTheDocument();
+    expect(within(menu).getByRole("menuitem", { name: "Novo" })).toBeInTheDocument();
+  });
+
+  it("escolher a linha na folha seleciona e fecha", async () => {
+    mockNarrowScreen(true);
+    const props = setup();
+    open();
+
+    fireEvent.click(screen.getByRole("menuitemradio", { name: /Caderno de sonhos/ }));
+    expect(props.onSelect).toHaveBeenCalledWith("sonhos");
+    await waitFor(() => expect(screen.queryByRole("menu", { name: "Escolher caderno" })).toBeNull());
+  });
+
+  it("as acoes da linha abrem numa segunda folha com os mesmos itens", () => {
+    mockNarrowScreen(true);
+    const props = setup();
+    open();
+
+    fireEvent.click(screen.getByRole("button", { name: "Ações de Caderno de sonhos" }));
+    const actions = screen.getByRole("dialog", { name: "Ações de Caderno de sonhos" });
+    const menu = within(actions).getByRole("menu", { name: "Ações de Caderno de sonhos" });
+    expect(within(menu).getByRole("menuitem", { name: "Renomear" })).toBeInTheDocument();
+    expect(within(menu).getByRole("menuitem", { name: "Modo escritor" })).toBeInTheDocument();
+    expect(within(menu).getByRole("menuitem", { name: "Excluir" })).toBeInTheDocument();
+
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "Renomear" }));
+    expect(props.onRename).toHaveBeenCalledWith(expect.objectContaining({ id: "sonhos" }));
+  });
+
+  it("o Novo abre a folha de criacao com as duas opcoes", () => {
+    mockNarrowScreen(true);
+    const props = setup();
+    open();
+
+    fireEvent.click(screen.getByRole("menuitem", { name: "Novo" }));
+    const create = screen.getByRole("dialog", { name: "Criar" });
+    const menu = within(create).getByRole("menu", { name: "Criar" });
+    expect(within(menu).getAllByRole("menuitem")).toHaveLength(2);
+
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "Novo livro" }));
+    expect(props.onCreateBook).toHaveBeenCalledTimes(1);
+    expect(props.onCreate).not.toHaveBeenCalled();
+  });
+
+  it("Escape fecha a folha de acoes e depois o seletor", async () => {
+    mockNarrowScreen(true);
+    setup();
+    open();
+
+    fireEvent.click(screen.getByRole("button", { name: "Ações de Caderno de sonhos" }));
+    expect(screen.getByRole("dialog", { name: "Ações de Caderno de sonhos" })).toBeInTheDocument();
+
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    await waitFor(() =>
+      expect(screen.queryByRole("menu", { name: "Ações de Caderno de sonhos" })).toBeNull(),
+    );
+    expect(screen.getByRole("menu", { name: "Escolher caderno" })).toBeInTheDocument();
+
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("menu", { name: "Escolher caderno" })).toBeNull());
+    expect(document.activeElement).toBe(trigger());
+  });
+
+  it("o veu fecha o seletor", async () => {
+    mockNarrowScreen(true);
+    setup();
+    open();
+
+    fireEvent.pointerDown(document.querySelector(".dy-sheet-backdrop") as HTMLElement);
+    await waitFor(() => expect(screen.queryByRole("menu", { name: "Escolher caderno" })).toBeNull());
   });
 });

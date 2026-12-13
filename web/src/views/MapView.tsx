@@ -26,6 +26,7 @@ import type {
   Notebook,
   Settings,
 } from "../types";
+import { Sheet, useNarrowScreen } from "../ui/Sheet";
 import { MoodView } from "./MoodView";
 
 interface MapViewProps {
@@ -401,6 +402,8 @@ export function MapView({ refreshKey, onOpen, focus, onFocusApplied }: MapViewPr
   const [iconBusy, setIconBusy] = useState(false);
   const [iconError, setIconError] = useState("");
   const [iconOpen, setIconOpen] = useState(false);
+  // No telefone o popover do icone vira folha inferior.
+  const narrow = useNarrowScreen();
   // Trocar o icone e cosmetico: nao refaz o grafo nem reenquadra o mapa.
   const [iconOverrides, setIconOverrides] = useState<Record<string, string>>({});
   const [memoryVersion, setMemoryVersion] = useState(0);
@@ -634,9 +637,10 @@ export function MapView({ refreshKey, onOpen, focus, onFocusApplied }: MapViewPr
     setIconOpen(false);
   }, [selectedId]);
 
-  // Popover do icone: fecha ao clicar fora ou com Esc, sem criar um veu.
+  // Popover do icone: fecha ao clicar fora ou com Esc, sem criar um veu. No
+  // telefone ele sobe como folha e o veu/Esc ficam com o `Sheet`.
   useEffect(() => {
-    if (!iconOpen) return;
+    if (!iconOpen || narrow) return;
     const onPointerDown = (event: PointerEvent) => {
       if (!iconBoxRef.current?.contains(event.target as Node)) setIconOpen(false);
     };
@@ -649,7 +653,7 @@ export function MapView({ refreshKey, onOpen, focus, onFocusApplied }: MapViewPr
       document.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, [iconOpen]);
+  }, [iconOpen, narrow]);
 
   // O detalhe pode chegar depois de abrir o editor (foco vindo de uma nota):
   // se ninguem tocou no rotulo, o campo assume o valor lido.
@@ -2032,6 +2036,44 @@ export function MapView({ refreshKey, onOpen, focus, onFocusApplied }: MapViewPr
     fitView();
   };
 
+  // Grade de icones da bola: o mesmo conteudo no popover ancorado e na folha.
+  const iconPickerBody = entityNode ? (
+    <>
+      <div className="map-icon-grid" role="group">
+        <button
+          type="button"
+          className={entityIcon ? "map-icon-choice" : "map-icon-choice map-icon-choice--on"}
+          onClick={() => void chooseIcon("")}
+          aria-pressed={!entityIcon}
+          aria-label="Ícone do tipo"
+          title="Ícone do tipo"
+          disabled={iconBusy}
+        >
+          <IconPreview icon={iconKeyFor(entityNode.kind, "")} />
+        </button>
+        {GRAPH_ICONS.map((item) => (
+          <button
+            key={item.key}
+            type="button"
+            className={
+              entityIcon === item.key
+                ? "map-icon-choice map-icon-choice--on"
+                : "map-icon-choice"
+            }
+            onClick={() => void chooseIcon(item.key)}
+            aria-pressed={entityIcon === item.key}
+            aria-label={item.label}
+            title={item.label}
+            disabled={iconBusy}
+          >
+            <IconPreview icon={item.key} />
+          </button>
+        ))}
+      </div>
+      {iconError && <p className="error">{iconError}</p>}
+    </>
+  ) : null;
+
   const focusNode = focusId ? data?.nodes.find((node) => node.id === focusId) : null;
 
   return (
@@ -2199,46 +2241,20 @@ export function MapView({ refreshKey, onOpen, focus, onFocusApplied }: MapViewPr
                   >
                     <IconPreview icon={iconKeyFor(entityNode.kind, entityIcon)} size={16} />
                   </button>
-                  {iconOpen && (
+                  {narrow ? (
+                    <Sheet
+                      open={iconOpen}
+                      label="Escolher ícone"
+                      onClose={() => setIconOpen(false)}
+                      className="map-icon-popover"
+                    >
+                      {iconPickerBody}
+                    </Sheet>
+                  ) : iconOpen ? (
                     <div className="map-icon-popover" role="dialog" aria-label="Escolher ícone">
-                      <div className="map-icon-grid" role="group">
-                        <button
-                          type="button"
-                          className={
-                            entityIcon
-                              ? "map-icon-choice"
-                              : "map-icon-choice map-icon-choice--on"
-                          }
-                          onClick={() => void chooseIcon("")}
-                          aria-pressed={!entityIcon}
-                          aria-label="Ícone do tipo"
-                          title="Ícone do tipo"
-                          disabled={iconBusy}
-                        >
-                          <IconPreview icon={iconKeyFor(entityNode.kind, "")} />
-                        </button>
-                        {GRAPH_ICONS.map((item) => (
-                          <button
-                            key={item.key}
-                            type="button"
-                            className={
-                              entityIcon === item.key
-                                ? "map-icon-choice map-icon-choice--on"
-                                : "map-icon-choice"
-                            }
-                            onClick={() => void chooseIcon(item.key)}
-                            aria-pressed={entityIcon === item.key}
-                            aria-label={item.label}
-                            title={item.label}
-                            disabled={iconBusy}
-                          >
-                            <IconPreview icon={item.key} />
-                          </button>
-                        ))}
-                      </div>
-                      {iconError && <p className="error">{iconError}</p>}
+                      {iconPickerBody}
                     </div>
-                  )}
+                  ) : null}
                 </div>
               )}
               <h2>{selection.label || "Sem título"}</h2>

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { tagColor } from "../lib/tags";
+import { Sheet, useNarrowScreen } from "../ui/Sheet";
 import { CloseIcon } from "./icons";
 
 interface TagEditorProps {
@@ -20,6 +21,7 @@ export function TagEditor({ entryId, onChanged }: TagEditorProps) {
   const [error, setError] = useState("");
   const [loaded, setLoaded] = useState(false);
   const blurTimer = useRef<number | null>(null);
+  const narrow = useNarrowScreen();
   // Uma gravacao por vez e sempre a lista mais recente. Antes, duas edicoes
   // rapidas mandavam listas sobrepostas e a resposta mais lenta podia desfazer
   // a outra.
@@ -92,6 +94,18 @@ export function TagEditor({ entryId, onChanged }: TagEditorProps) {
     .filter((tag) => tag.toLowerCase().includes(query))
     .slice(0, 8);
 
+  const suggestionList = (
+    <ul className="tag-suggest" role="listbox" aria-label="Tags existentes">
+      {suggestions.map((tag) => (
+        <li key={tag}>
+          <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => add(tag)}>
+            {tag}
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+
   return (
     <div className="tags-row">
       {!loaded && tags.length === 0 && (
@@ -137,17 +151,19 @@ export function TagEditor({ entryId, onChanged }: TagEditorProps) {
             }
           }}
         />
-        {open && suggestions.length > 0 && (
-          <ul className="tag-suggest" role="listbox" aria-label="Tags existentes">
-            {suggestions.map((tag) => (
-              <li key={tag}>
-                <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => add(tag)}>
-                  {tag}
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
+        {open && suggestions.length > 0
+          ? narrow
+            ? // No telefone a lista sobe como folha e o cursor continua no campo.
+              <Sheet
+                open
+                label="Tags existentes"
+                onClose={() => setOpen(false)}
+                initialFocus="none"
+              >
+                {suggestionList}
+              </Sheet>
+            : suggestionList
+          : null}
       </div>
       {error && <span className="error">{error}</span>}
     </div>

@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { NotificationsMenu } from "./NotificationsMenu";
 import { api } from "../api";
 import type { Activity } from "../types";
@@ -36,6 +36,28 @@ beforeEach(() => {
   worker.state = null;
   document.title = "";
 });
+
+afterEach(() => {
+  Reflect.deleteProperty(window, "matchMedia");
+});
+
+/** A tela do telefone e reconhecida por matchMedia; no jsdom ele nao existe. */
+function mockNarrowScreen(matches: boolean) {
+  Object.defineProperty(window, "matchMedia", {
+    configurable: true,
+    writable: true,
+    value: (query: string) => ({
+      matches,
+      media: query,
+      onchange: null,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+      addListener: () => undefined,
+      removeListener: () => undefined,
+      dispatchEvent: () => false,
+    }),
+  });
+}
 
 describe("NotificationsMenu", () => {
   it("conta o que terminou depois da ultima leitura e abre a nota ao clicar", async () => {
@@ -160,5 +182,54 @@ describe("NotificationsMenu", () => {
 
     fireEvent.click(await screen.findByLabelText("Notificações"));
     expect(screen.getByText("Nenhum processo concluído.")).toBeInTheDocument();
+  });
+
+  it("no telefone a mesma lista sobe como folha e o item abre a nota", async () => {
+    mockNarrowScreen(true);
+    const seen = Date.now() - 60 * 60 * 1000;
+    localStorage.setItem(SEEN_KEY, String(seen));
+    vi.mocked(api.listActivities).mockResolvedValue({
+      activities: [activity({ id: "a1", entry_id: "e1", title: "Nota nova" })],
+    });
+    const onOpen = vi.fn();
+
+    render(<NotificationsMenu refreshKey={0} onOpen={onOpen} />);
+
+    fireEvent.click(await screen.findByLabelText("Notificações, 1 não lida"));
+    const sheet = screen.getByRole("dialog", {
+      name: "Atividade e processos concluídos",
+    });
+    expect(within(sheet).getByText("Concluídos")).toBeInTheDocument();
+
+    fireEvent.click(within(sheet).getByText("Nota nova"));
+    expect(onOpen).toHaveBeenCalledWith("e1");
+  });
+
+  it("no telefone Escape e o veu fecham a folha e marcam como lidas", async () => {
+    mockNarrowScreen(true);
+    const seen = Date.now() - 60 * 60 * 1000;
+    localStorage.setItem(SEEN_KEY, String(seen));
+    vi.mocked(api.listActivities).mockResolvedValue({
+      activities: [activity({ id: "a1", title: "Nota nova" })],
+    });
+
+    render(<NotificationsMenu refreshKey={0} onOpen={() => {}} />);
+
+    fireEvent.click(await screen.findByLabelText("Notificações, 1 não lida"));
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: "Atividade e processos concluídos" }),
+      ).toBeNull(),
+    );
+    expect(Number(localStorage.getItem(SEEN_KEY))).toBeGreaterThan(seen);
+
+    fireEvent.click(screen.getByLabelText("Notificações"));
+    fireEvent.pointerDown(document.querySelector(".dy-sheet-backdrop") as HTMLElement);
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: "Atividade e processos concluídos" }),
+      ).toBeNull(),
+    );
   });
 });
