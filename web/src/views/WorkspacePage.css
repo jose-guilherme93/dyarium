@@ -956,10 +956,6 @@ button.ws-chip:hover {
 }
 
 @media (max-width: 900px) {
-  .app.app--workspace .mobile-bar {
-    height: var(--dy-appbar);
-  }
-
   .ws-page {
     padding: 20px 16px 32px;
   }
