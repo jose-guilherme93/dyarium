@@ -31,6 +31,7 @@ import {
   saveTranscript as saveTranscriptOnServer,
   type TranscriptPayload,
 } from "../lib/workerApi";
+import { recordDeviceTranscription } from "../lib/deviceTranscribeStats";
 import type { Attachment, Settings, Transcript } from "../types";
 
 export interface DeviceTranscribeOptions {
@@ -218,6 +219,7 @@ async function runTranscription(
 ): Promise<Transcript> {
   // O estado nasce "rodando" antes de qualquer espera, para a tela nao achar
   // que o botao nao fez nada enquanto o audio e o modelo carregam.
+  const startedAt = Date.now();
   publish(entryId, { status: "running", progress: { stage: "preparing" } });
   const onProgress = (progress: TranscribeProgress) => {
     const atual = states.get(entryId);
@@ -241,6 +243,11 @@ async function runTranscription(
     const transcript = isLocalMode()
       ? await transcribeLocal(entryId, effective, onProgress)
       : await transcribeRemote(entryId, effective, onProgress);
+    // So a passada que terminou conta na media do aparelho.
+    recordDeviceTranscription({
+      elapsedMs: Date.now() - startedAt,
+      audioSeconds: transcript.duration_seconds,
+    });
     publish(entryId, { status: "done", text: transcript.text });
     return transcript;
   } catch (error) {

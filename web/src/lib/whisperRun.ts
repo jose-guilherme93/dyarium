@@ -28,6 +28,15 @@ import {
 
 export type TranscribeStage = "preparing" | "decoding" | "transcribing" | "saving" | "done";
 
+/**
+ * Teto do audio que o aparelho decodifica. O PCM de 16 kHz mono ocupa ~230 MB
+ * em uma hora; o limite de 50 min e o mesmo da duracao maxima do servidor
+ * (DIARY_MAX_DURATION_SECONDS), para os dois clientes recusarem a mesma nota.
+ */
+export const MAX_DEVICE_AUDIO_SECONDS = 3000;
+/** Teto de bytes antes de decodificar: o arquivo comprimido nao pode estourar a memoria. */
+export const MAX_DEVICE_AUDIO_BYTES = 256 * 1024 * 1024;
+
 export interface TranscribeProgress {
   stage: TranscribeStage;
   /** 0..1 quando o motor souber; ausente quando nao ha fracao. */
@@ -123,6 +132,12 @@ export async function runWhisperOnBlob(
 ): Promise<WhisperRunResult> {
   const { language = "portuguese", signal, onProgress } = options;
 
+  // Recusa antes de baixar modelo: um audio acima do teto nao pode ocupar a
+  // memoria do WebView so para falhar depois.
+  if (blob.size > MAX_DEVICE_AUDIO_BYTES) {
+    throw new Error("Áudio grande demais para transcrever no aparelho.");
+  }
+
   onProgress?.({ stage: "preparing" });
   const resolvePlan = options.planFactory ?? (() => defaultPlan(options.modelId));
   const { plan, allowGpu, threads } = await resolvePlan();
@@ -138,7 +153,18 @@ export async function runWhisperOnBlob(
     throwIfAborted(signal);
 
     onProgress?.({ stage: "decoding" });
-    const decoded = await decodeAudio(await blob.arrayBuffer());
+    let decoded: AudioBuffer;
+    try {
+      decoded = await decodeAudio(await blob.arrayBuffer());
+    } catch {
+      // Formato que o AudioContext nao le (ou byte corrompido). Mensagem
+      // acionavel e sem detalhe do arquivo, que pode ter conteudo.
+      throw new Error("Não foi possível ler este áudio no aparelho.");
+    }
+    throwIfAborted(signal);
+    if (decoded.duration > MAX_DEVICE_AUDIO_SECONDS) {
+      throw new Error("Áudio longo demais para transcrever no aparelho.");
+    }
     const pcm = await toMono16k(decoded);
     throwIfAborted(signal);
 

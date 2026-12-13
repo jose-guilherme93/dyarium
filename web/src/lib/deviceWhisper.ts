@@ -8,6 +8,8 @@
 
 import type { WhisperModel } from "./browserModels";
 import { WHISPER_MODELS } from "./browserModels";
+import { modelCacheAvailable } from "./browserCache";
+import { modelStoreGet, modelStoreSet } from "./modelStore";
 import { EngineClient } from "./engineClient";
 import { readDeviceWhisperMark, markDeviceWhisperReady } from "./deviceWhisperStore";
 import type { EngineProgress } from "../worker/engine";
@@ -86,6 +88,19 @@ function report(progress: EngineProgress): DeviceWhisperProgress {
 }
 
 /**
+ * A marca "baixado" so vale quando o cache guardou alguma coisa. Com a quota
+ * do IndexedDB estourada o download funciona na sessao, mas some na recarga;
+ * gravar a marca ali faria a tela mentir. O teste e uma gravacao minúscula e a
+ * leitura de volta: se o navegador recusou, ninguem promete o modelo.
+ */
+async function cachePersists(model: WhisperModel): Promise<boolean> {
+  if (!modelCacheAvailable()) return true;
+  const key = `whisper-ready|${model.id}|${model.revision}`;
+  await modelStoreSet(key, true);
+  return (await modelStoreGet<boolean>(key)) === true;
+}
+
+/**
  * Baixa (se preciso) e carrega o Whisper no aparelho. Nao precisa de servidor:
  * os pesos vem do Hugging Face, como na transcricao da nota.
  */
@@ -103,7 +118,9 @@ export async function prepareDeviceWhisper(
       throw new Error("este motor nao prepara o modelo sem uma transcricao");
     }
     await engine.prepareWhisper(plan, allowGpu, threads);
-    markDeviceWhisperReady(plan.whisper.id, plan.whisper.revision);
+    if (await cachePersists(plan.whisper)) {
+      markDeviceWhisperReady(plan.whisper.id, plan.whisper.revision);
+    }
     options.onProgress?.({ stage: "ready", fraction: 1 });
     return plan.whisper;
   } finally {

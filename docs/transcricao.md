@@ -149,10 +149,19 @@ pelo binario Go em `/ort`.
   porque os maiores nao alocam; sem isso o botao devolvia "Disponivel apenas com uma
   instancia" no modo sem token.
 
-Limites conhecidos: a primeira transcricao baixa o modelo (centenas de MB) no cache do
-WebView; o Android pode suspender a aba quando o app vai para segundo plano, entao uma
-transcricao longa pode parar. Se o processo morrer, a nota continua sem texto e o botao
-de transcrever e a retomada explicita — nada e reenfileirado em silencio.
+Limites conhecidos: a primeira transcricao baixa o modelo (`whisper-tiny`, ~44 MB) no
+cache do WebView; o botao mostra o tamanho antes de baixar. Com a quota do IndexedDB
+estourada o download vale para a sessao mas nao e marcado como "baixado", para a tela nao
+mentir depois da recarga. O Android pode suspender a aba quando o app vai para segundo
+plano, entao uma transcricao longa pode parar. Se o processo morrer, a nota continua sem
+texto e o botao de transcrever e a retomada explicita — nao existe fila persistida no
+WebView, porque o sistema nao garante execucao em segundo plano e uma fila gravada daria a
+impressao de um trabalho que pode nunca rodar. O `PUT` recusa texto vazio, idioma acima de
+32 caracteres, mais de 10.000 trechos, trecho com tempo negativo/invertido/acima de 24 h e
+trecho acima de 4.000 caracteres; o anexo precisa ser da mesma nota. A tela de
+Configuracoes mostra quantas notas o aparelho transcreveu, o tempo medio (segundos de
+motor por minuto de audio) e o modelo baixado. A qualidade do `tiny` em audio longo ainda
+nao foi medida num aparelho fisico; ate la o WebView nao promete `base`/`small`.
 
 ### Quem processa
 
