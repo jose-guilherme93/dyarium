@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.24.0](https://github.com/jose-guilherme93/dyarium/compare/v0.23.0...v0.24.0) (2026-12-13)
+
+
+### Features
+
+* app Capacitor com a cara do app nativo ([529178f](https://github.com/jose-guilherme93/dyarium/commit/529178f0c9e52cd652295703711dc60b943d1be1))
+* **web:** cartoes e filtros da lista no telefone ([0537e3a](https://github.com/jose-guilherme93/dyarium/commit/0537e3a9360b69e6fae051e944cee11087d113dd))
+* **web:** casca de navegacao do telefone com folhas no lugar da gaveta ([a4fc8b7](https://github.com/jose-guilherme93/dyarium/commit/a4fc8b7df39c2309357dc6eb325ad5e810cd08d5))
+* **web:** folha inferior no lugar dos menus ancorados no telefone ([37af0e3](https://github.com/jose-guilherme93/dyarium/commit/37af0e398fe0113120514aa2da69f3d60fb84d34))
+* **web:** limites e suite de ataque da transcricao no aparelho ([0f77d3f](https://github.com/jose-guilherme93/dyarium/commit/0f77d3f7aa0316bcfd26e88289728b94b6b938ce))
+* **web:** mapa e numeros no ritmo do app no telefone ([b0a1cea](https://github.com/jose-guilherme93/dyarium/commit/b0a1ceab7e3658791d46150920ada94c2063fe1a))
+* **web:** navegacao horizontal entre telas como no app ([537d0fa](https://github.com/jose-guilherme93/dyarium/commit/537d0fa729b9c8939cc26b713ae73b9cb98f2c28))
+* **web:** transcrever audio no aparelho com Whisper local ([c0219db](https://github.com/jose-guilherme93/dyarium/commit/c0219dbd170b36d691f7ad7bb434cffe8914ec3a))
+
+
+### Bug Fixes
+
+* **web:** casca segue matchMedia e configuracoes empilham no telefone ([298306e](https://github.com/jose-guilherme93/dyarium/commit/298306e7c4a7d9c88f5b27efed8f99a5f664a424))
+* **web:** nota e configuracoes com cara de app no telefone ([a3d249b](https://github.com/jose-guilherme93/dyarium/commit/a3d249bad2524688640837a863484cfffa9fe6a9))
+
 ## [0.23.0](https://github.com/jose-guilherme93/dyarium/compare/v0.22.0...v0.23.0) (2026-12-13)
 
 
