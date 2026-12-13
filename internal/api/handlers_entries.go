@@ -702,6 +702,38 @@ type putTranscriptRequest struct {
 	} `json:"segments"`
 }
 
+// Limites do texto que o aparelho empurra. O corpo ja e limitado a 1 MiB em
+// decodeJSON; estes tetos impedem um payload dentro desse tamanho de gravar
+// linhas absurdas (tempo negativo, trecho de horas, milhares de linhas).
+const (
+	maxTranscriptTextBytes = 1 << 20
+	maxTranscriptLanguage  = 32
+	maxTranscriptSegments  = 10000
+	maxSegmentTextBytes    = 4000
+	maxTranscriptEndMS     = 24 * 60 * 60 * 1000
+)
+
+func validPutTranscript(req *putTranscriptRequest) bool {
+	if len(req.Text) > maxTranscriptTextBytes {
+		return false
+	}
+	if len(req.Language) > maxTranscriptLanguage {
+		return false
+	}
+	if len(req.Segments) > maxTranscriptSegments {
+		return false
+	}
+	for _, seg := range req.Segments {
+		if seg.StartMS < 0 || seg.EndMS < seg.StartMS || seg.EndMS > maxTranscriptEndMS {
+			return false
+		}
+		if len(seg.Text) > maxSegmentTextBytes {
+			return false
+		}
+	}
+	return true
+}
+
 // handlePutTranscript stores a transcript produced on the device (transcricao
 // local). Assim o servidor nao transcreve de novo e o dashboard mostra o texto.
 func (s *Server) handlePutTranscript(w http.ResponseWriter, r *http.Request) {
@@ -714,6 +746,10 @@ func (s *Server) handlePutTranscript(w http.ResponseWriter, r *http.Request) {
 	var req putTranscriptRequest
 	if err := decodeJSON(r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_body", "corpo invalido")
+		return
+	}
+	if !validPutTranscript(&req) {
+		writeError(w, http.StatusBadRequest, "invalid_body", "transcricao fora dos limites")
 		return
 	}
 	text := strings.TrimSpace(req.Text)

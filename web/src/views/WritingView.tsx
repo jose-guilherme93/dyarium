@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
 import { Spinner } from "../components/Status";
+import { useNarrowScreen } from "../ui/Sheet";
+import "./writing.mobile.css";
 import type {
   MetricsConsistency,
   MetricsEmotion,
@@ -215,19 +217,27 @@ function BarSeries({
   caption,
   points,
   labelEvery = 3,
+  fill = false,
+  labelAll = false,
 }: {
   title: string;
   caption?: string;
   points: { label: string; value: number }[];
   labelEvery?: number;
+  /** No telefone as colunas dividem a largura (eixo de tempo real, sem esticar). */
+  fill?: boolean;
+  /** Rotulo em cada barra quando cabem. */
+  labelAll?: boolean;
 }) {
   const max = Math.max(1, ...points.map((point) => point.value));
   /** Colunas da mesma largura para as barras e os rotulos caírem no mesmo lugar. */
-  const columns = `repeat(${points.length}, minmax(0, 32px))`;
+  const columns = fill
+    ? `repeat(${points.length}, minmax(0, 1fr))`
+    : `repeat(${points.length}, minmax(0, 32px))`;
   // Com centenas de dias o gap de 2px entre colunas ocupa mais largura que as
   // proprias barras e o grafico some; acima de 60 pontos as barras encostam.
   const dense = points.length > 60;
-  const step = Math.max(labelEvery, Math.ceil(points.length / 10));
+  const step = labelAll ? 1 : Math.max(labelEvery, Math.ceil(points.length / 10));
   return (
     <div className="chart-card">
       <h3 className="chart-title">{title}</h3>
@@ -313,7 +323,7 @@ export function WritingView({ refreshKey }: { refreshKey: number }) {
 
   if (loading && snapshots.length === 0) {
     return (
-      <section className="view">
+      <section className="view writing-view">
         <header className="page-head">
           <div>
             <h1>Estatísticas</h1>
@@ -327,7 +337,7 @@ export function WritingView({ refreshKey }: { refreshKey: number }) {
   }
 
   return (
-    <section className="view">
+    <section className="view writing-view">
       <header className="page-head">
         <div>
           <h1>Estatísticas</h1>
@@ -363,6 +373,7 @@ function WritingBody({
   windowKey: WindowKey;
   onWindow: (key: WindowKey) => void;
 }) {
+  const narrow = useNarrowScreen();
   const writing = snapshot.schema === 2 ? windowWriting(snapshot, windowKey) : legacyWriting(snapshot);
   const history = snapshot.history;
   const comparison = writing.month_comparison_pct;
@@ -391,6 +402,30 @@ function WritingBody({
         </div>
       ) : null}
 
+      {narrow ? (
+        <>
+          {/* Manchete e duas linhas de tres numeros, como no app: nenhuma frase
+              explicando o que o numero ja diz. */}
+          <p className="nw-hl">
+            {number(writing.words)} palavras em {number(writing.notes)} notas
+          </p>
+          <div className="nw-metrics">
+            <Metric label="Notas" value={number(writing.notes)} />
+            <Metric label="Média" value={String(writing.average_words_per_note)} />
+            <Metric label="Dias ativos" value={number(writing.active_days)} />
+          </div>
+          <div className="nw-metrics">
+            <Metric
+              label="Sequência"
+              value={`${writing.current_streak}/${writing.longest_streak}`}
+            />
+            <Metric label="Constância" value={`${percent}%`} />
+            <Metric label="Faladas" value={number(writing.transcript_words)} />
+          </div>
+        </>
+      ) : null}
+
+      {!narrow ? (
       <div className="metric-grid">
         <Metric label="Palavras" value={number(writing.words)} />
         <Metric label="Notas" value={number(writing.notes)} />
@@ -405,6 +440,7 @@ function WritingBody({
         <Metric label="Letras por palavra" value={String(writing.average_word_length)} />
         <Metric label="Palavras faladas" value={number(writing.transcript_words)} />
       </div>
+      ) : null}
 
       {writing.insights.length > 0 ? (
         <div className="chart-card">
@@ -421,6 +457,7 @@ function WritingBody({
         {history && history.weekly.length > 0 ? (
           <BarSeries
             title="Palavras por semana"
+            fill={narrow}
             points={history.weekly.map((week) => ({ label: week.label, value: week.words }))}
           />
         ) : null}
@@ -429,15 +466,17 @@ function WritingBody({
           <BarSeries
             title="Palavras por dia"
             caption={`Escrita em ${writing.consistency.written_days} de ${writing.consistency.tracked_days} dias (${percent}%)`}
+            fill={narrow}
+            labelAll={narrow && writing.consistency.days.length <= 31}
             points={writing.consistency.days.map((day) => ({
               label: `${day.key.slice(8, 10)}/${day.key.slice(5, 7)}`,
               value: day.words,
             }))}
-            labelEvery={5}
+            labelEvery={narrow ? 1 : 5}
           />
         ) : null}
 
-        {writing.monthly.length > 0 ? (
+        {writing.monthly.length > 0 && !narrow ? (
           <BarSeries
             title="Palavras por mês"
             caption={

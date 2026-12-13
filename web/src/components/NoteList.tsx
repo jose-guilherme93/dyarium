@@ -16,7 +16,7 @@ function readNoteOrder(): NoteOrder {
   }
 }
 import { normalizeSearch } from "../lib/search";
-import { formatShortDateTime } from "../lib/format";
+import { formatShortDateTime, formatDuration } from "../lib/format";
 import { tagColor } from "../lib/tags";
 import { noteTitle } from "../lib/noteTitle";
 import { plainPreview } from "../lib/notePreview";
@@ -26,6 +26,7 @@ import type { Entry, Notebook } from "../types";
 import { CheckIcon, CloseIcon, MoreIcon, SearchIcon, SelectIcon } from "./icons";
 import { useToast } from "./Toasts";
 import { Icon } from "../ui";
+import { Sheet, useNarrowScreen } from "../ui/Sheet";
 
 interface NoteListProps {
   refreshKey: number;
@@ -116,6 +117,8 @@ export function NoteList({
   const [busy, setBusy] = useState(false);
   const tagMenu = useRef<HTMLDivElement | null>(null);
   const searchRef = useRef<HTMLInputElement | null>(null);
+  // No telefone o filtro de tags sobe como folha; no desktop fica no popover.
+  const narrow = useNarrowScreen();
 
   const loadSeq = useRef(0);
 
@@ -176,7 +179,8 @@ export function NoteList({
   }, [noteOrder]);
 
   useEffect(() => {
-    if (!tagsOpen) return;
+    // Na folha, o veu cuida do toque fora; o painel esta no body (portal).
+    if (!tagsOpen || narrow) return;
     const onPointer = (event: MouseEvent) => {
       if (tagMenu.current && !tagMenu.current.contains(event.target as Node)) {
         setTagsOpen(false);
@@ -184,7 +188,7 @@ export function NoteList({
     };
     document.addEventListener("mousedown", onPointer);
     return () => document.removeEventListener("mousedown", onPointer);
-  }, [tagsOpen]);
+  }, [tagsOpen, narrow]);
 
   useEscape(tagsOpen, () => setTagsOpen(false));
 
@@ -462,6 +466,12 @@ export function NoteList({
                   <span className="note-row-failed">falhou</span>
                 )}
                 <span className="note-row-date">{formatShortDateTime(noteDate(entry))}</span>
+                {entry.duration_seconds > 0 ? (
+                  <span className="note-row-aud">
+                    <Icon name="mic" size={11} />
+                    {formatDuration(entry.duration_seconds)}
+                  </span>
+                ) : null}
                 {unsynced && (
                   <Icon name="cloud-off" size={12} className="note-row-sync--off" label="sem envio" />
                 )}
@@ -485,6 +495,63 @@ export function NoteList({
       </li>
     );
   };
+
+  const tagPopoverBody = (
+    <>
+      <div className="tag-popover-head">
+        <span>Tags</span>
+        <button
+          type="button"
+          className="tag-manage"
+          onClick={() => {
+            setTagsOpen(false);
+            onManageTags();
+          }}
+        >
+          Gerenciar
+        </button>
+      </div>
+      {counts.length === 0 ? (
+        <p className="tag-popover-empty">Nenhuma tag ainda.</p>
+      ) : (
+        <div className="tag-filter">
+          <button
+            type="button"
+            className={
+              selectedTags.length === 0 ? "tag-filter-all tag-filter-all--on" : "tag-filter-all"
+            }
+            onClick={() => setSelectedTags([])}
+          >
+            Todas
+          </button>
+          {counts.map((tag) => {
+            const selected = selectedTags.some(
+              (item) => normalizeSearch(item) === normalizeSearch(tag.name),
+            );
+            return (
+              <button
+                key={normalizeSearch(tag.name)}
+                type="button"
+                className={
+                  selected ? "tag-filter-chip tag-filter-chip--on" : "tag-filter-chip"
+                }
+                aria-pressed={selected}
+                onClick={() => toggleTag(tag.name)}
+              >
+                <span
+                  className="tag-filter-dot"
+                  style={{ backgroundColor: tagColor(tag.name) }}
+                  aria-hidden
+                />
+                {tag.name}
+                <span className="tag-filter-count">{tag.count}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </>
+  );
 
   return (
     <div className="list">
@@ -544,66 +611,20 @@ export function NoteList({
             >
               Tags
             </button>
-            {tagsOpen && (
+            {narrow ? (
+              <Sheet
+                open={tagsOpen}
+                label="Filtrar por tags"
+                onClose={() => setTagsOpen(false)}
+                className="tag-popover"
+              >
+                {tagPopoverBody}
+              </Sheet>
+            ) : tagsOpen ? (
               <div className="tag-popover" role="dialog" aria-label="Filtrar por tags">
-                <div className="tag-popover-head">
-                  <span>Tags</span>
-                  <button
-                    type="button"
-                    className="tag-manage"
-                    onClick={() => {
-                      setTagsOpen(false);
-                      onManageTags();
-                    }}
-                  >
-                    Gerenciar
-                  </button>
-                </div>
-                {counts.length === 0 ? (
-                  <p className="tag-popover-empty">Nenhuma tag ainda.</p>
-                ) : (
-                  <div className="tag-filter">
-                    <button
-                      type="button"
-                      className={
-                        selectedTags.length === 0
-                          ? "tag-filter-all tag-filter-all--on"
-                          : "tag-filter-all"
-                      }
-                      onClick={() => setSelectedTags([])}
-                    >
-                      Todas
-                    </button>
-                    {counts.map((tag) => {
-                      const selected = selectedTags.some(
-                        (item) => normalizeSearch(item) === normalizeSearch(tag.name),
-                      );
-                      return (
-                        <button
-                          key={normalizeSearch(tag.name)}
-                          type="button"
-                          className={
-                            selected
-                              ? "tag-filter-chip tag-filter-chip--on"
-                              : "tag-filter-chip"
-                          }
-                          aria-pressed={selected}
-                          onClick={() => toggleTag(tag.name)}
-                        >
-                          <span
-                            className="tag-filter-dot"
-                            style={{ backgroundColor: tagColor(tag.name) }}
-                            aria-hidden
-                          />
-                          {tag.name}
-                          <span className="tag-filter-count">{tag.count}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
+                {tagPopoverBody}
               </div>
-            )}
+            ) : null}
           </div>
           <button
             type="button"

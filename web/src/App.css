@@ -15338,3 +15338,78 @@ button.save-glyph:focus-visible {
   outline: var(--dy-focus-width) solid var(--dy-primary);
   outline-offset: var(--dy-focus-offset);
 }
+
+/* ==========================================================================
+   Navegacao no ritmo de app (WhatsApp): abrir empurra a tela para a esquerda e
+   a nova entra da direita; voltar faz o inverso. A View Transitions API anima
+   so o corpo da tela (main-pane), entao barra superior, abas e dock ficam
+   parados. Sem a API, `ui/navigate.ts` troca direto.
+   ========================================================================== */
+
+.workspace-stack {
+  view-transition-name: main-pane;
+  background: var(--color-bg);
+}
+
+::view-transition-old(main-pane),
+::view-transition-new(main-pane) {
+  animation-duration: 240ms;
+  animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
+  mix-blend-mode: normal;
+}
+
+html[data-nav="forward"]::view-transition-old(main-pane) {
+  animation-name: nav-out-left;
+}
+
+html[data-nav="forward"]::view-transition-new(main-pane) {
+  animation-name: nav-in-right;
+}
+
+html[data-nav="back"]::view-transition-old(main-pane) {
+  animation-name: nav-out-right;
+}
+
+html[data-nav="back"]::view-transition-new(main-pane) {
+  animation-name: nav-in-left;
+}
+
+@keyframes nav-out-left {
+  to {
+    transform: translateX(-28%);
+    opacity: 0.72;
+  }
+}
+
+@keyframes nav-in-right {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: none;
+  }
+}
+
+@keyframes nav-out-right {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes nav-in-left {
+  from {
+    transform: translateX(-28%);
+    opacity: 0.72;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(main-pane),
+  ::view-transition-new(main-pane) {
+    animation-duration: 0.01ms;
+  }
+}

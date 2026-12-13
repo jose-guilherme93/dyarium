@@ -155,3 +155,59 @@ func TestPutTranscriptStoresLocal(t *testing.T) {
 		t.Fatalf("segments = %+v", segments)
 	}
 }
+
+// Suite de ataque do PUT de transcricao: o payload vem do cliente, entao cada
+// limite e conferido antes de gravar.
+func TestPutTranscriptRejectsHostilePayload(t *testing.T) {
+	cases := []struct {
+		name string
+		body string
+	}{
+		{"texto gigante", `{"text":"` + strings.Repeat("a", 1<<20) + `"}`},
+		{"idioma gigante", `{"language":"` + strings.Repeat("p", 33) + `","text":"ok"}`},
+		{"trecho negativo", `{"text":"ok","segments":[{"start_ms":-1,"end_ms":10,"text":"x"}]}`},
+		{"trecho invertido", `{"text":"ok","segments":[{"start_ms":20,"end_ms":10,"text":"x"}]}`},
+		{"trecho absurdo", `{"text":"ok","segments":[{"start_ms":0,"end_ms":999999999,"text":"x"}]}`},
+		{"trecho com texto gigante", `{"text":"ok","segments":[{"start_ms":0,"end_ms":1,"text":"` + strings.Repeat("a", 4001) + `"}]}`},
+		{"trechos demais", `{"text":"ok","segments":[` + manySegments(10001) + `]}`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := newTestServer(t)
+			seedPlainEntry(t, srv, "e1")
+			rec, _ := doJSON(t, srv, http.MethodPut, "/api/v1/entries/e1/transcript", strings.NewReader(tc.body))
+			if rec.Code != http.StatusBadRequest {
+				t.Fatalf("payload hostil aceito: %d %s", rec.Code, rec.Body.String())
+			}
+		})
+	}
+}
+
+// O anexo de outra nota nao pode carregar a transcricao desta.
+func TestPutTranscriptRejectsForeignAttachment(t *testing.T) {
+	srv := newTestServer(t)
+	ctx := context.Background()
+	seedPlainEntry(t, srv, "e1")
+	seedPlainEntry(t, srv, "e2")
+	now := time.Now().UTC()
+	if err := srv.deps.Store.CreateAttachment(ctx, store.Attachment{
+		ID: "a2", EntryID: "e2", Kind: store.AttachmentOriginal, StorageKey: "objects/a2",
+		ContentType: "audio/wav", SizeBytes: 10, Cipher: "aes-256-gcm", DurationSeconds: 12, CreatedAt: now,
+	}); err != nil {
+		t.Fatalf("attachment: %v", err)
+	}
+
+	body := `{"attachment_id":"a2","text":"texto","segments":[{"start_ms":0,"end_ms":1000,"text":"texto"}]}`
+	rec, _ := doJSON(t, srv, http.MethodPut, "/api/v1/entries/e1/transcript", strings.NewReader(body))
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("anexo de outra nota aceito: %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+func manySegments(n int) string {
+	parts := make([]string, n)
+	for i := range parts {
+		parts[i] = `{"start_ms":0,"end_ms":1,"text":"x"}`
+	}
+	return strings.Join(parts, ",")
+}

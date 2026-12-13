@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { NoteEditor } from "./NoteEditor";
 import { api } from "../api";
 
@@ -56,8 +56,34 @@ vi.mock("../editor/markdownBlocks", () => ({
 
 vi.mock("./TagEditor", () => ({ TagEditor: () => null }));
 
+// O motor do aparelho tem testes proprios; aqui ele vira duble para o menu da
+// nota escolher entre transcrever aqui e devolver a nota ao servidor.
+const device = vi.hoisted(() => ({
+  available: false,
+  local: false,
+  transcribe: vi.fn(async () => ({ text: "pronto" })),
+  fallback: vi.fn(async () => undefined),
+  listeners: new Set<(entryId: string, state: { status: string; progress?: unknown }) => void>(),
+}));
+
+vi.mock("../local/deviceTranscribe", () => ({
+  deviceTranscriptionAvailable: () => device.available,
+  deviceTranscribeState: () => ({ status: "idle" }),
+  transcribeEntryOnDevice: device.transcribe,
+  transcribeFallback: device.fallback,
+  subscribeDeviceTranscribe: (
+    listener: (entryId: string, state: { status: string; progress?: unknown }) => void,
+  ) => {
+    device.listeners.add(listener);
+    return () => {
+      device.listeners.delete(listener);
+    };
+  },
+}));
+
 vi.mock("../api", () => ({
   attachmentUrl: (id: string) => `/api/v1/attachments/${id}`,
+  isLocalMode: () => device.local,
   api: {
     getSettings: vi.fn(async () => ({ owner_name: "", all_notes_mine: true })),
     getEntry: vi.fn(async () => ({
@@ -140,6 +166,9 @@ function deferred<T>() {
 beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
+  device.available = false;
+  device.local = false;
+  device.listeners.clear();
 });
 
 afterEach(() => {
@@ -242,7 +271,7 @@ describe("NoteEditor autosave", () => {
     expect(vi.mocked(api.updateNote).mock.calls.at(-1)?.[1]).toBe("novo texto editado");
   });
 
-  it("so mostra salvo depois que o banco confirma; edicao pendente mostra salvando", async () => {
+  it("nao anuncia salvando nem salvo: so a falha aparece", async () => {
     vi.mocked(api.listNotes).mockResolvedValueOnce({ notes: [note()] });
     const pendente = deferred<{ status: string; versions?: { body?: string } }>();
     vi.mocked(api.updateNote).mockImplementationOnce(() => pendente.promise as never);
@@ -262,19 +291,19 @@ describe("NoteEditor autosave", () => {
     vi.useFakeTimers();
     fireEvent.click(edit);
 
-    // A tecla esconde o check na hora, mesmo antes do debounce disparar.
-    const barra = () => document.querySelector(".note-save") as HTMLElement;
-    expect(barra().textContent).toMatch(/salvando/);
-    expect(barra().textContent).not.toMatch(/Salvo/);
+    // Salvar nao vira aviso: nem durante, nem depois que o banco confirma.
+    expect(document.querySelector(".note-save")).toBeNull();
 
     await vi.advanceTimersByTimeAsync(800);
     expect(api.updateNote).toHaveBeenCalledTimes(1);
-    expect(barra().textContent).not.toMatch(/Salvo/);
+    expect(document.querySelector(".note-save")).toBeNull();
 
     pendente.resolve({ status: "ok", versions: { body: "v2" } });
     await vi.advanceTimersByTimeAsync(0);
     await Promise.resolve();
-    expect(barra().textContent).toMatch(/salvo no aparelho/);
+    expect(document.querySelector(".note-save")).toBeNull();
+    // A ficha tambem nao anuncia "Pronto": a nota ja esta salva.
+    expect(document.querySelector(".note-byline")?.textContent).not.toMatch(/Pronto/);
   });
 
   it("abre com o rascunho sincrono que nao chegou ao banco", async () => {
@@ -692,5 +721,153 @@ describe("NoteEditor integridade do corpo", () => {
 
     expect(api.createNote).toHaveBeenCalledTimes(2);
     expect(vi.mocked(api.createNote).mock.calls[1][3]).toBe(firstId);
+  });
+});
+
+describe("NoteEditor transcricao no aparelho", () => {
+  function audio() {
+    return {
+      id: "a1",
+      content_type: "audio/mp4",
+      size_bytes: 3,
+      duration_seconds: 2,
+      created_at: "2026-10-15T12:00:00Z",
+      transcript: null,
+    };
+  }
+
+  /** Abre o menu da nota e clica em Transcrever (ou Transcrever novamente). */
+  async function pedirTranscricao() {
+    fireEvent.click(screen.getByLabelText("Mais opções da nota"));
+    fireEvent.click(screen.getByRole("menuitem", { name: /Transcrever/ }));
+  }
+
+  it("com o motor do aparelho transcreve aqui e nao enfileira no servidor", async () => {
+    device.available = true;
+    vi.mocked(api.getEntry).mockResolvedValueOnce(entry({ audios: [audio()] }) as never);
+
+    renderEditor();
+    await screen.findByLabelText("Mais opções da nota");
+    await pedirTranscricao();
+
+    await waitFor(() => expect(device.transcribe).toHaveBeenCalledWith("e1"));
+    expect(api.retranscribe).not.toHaveBeenCalled();
+    expect(device.fallback).not.toHaveBeenCalled();
+  });
+
+  it("quando o aparelho falha, a nota volta para a fila do servidor", async () => {
+    device.available = true;
+    device.transcribe.mockRejectedValueOnce(new Error("sem memoria"));
+    vi.mocked(api.getEntry).mockResolvedValueOnce(entry({ audios: [audio()] }) as never);
+
+    renderEditor();
+    await screen.findByLabelText("Mais opções da nota");
+    await pedirTranscricao();
+
+    await waitFor(() => expect(device.fallback).toHaveBeenCalledWith("e1"));
+  });
+
+  it("no cofre local a falha do aparelho aparece e nao troca para o provedor", async () => {
+    device.available = true;
+    device.local = true;
+    device.transcribe.mockRejectedValueOnce(new Error("modelo nao carregou"));
+    vi.mocked(api.getEntry).mockResolvedValueOnce(entry({ audios: [audio()] }) as never);
+
+    renderEditor();
+    await screen.findByLabelText("Mais opções da nota");
+    await pedirTranscricao();
+
+    expect(await screen.findByText("modelo nao carregou")).toBeInTheDocument();
+    expect(device.fallback).not.toHaveBeenCalled();
+    expect(api.retranscribe).not.toHaveBeenCalled();
+  });
+
+  it("sem o motor do aparelho o caminho continua o de sempre", async () => {
+    device.available = false;
+    vi.mocked(api.getEntry).mockResolvedValueOnce(entry({ audios: [audio()] }) as never);
+
+    renderEditor();
+    await screen.findByLabelText("Mais opções da nota");
+    await pedirTranscricao();
+
+    await waitFor(() => expect(api.retranscribe).toHaveBeenCalledWith("e1"));
+    expect(device.transcribe).not.toHaveBeenCalled();
+  });
+
+  it("o texto que ficou pronto no aparelho aparece sem sair da nota", async () => {
+    const onChanged = vi.fn();
+    render(
+      <NoteEditor
+        entryId="e1"
+        refreshKey={0}
+        onChanged={onChanged}
+        onDeleted={noop}
+        onOpenEntity={noop}
+        onOpenEntry={noop}
+        notebooks={[]}
+      />,
+    );
+    await screen.findByLabelText("Título da nota");
+
+    // A transcricao terminou em outra tela (a gravacao enviada antes de abrir).
+    act(() => {
+      for (const listener of device.listeners) listener("e1", { status: "done" });
+    });
+
+    expect(onChanged).toHaveBeenCalledTimes(1);
+  });
+
+  it("mostra a transcricao em voo mesmo quando ela comecou na gravacao", async () => {
+    renderEditor();
+    await screen.findByLabelText("Título da nota");
+
+    act(() => {
+      for (const listener of device.listeners) {
+        listener("e1", { status: "running", progress: { stage: "transcribing" } });
+      }
+    });
+
+    expect(screen.getByText("Transcrevendo no aparelho")).toBeInTheDocument();
+  });
+});
+
+describe("NoteEditor no telefone", () => {
+  it("as propriedades sobem como folha, com o mesmo conteudo", async () => {
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      writable: true,
+      value: (query: string) => ({
+        matches: query.includes("max-width: 900px"),
+        media: query,
+        onchange: null,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+        addListener: () => undefined,
+        removeListener: () => undefined,
+        dispatchEvent: () => false,
+      }),
+    });
+    try {
+      renderEditor();
+      await screen.findByLabelText("Título da nota");
+      // O estado da ficha e por nota e vive no modulo: outro teste pode ter
+      // deixado a ficha aberta. Fecha antes de abrir pela folha.
+      const fecharAntes = screen.queryAllByLabelText("Fechar propriedades")[0];
+      if (fecharAntes) fireEvent.click(fecharAntes);
+      fireEvent.click(await screen.findByLabelText("Abrir propriedades"));
+
+      const folha = await screen.findByRole("dialog", { name: "Propriedades" });
+      expect(within(folha).getByRole("heading", { name: "Propriedades" })).toBeInTheDocument();
+      for (const bloco of ["Análise", "Organização", "Detalhes", "Histórico"]) {
+        expect(within(folha).getByRole("heading", { name: bloco })).toBeInTheDocument();
+      }
+
+      fireEvent.click(within(folha).getByLabelText("Fechar propriedades"));
+      await waitFor(() =>
+        expect(screen.queryByRole("dialog", { name: "Propriedades" })).not.toBeInTheDocument(),
+      );
+    } finally {
+      Reflect.deleteProperty(window, "matchMedia");
+    }
   });
 });

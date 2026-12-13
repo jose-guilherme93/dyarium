@@ -3,6 +3,7 @@ import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent
 import type { Notebook } from "../types";
 import { ALL_NOTEBOOKS } from "../lib/notebooks";
 import { progress } from "../lib/books";
+import { Sheet, useNarrowScreen } from "../ui/Sheet";
 import {
   AllNotebooksIcon,
   BookIcon,
@@ -80,6 +81,9 @@ export function NotebookSwitcher({
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const footRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
+  // No telefone o painel e os dois submenus sobem como folha; no desktop
+  // continuam cartoes ancorados.
+  const sheet = useNarrowScreen();
   const all = activeId === ALL_NOTEBOOKS;
   const active = notebooks.find((notebook) => notebook.id === activeId);
   const notes = notebooks.filter((notebook) => notebook.kind !== "book");
@@ -105,6 +109,9 @@ export function NotebookSwitcher({
   useEffect(() => {
     if (!open) return;
     const onPointer = (event: Event) => {
+      // Na folha, o veu cuida do clique fora; o painel esta no body (portal) e
+      // nao pertence mais a `root`.
+      if (sheet) return;
       if (root.current && !root.current.contains(event.target as Node)) close(false);
     };
     const onKey = (event: KeyboardEvent) => {
@@ -132,7 +139,7 @@ export function NotebookSwitcher({
       document.removeEventListener("pointerdown", onPointer);
       document.removeEventListener("keydown", onKey);
     };
-  }, [open, pop, newOpen]);
+  }, [open, pop, newOpen, sheet]);
 
   useEffect(() => {
     setOpen(false);
@@ -429,6 +436,136 @@ export function NotebookSwitcher({
     );
   };
 
+  const menuBody = (
+    <>
+      <div className="notebook-menu-top">
+        <p className="notebook-menu-label">Todas</p>
+        <div
+          role="menuitemradio"
+          aria-checked={all}
+          tabIndex={-1}
+          data-pick={ALL_NOTEBOOKS}
+          className={all ? "notebook-menu-row notebook-menu-row--on" : "notebook-menu-row"}
+          onClick={() => select(ALL_NOTEBOOKS)}
+        >
+          <span className="notebook-menu-mark">
+            <AllNotebooksIcon size={14} />
+          </span>
+          <span className="notebook-menu-text">
+            <span className="notebook-menu-name">Todas as notas</span>
+          </span>
+          <span className="notebook-menu-count">{total}</span>
+          <span className="notebook-menu-check" aria-hidden="true">
+            <CheckIcon size={13} />
+          </span>
+          <span className="notebook-menu-more" aria-hidden="true" />
+        </div>
+      </div>
+
+      <div className="notebook-menu-scroll" ref={scrollRef} onScroll={() => setPop(null)}>
+        {notes.length > 0 ? <p className="notebook-menu-label">Cadernos</p> : null}
+        {notes.map((notebook) => row(notebook, false))}
+        {books.length > 0 ? <p className="notebook-menu-label">Livros</p> : null}
+        {books.map((notebook) => row(notebook, true))}
+      </div>
+
+      <div className="notebook-menu-foot" ref={footRef}>
+        <button
+          type="button"
+          role="menuitem"
+          tabIndex={-1}
+          ref={newRef}
+          data-new="1"
+          className="notebook-menu-new"
+          aria-haspopup="menu"
+          aria-expanded={newOpen}
+          onClick={(event: ReactMouseEvent<HTMLButtonElement>) => {
+            event.stopPropagation();
+            toggleNew();
+          }}
+        >
+          <PlusIcon size={14} />
+          Novo
+          <span className="notebook-menu-caret" aria-hidden="true">
+            <ChevronIcon size={13} />
+          </span>
+        </button>
+      </div>
+    </>
+  );
+
+  const createButtons = (
+    <>
+      <button type="button" role="menuitem" tabIndex={-1} onClick={() => runCreate(onCreate)}>
+        <PlusIcon size={14} />
+        Novo caderno
+      </button>
+      <button type="button" role="menuitem" tabIndex={-1} onClick={() => runCreate(onCreateBook)}>
+        <BookIcon size={14} />
+        Novo livro
+      </button>
+    </>
+  );
+
+  const actionButtons = (notebook: Notebook) => (
+    <>
+      {notebook.kind === "book" ? (
+        <button
+          type="button"
+          role="menuitem"
+          tabIndex={-1}
+          onClick={() => runAction(onBookSettings)}
+        >
+          <SettingsIcon size={14} />
+          Configurações
+        </button>
+      ) : (
+        <>
+          <button type="button" role="menuitem" tabIndex={-1} onClick={() => runAction(onRename)}>
+            <PencilIcon size={14} />
+            Renomear
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            tabIndex={-1}
+            onClick={() => runAction(onBookSettings)}
+          >
+            <BookIcon size={14} />
+            Modo escritor
+          </button>
+        </>
+      )}
+      <button
+        type="button"
+        role="menuitem"
+        tabIndex={-1}
+        className="notebook-submenu-danger"
+        onClick={() => runAction(onDelete)}
+      >
+        <TrashIcon size={14} />
+        Excluir
+      </button>
+    </>
+  );
+
+  // Foco de volta ao "…" da linha ao fechar as acoes (Escape, veu ou escolha).
+  const closeActions = () => {
+    const id = pop?.notebook.id;
+    setPop(null);
+    if (id) {
+      root.current
+        ?.querySelector<HTMLElement>(`[data-menu-id="${CSS.escape(id)}"]`)
+        ?.focus();
+    }
+  };
+
+  // Guarda o ultimo submenu aberto: na folha, a saida animada ainda mostra o
+  // conteudo em vez de encolher para uma tarja vazia.
+  const lastPop = useRef<PopState | null>(null);
+  if (pop) lastPop.current = pop;
+  const shownPop = pop ?? lastPop.current;
+
   return (
     <div
       className="notebook-switcher"
@@ -468,7 +605,24 @@ export function NotebookSwitcher({
         <ChevronIcon size={14} />
       </button>
 
-      {open ? (
+      {sheet ? (
+        <Sheet
+          open={open}
+          label="Escolher caderno"
+          onClose={() => close(true)}
+          dismissOnEscape={false}
+        >
+          <div
+            ref={menu}
+            className="notebook-menu"
+            role="menu"
+            aria-label="Escolher caderno"
+            onKeyDown={onMenuKey}
+          >
+            {menuBody}
+          </div>
+        </Sheet>
+      ) : open ? (
         <div
           ref={menu}
           className="notebook-menu"
@@ -476,157 +630,88 @@ export function NotebookSwitcher({
           aria-label="Escolher caderno"
           onKeyDown={onMenuKey}
         >
-          <div className="notebook-menu-top">
-            <p className="notebook-menu-label">Todas</p>
+          {menuBody}
+        </div>
+      ) : null}
+
+      {sheet ? (
+        <>
+          <Sheet
+            open={newOpen}
+            label="Criar"
+            onClose={() => {
+              setNewOpen(false);
+              setNewPop(null);
+              newRef.current?.focus();
+            }}
+            dismissOnEscape={false}
+          >
             <div
-              role="menuitemradio"
-              aria-checked={all}
-              tabIndex={-1}
-              data-pick={ALL_NOTEBOOKS}
-              className={all ? "notebook-menu-row notebook-menu-row--on" : "notebook-menu-row"}
-              onClick={() => select(ALL_NOTEBOOKS)}
+              ref={newSubRef}
+              className="notebook-submenu notebook-submenu--new"
+              role="menu"
+              aria-label="Criar"
+              onKeyDown={onSubmenuKey}
             >
-              <span className="notebook-menu-mark">
-                <AllNotebooksIcon size={14} />
-              </span>
-              <span className="notebook-menu-text">
-                <span className="notebook-menu-name">Todas as notas</span>
-              </span>
-              <span className="notebook-menu-count">{total}</span>
-              <span className="notebook-menu-check" aria-hidden="true">
-                <CheckIcon size={13} />
-              </span>
-              <span className="notebook-menu-more" aria-hidden="true" />
+              {createButtons}
             </div>
-          </div>
-
-          <div
-            className="notebook-menu-scroll"
-            ref={scrollRef}
-            onScroll={() => setPop(null)}
+          </Sheet>
+          <Sheet
+            open={pop !== null}
+            label={shownPop ? `Ações de ${shownPop.notebook.name}` : "Ações"}
+            onClose={closeActions}
+            dismissOnEscape={false}
           >
-            {notes.length > 0 ? <p className="notebook-menu-label">Cadernos</p> : null}
-            {notes.map((notebook) => row(notebook, false))}
-            {books.length > 0 ? <p className="notebook-menu-label">Livros</p> : null}
-            {books.map((notebook) => row(notebook, true))}
-          </div>
-
-          <div className="notebook-menu-foot" ref={footRef}>
-            <button
-              type="button"
-              role="menuitem"
-              tabIndex={-1}
-              ref={newRef}
-              data-new="1"
-              className="notebook-menu-new"
-              aria-haspopup="menu"
-              aria-expanded={newOpen}
-              onClick={(event: ReactMouseEvent<HTMLButtonElement>) => {
-                event.stopPropagation();
-                toggleNew();
+            {shownPop ? (
+              <div
+                ref={submenu}
+                className="notebook-submenu"
+                role="menu"
+                aria-label={`Ações de ${shownPop.notebook.name}`}
+                onKeyDown={onSubmenuKey}
+              >
+                {actionButtons(shownPop.notebook)}
+              </div>
+            ) : null}
+          </Sheet>
+        </>
+      ) : (
+        <>
+          {newOpen && newPop ? (
+            <div
+              ref={newSubRef}
+              className={
+                "notebook-submenu notebook-submenu--new" +
+                (newPop.fill ? " notebook-submenu--fill" : "")
+              }
+              role="menu"
+              aria-label="Criar"
+              style={{
+                top: newPop.top,
+                left: newPop.left,
+                width: newPop.width,
+                height: newPop.height,
               }}
+              onKeyDown={onSubmenuKey}
             >
-              <PlusIcon size={14} />
-              Novo
-              <span className="notebook-menu-caret" aria-hidden="true">
-                <ChevronIcon size={13} />
-              </span>
-            </button>
-          </div>
-        </div>
-      ) : null}
+              {createButtons}
+            </div>
+          ) : null}
 
-      {newOpen && newPop ? (
-        <div
-          ref={newSubRef}
-          className={
-            "notebook-submenu notebook-submenu--new" +
-            (newPop.fill ? " notebook-submenu--fill" : "")
-          }
-          role="menu"
-          aria-label="Criar"
-          style={{
-            top: newPop.top,
-            left: newPop.left,
-            width: newPop.width,
-            height: newPop.height,
-          }}
-          onKeyDown={onSubmenuKey}
-        >
-          <button
-            type="button"
-            role="menuitem"
-            tabIndex={-1}
-            onClick={() => runCreate(onCreate)}
-          >
-            <PlusIcon size={14} />
-            Novo caderno
-          </button>
-          <button
-            type="button"
-            role="menuitem"
-            tabIndex={-1}
-            onClick={() => runCreate(onCreateBook)}
-          >
-            <BookIcon size={14} />
-            Novo livro
-          </button>
-        </div>
-      ) : null}
-
-      {pop ? (
-        <div
-          ref={submenu}
-          className="notebook-submenu"
-          role="menu"
-          aria-label={`Ações de ${pop.notebook.name}`}
-          style={{ top: pop.top, left: pop.left, width: POP_WIDTH }}
-          onKeyDown={onSubmenuKey}
-        >
-          {pop.notebook.kind === "book" ? (
-            <button
-              type="button"
-              role="menuitem"
-              tabIndex={-1}
-              onClick={() => runAction(onBookSettings)}
+          {pop ? (
+            <div
+              ref={submenu}
+              className="notebook-submenu"
+              role="menu"
+              aria-label={`Ações de ${pop.notebook.name}`}
+              style={{ top: pop.top, left: pop.left, width: POP_WIDTH }}
+              onKeyDown={onSubmenuKey}
             >
-              <SettingsIcon size={14} />
-              Configurações
-            </button>
-          ) : (
-            <>
-              <button
-                type="button"
-                role="menuitem"
-                tabIndex={-1}
-                onClick={() => runAction(onRename)}
-              >
-                <PencilIcon size={14} />
-                Renomear
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                tabIndex={-1}
-                onClick={() => runAction(onBookSettings)}
-              >
-                <BookIcon size={14} />
-                Modo escritor
-              </button>
-            </>
-          )}
-          <button
-            type="button"
-            role="menuitem"
-            tabIndex={-1}
-            className="notebook-submenu-danger"
-            onClick={() => runAction(onDelete)}
-          >
-            <TrashIcon size={14} />
-            Excluir
-          </button>
-        </div>
-      ) : null}
+              {actionButtons(pop.notebook)}
+            </div>
+          ) : null}
+        </>
+      )}
     </div>
   );
 }

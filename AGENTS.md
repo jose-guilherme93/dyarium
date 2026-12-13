@@ -67,9 +67,19 @@ Regra de UX do produto, nao sugestao. Vale para o app, o dashboard e as notifica
 - Notificacao tem no maximo duas linhas curtas: o numero na frente, o nome da nota atras.
 - A aparencia distingue os estados de verdade: preenchido = feito, contorno = nao feito,
   aviso = ficou de fora. "Nao mudou nada" e "nao rodou" nunca podem parecer a mesma coisa.
+- **Salvo nao se anuncia.** Nota ja salva nao mostra "Pronto", "Salvo" nem
+  "salvando"; so a falha ("nao salvo", "nao enviado") aparece, discreta.
+- **Barra de acoes da nota no telefone fica no rodape**, fixa acima do teclado
+  (`interactive-widget=resizes-content`); os "..." vao para o canto da barra do
+  app, redondos.
 - Cor, tipo, espaco, raio e foco vem de `docs/design/tokens.json`, nunca de valor
   solto no componente. A galeria gerada em `docs/design/index.html` e o contrato
   visual; `docs/design/README.md` explica a geracao e a migracao.
+- **Navegacao anima como app (WhatsApp).** Abrir uma tela empurra a atual para a
+  esquerda e a nova entra da direita; voltar faz o inverso. Use
+  `web/src/ui/navigate.ts` (View Transitions) em qualquer troca de tela nova, com
+  saida/entrada de 240 ms e `prefers-reduced-motion` respeitado. Popover no
+  telefone e folha inferior deslizando de baixo (`ui/Sheet.tsx`).
 - **Paridade antes de aparencia.** A tela migrada mostra tudo que a tela atual
   mostra: data, hora, pausa, filtros, menus e atalhos continuam. Extraia essa
   lista do codigo antes do prototipo e use-a como roteiro do teste depois. O

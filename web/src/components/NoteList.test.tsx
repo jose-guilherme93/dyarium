@@ -1,9 +1,31 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { NoteList } from "./NoteList";
 import { api } from "../api";
 import { ALL_NOTEBOOKS } from "../lib/notebooks";
 import type { Entry, Notebook } from "../types";
+
+/** A tela do telefone e reconhecida por matchMedia; no jsdom ele nao existe. */
+function mockNarrowScreen(matches: boolean) {
+  Object.defineProperty(window, "matchMedia", {
+    configurable: true,
+    writable: true,
+    value: (query: string) => ({
+      matches,
+      media: query,
+      onchange: null,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+      addListener: () => undefined,
+      removeListener: () => undefined,
+      dispatchEvent: () => false,
+    }),
+  });
+}
+
+afterEach(() => {
+  Reflect.deleteProperty(window, "matchMedia");
+});
 
 const NOTEBOOKS: Notebook[] = [
   {
@@ -533,5 +555,19 @@ describe("NoteList", () => {
 
     expect(screen.getByRole("button", { name: "Cancelar seleção" })).toBeInTheDocument();
     expect(screen.getByText("1 nota")).toBeInTheDocument();
+  });
+
+  it("no telefone o filtro de tags sobe como folha e filtra igual", async () => {
+    mockNarrowScreen(true);
+    renderList(ALL_NOTEBOOKS);
+    await waitFor(() => expect(screen.getByText("Viagem de fim de ano")).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole("button", { name: "Filtrar por tags" }));
+    const sheet = screen.getByRole("dialog", { name: "Filtrar por tags" });
+    expect(within(sheet).getByText("Tags")).toBeInTheDocument();
+
+    fireEvent.click(within(sheet).getByRole("button", { name: /^contrato/ }));
+    expect(screen.queryByText("Viagem de fim de ano")).not.toBeInTheDocument();
+    expect(screen.getByText("Reunião de segunda")).toBeInTheDocument();
   });
 });

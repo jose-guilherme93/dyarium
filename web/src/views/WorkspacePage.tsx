@@ -4,12 +4,13 @@ import { api } from "../api";
 import { ContextMenu, type ContextMenuItem } from "../components/ContextMenu";
 import { useToast } from "../components/Toasts";
 import { Icon } from "../ui";
+import { Sheet, useNarrowScreen } from "../ui/Sheet";
 import { noteTitle } from "../lib/noteTitle";
 import { noteDate } from "../lib/noteOrder";
 import { ListSkeleton } from "../components/Skeleton";
 import { confirmAction } from "../lib/confirm";
 import { normalizeSearch } from "../lib/search";
-import { formatShortDate } from "../lib/format";
+import { formatShortDate, formatShortDateTime, formatDuration } from "../lib/format";
 import type { Entry, Notebook, Tag } from "../types";
 import "./WorkspacePage.css";
 
@@ -25,6 +26,29 @@ interface WorkspacePageProps {
   tags: Tag[];
   notebooks: Notebook[];
   loading?: boolean;
+  /**
+   * Casca do telefone: o cabecalho e os chips saem da pagina porque a barra do
+   * app ja mostra escopo, contagem e filtros. As folhas de filtro e tags sao
+   * abertas pela barra e vivem aqui, onde o estado mora.
+   */
+  compact?: boolean;
+  /** Busca controlada pela barra do app no estreito. */
+  query?: string;
+  onQueryChange?: (value: string) => void;
+  mobileSheet?: "filters" | "tags" | null;
+  onMobileSheetClose?: () => void;
+  onOpenTrash?: () => void;
+  /** Contagem, ordem, arquivadas, tags e visao para a barra refletir o filtro. */
+  onMobileState?: (state: {
+    count: number;
+    order: SortMode;
+    archived: boolean;
+    tags: number;
+    view: ViewMode;
+  }) => void;
+  /** Falhas por nota e progresso do processamento, como o App ja guarda. */
+  failures?: Record<string, string>;
+  progress?: Record<string, { stage: string; done: number; total: number }>;
   onOpenNote: (id: string) => void;
   onOpenNoteInNewTab?: (id: string, title: string) => void;
   /** Notas alteradas/apagadas: o dono do estado fecha as abas delas. */
@@ -39,7 +63,7 @@ interface WorkspacePageProps {
 }
 
 type ViewMode = "lista" | "tabela" | "quadro" | "calendario";
-type SortMode = "recent" | "oldest" | "az";
+type SortMode = "recent" | "oldest" | "az" | "duracao";
 type StateGroup = "rascunho" | "pronta" | "arquivada";
 type TableCol = "title" | "state" | "tags" | "date" | "words";
 
@@ -133,6 +157,15 @@ export function WorkspacePage({
   entries,
   notebooks,
   loading = false,
+  compact = false,
+  query: externalQuery,
+  onQueryChange,
+  mobileSheet = null,
+  onMobileSheetClose,
+  onOpenTrash,
+  onMobileState,
+  failures = {},
+  progress = {},
   onOpenNote,
   onOpenNoteInNewTab,
   onMutated,
@@ -147,7 +180,13 @@ export function WorkspacePage({
   const { notify } = useToast();
   const key = viewKeyOf(scope);
   const [view, setView] = useState<ViewMode>(() => readView(key));
-  const [query, setQuery] = useState("");
+  const [queryState, setQueryState] = useState("");
+  // No estreito a barra do app manda no texto; no desktop o campo da pagina.
+  const query = externalQuery ?? queryState;
+  const setQuery = (value: string) => {
+    if (onQueryChange) onQueryChange(value);
+    else setQueryState(value);
+  };
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [archived, setArchived] = useState(false);
   const [sort, setSort] = useState<SortMode>("recent");
@@ -170,6 +209,8 @@ export function WorkspacePage({
   const [busy, setBusy] = useState(false);
   const titleRef = useRef<HTMLInputElement | null>(null);
   const tagPopRef = useRef<HTMLDivElement | null>(null);
+  // No telefone o filtro de tags sobe como folha; no desktop fica no popover.
+  const narrow = useNarrowScreen();
 
   const notebook = scope.kind === "notebook" ? scope.notebook : null;
   const scopeId = scope.kind === "notebook" ? scope.notebook.id : scope.kind === "tag" ? scope.tag : "";
@@ -204,7 +245,8 @@ export function WorkspacePage({
   }, [scopeId, scope.kind]);
 
   useEffect(() => {
-    if (!tagsOpen) return;
+    // Na folha, o veu cuida do toque fora; o painel esta no body (portal).
+    if (!tagsOpen || narrow) return;
     const onPointer = (event: MouseEvent) => {
       if (tagPopRef.current && !tagPopRef.current.contains(event.target as Node)) {
         setTagsOpen(false);
@@ -212,7 +254,7 @@ export function WorkspacePage({
     };
     document.addEventListener("mousedown", onPointer);
     return () => document.removeEventListener("mousedown", onPointer);
-  }, [tagsOpen]);
+  }, [tagsOpen, narrow]);
 
   useEffect(() => {
     if (scope.kind !== "notebook") return;
@@ -240,11 +282,30 @@ export function WorkspacePage({
     if (term) list = list.filter((entry) => matchesQuery(entry, term));
     return [...list].sort((a, b) => {
       if (sort === "az") return noteTitle(a).localeCompare(noteTitle(b));
+      if (sort === "duracao") {
+        const delta = (b.duration_seconds ?? 0) - (a.duration_seconds ?? 0);
+        if (delta !== 0) return delta;
+        return noteTitle(a).localeCompare(noteTitle(b));
+      }
       const delta = timeOf(a) - timeOf(b);
       if (delta === 0) return noteTitle(a).localeCompare(noteTitle(b));
       return sort === "oldest" ? delta : -delta;
     });
   }, [scoped, archived, selectedTags, term, sort]);
+
+  // A barra do app reflete o filtro atual (contagem, ordem, arquivadas, tags e
+  // visao). O callback fica num ref para o efeito nao depender da identidade.
+  const mobileStateRef = useRef(onMobileState);
+  mobileStateRef.current = onMobileState;
+  useEffect(() => {
+    mobileStateRef.current?.({
+      count: visible.length,
+      order: sort,
+      archived,
+      tags: selectedTags.length,
+      view,
+    });
+  }, [visible.length, sort, archived, selectedTags.length, view]);
 
   const notebookTags = useMemo(() => {
     const seen = new Map<string, string>();
@@ -453,6 +514,21 @@ export function WorkspacePage({
     const isSelected = selected.has(entry.id);
     const group = stateGroup(entry);
     const entryTags = entry.tags ?? [];
+    const job = progress[entry.id];
+    const pct = job && job.total > 0 ? Math.round((job.done / job.total) * 100) : -1;
+    const failed = Boolean(failures[entry.id]) || entry.status === "failed";
+    const running =
+      Boolean(job) ||
+      ["queued", "transcribing", "analyzing", "received", "validating"].includes(
+        entry.status ?? "",
+      );
+    const markClass = failed
+      ? "ws-mark ws-mark--failed"
+      : running
+        ? "ws-mark ws-mark--run"
+        : `ws-mark ws-mark--${group}`;
+    const when = formatShortDateTime(noteDate(entry));
+    const duration = entry.duration_seconds ?? 0;
     return (
       <div key={entry.id} className={isSelected ? "ws-lrow ws-lrow--sel" : "ws-lrow"}>
         <span className="ws-grip" aria-hidden="true" />
@@ -470,20 +546,42 @@ export function WorkspacePage({
             })
           }
         />
-        <span className={`ws-mark ws-mark--${group}`} aria-hidden="true" />
+        <span className={markClass} aria-hidden="true" />
         <button
           type="button"
           className="ws-row-main"
           onClick={() => onOpenNote(entry.id)}
           aria-label={`Abrir ${title}`}
         >
-          <span className="ws-row-title">{title}</span>
+          <span className="ws-row-top">
+            <span className="ws-row-title">{title}</span>
+            <span className="ws-row-when ws-mono ws-only-compact">{when}</span>
+          </span>
           {entry.preview ? <span className="ws-row-preview">{entry.preview}</span> : null}
           {scope.kind !== "notebook" ? (
             <span className="ws-chip ws-chip--row">
               {notebooks.find((item) => item.id === entry.notebook_id)?.name ?? "Notas ao acaso"}
             </span>
           ) : null}
+          {/* Rodape do cartao do telefone: estado, tags e duracao, sem medidor
+              dentro do cartao. O progresso aparece so como numero. */}
+          <span className="ws-row-foot ws-only-compact">
+            <span className={markClass} aria-hidden="true" />
+            {entryTags.slice(0, 2).map((tag) => (
+              <span key={tag} className="ws-chip">
+                {tag}
+              </span>
+            ))}
+            {entryTags.length > 2 ? <span className="ws-chip">+{entryTags.length - 2}</span> : null}
+            {running && pct >= 0 ? <span className="ws-row-pct ws-mono">{pct}%</span> : null}
+            <span className="ws-row-spacer" />
+            {duration > 0 ? (
+              <span className="ws-row-aud ws-mono">
+                <Icon name="mic" size={12} />
+                {formatDuration(duration)}
+              </span>
+            ) : null}
+          </span>
         </button>
         <span className="ws-row-tags">
           {entryTags.slice(0, 2).map((tag) => (
@@ -728,8 +826,57 @@ export function WorkspacePage({
     );
   };
 
+  const tagPopBody = (
+    <>
+      <div className="ws-tagpop-head">
+        <span>Tags</span>
+        <button
+          type="button"
+          className="ws-link"
+          onClick={() => {
+            setTagsOpen(false);
+            onOpenTagManager();
+          }}
+        >
+          Gerenciar
+        </button>
+      </div>
+      {counts.length === 0 ? (
+        <p className="ws-empty">Nenhuma tag</p>
+      ) : (
+        <div className="ws-taglist">
+          <button
+            type="button"
+            className={selectedTags.length === 0 ? "ws-tag ws-tag--on" : "ws-tag"}
+            onClick={() => setSelectedTags([])}
+          >
+            Todas
+          </button>
+          {counts.map((tag) => {
+            const on = selectedTags.some(
+              (item) => normalizeSearch(item) === normalizeSearch(tag.name),
+            );
+            return (
+              <button
+                key={normalizeSearch(tag.name)}
+                type="button"
+                className={on ? "ws-tag ws-tag--on" : "ws-tag"}
+                aria-pressed={on}
+                onClick={() => toggleTag(tag.name)}
+              >
+                {tag.name}
+                <span className="ws-mono">{tag.count}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </>
+  );
+
   return (
-    <div className="ws-page">
+    <div className={compact ? "ws-page ws-page--compact" : "ws-page"}>
+      {!compact ? (
       <div className="ws-page-head">
         <div className="ws-type-icon">
           <Icon name={headIcon} size={16} />
@@ -800,7 +947,9 @@ export function WorkspacePage({
           </button>
         ) : null}
       </div>
+      ) : null}
 
+      {!compact ? (
       <div className="ws-viewbar">
         <div className="ws-seg" role="group" aria-label="Visão">
           {(
@@ -844,51 +993,18 @@ export function WorkspacePage({
             >
               Tags{selectedTags.length > 0 ? ` ${selectedTags.length}` : ""}
             </button>
-            {tagsOpen ? (
+            {narrow ? (
+              <Sheet
+                open={tagsOpen}
+                label="Filtrar por tags"
+                onClose={() => setTagsOpen(false)}
+                className="ws-tagpop"
+              >
+                {tagPopBody}
+              </Sheet>
+            ) : tagsOpen ? (
               <div className="ws-tagpop" role="dialog" aria-label="Filtrar por tags">
-                <div className="ws-tagpop-head">
-                  <span>Tags</span>
-                  <button
-                    type="button"
-                    className="ws-link"
-                    onClick={() => {
-                      setTagsOpen(false);
-                      onOpenTagManager();
-                    }}
-                  >
-                    Gerenciar
-                  </button>
-                </div>
-                {counts.length === 0 ? (
-                  <p className="ws-empty">Nenhuma tag</p>
-                ) : (
-                  <div className="ws-taglist">
-                    <button
-                      type="button"
-                      className={selectedTags.length === 0 ? "ws-tag ws-tag--on" : "ws-tag"}
-                      onClick={() => setSelectedTags([])}
-                    >
-                      Todas
-                    </button>
-                    {counts.map((tag) => {
-                      const on = selectedTags.some(
-                        (item) => normalizeSearch(item) === normalizeSearch(tag.name),
-                      );
-                      return (
-                        <button
-                          key={normalizeSearch(tag.name)}
-                          type="button"
-                          className={on ? "ws-tag ws-tag--on" : "ws-tag"}
-                          aria-pressed={on}
-                          onClick={() => toggleTag(tag.name)}
-                        >
-                          {tag.name}
-                          <span className="ws-mono">{tag.count}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
+                {tagPopBody}
               </div>
             ) : null}
           </div>
@@ -906,7 +1022,13 @@ export function WorkspacePage({
             onClick={(event) => openAt(event, "sort")}
             aria-haspopup="menu"
           >
-            {sort === "recent" ? "Recentes" : sort === "oldest" ? "Antigas" : "A-Z"}
+            {sort === "recent"
+              ? "Recentes"
+              : sort === "oldest"
+                ? "Antigas"
+                : sort === "duracao"
+                  ? "Duração"
+                  : "A-Z"}
           </button>
           <button
             type="button"
@@ -918,6 +1040,7 @@ export function WorkspacePage({
           </button>
         </div>
       </div>
+      ) : null}
 
       {selected.size > 0 ? (
         <div className="ws-selbar" role="toolbar" aria-label="Notas selecionadas">
@@ -969,6 +1092,147 @@ export function WorkspacePage({
       ) : null}
 
       {loading && visible.length === 0 ? <ListSkeleton rows={6} /> : listBody()}
+
+      {/* Folhas do telefone: a barra do app abre filtros e tags; o estado
+          continua aqui, onde a lista o consome. */}
+      <Sheet
+        open={mobileSheet === "filters"}
+        label="Filtrar"
+        onClose={() => onMobileSheetClose?.()}
+      >
+        <div className="m-sheet">
+          <div className="m-sheet-head">
+            <span className="m-sheet-title">Filtrar</span>
+            <span className="m-sheet-sub">{visible.length}</span>
+          </div>
+          {(
+            [
+              ["recent", "Recentes"],
+              ["oldest", "Mais antigas"],
+              ["duracao", "Maior duração"],
+              ["az", "A-Z"],
+            ] as [SortMode, string][]
+          ).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              className={sort === value ? "m-row m-row--on" : "m-row"}
+              onClick={() => {
+                setSort(value);
+                onMobileSheetClose?.();
+              }}
+            >
+              <span className="m-row-label">{label}</span>
+              {sort === value ? <Icon name="check" size={16} /> : null}
+            </button>
+          ))}
+          <div className="m-row">
+            <span className="m-row-label">Arquivadas</span>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={archived}
+              aria-label="Arquivadas"
+              className="m-sw"
+              onClick={() => setArchived((value) => !value)}
+            >
+              <i />
+            </button>
+          </div>
+          {onOpenTrash ? (
+            <button
+              type="button"
+              className="m-row"
+              onClick={() => {
+                onMobileSheetClose?.();
+                onOpenTrash();
+              }}
+            >
+              <Icon name="trash" size={16} />
+              <span className="m-row-label">Lixeira</span>
+              <Icon name="chevron" size={14} />
+            </button>
+          ) : null}
+          <div className="m-sheet-label">Visão</div>
+          <div className="m-seg m-seg--wrap" role="group" aria-label="Visão">
+            {(
+              [
+                ["lista", "Lista"],
+                ["tabela", "Tabela"],
+                ["quadro", "Quadro"],
+                ["calendario", "Calendário"],
+              ] as [ViewMode, string][]
+            ).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={view === value}
+                onClick={() => {
+                  setView(value);
+                  onMobileSheetClose?.();
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </Sheet>
+
+      <Sheet
+        open={mobileSheet === "tags"}
+        label="Tags"
+        onClose={() => onMobileSheetClose?.()}
+      >
+        <div className="m-sheet">
+          <div className="m-sheet-head">
+            <span className="m-sheet-title">Tags</span>
+            <button
+              type="button"
+              className="m-sheet-link"
+              onClick={() => {
+                onMobileSheetClose?.();
+                onOpenTagManager();
+              }}
+            >
+              Gerenciar
+            </button>
+          </div>
+          {counts.length === 0 ? (
+            <p className="m-sheet-empty">Nenhuma tag</p>
+          ) : (
+            <>
+              <button
+                type="button"
+                className={selectedTags.length === 0 ? "m-row m-row--on" : "m-row"}
+                onClick={() => setSelectedTags([])}
+              >
+                <span className="m-row-label">Todas</span>
+                {selectedTags.length === 0 ? <Icon name="check" size={16} /> : null}
+              </button>
+              {counts.map((tag) => {
+                const on = selectedTags.some(
+                  (item) => normalizeSearch(item) === normalizeSearch(tag.name),
+                );
+                return (
+                  <button
+                    key={normalizeSearch(tag.name)}
+                    type="button"
+                    className={on ? "m-row m-row--on" : "m-row"}
+                    aria-pressed={on}
+                    onClick={() => toggleTag(tag.name)}
+                  >
+                    <Icon name="tag" size={16} />
+                    <span className="m-row-label">{tag.name}</span>
+                    <span className="m-row-value">{tag.count}</span>
+                    {on ? <Icon name="check" size={16} /> : null}
+                  </button>
+                );
+              })}
+            </>
+          )}
+        </div>
+      </Sheet>
 
       {menu?.kind === "page" ? (
         <ContextMenu

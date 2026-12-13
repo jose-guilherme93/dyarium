@@ -1,9 +1,31 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MapView } from "./MapView";
 import { api, isLocalMode } from "../api";
 import { ToastProvider } from "../components/Toasts";
 import type { GraphResponse, Settings } from "../types";
+
+/** A tela do telefone e reconhecida por matchMedia; no jsdom ele nao existe. */
+function mockNarrowScreen(matches: boolean) {
+  Object.defineProperty(window, "matchMedia", {
+    configurable: true,
+    writable: true,
+    value: (query: string) => ({
+      matches,
+      media: query,
+      onchange: null,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+      addListener: () => undefined,
+      removeListener: () => undefined,
+      dispatchEvent: () => false,
+    }),
+  });
+}
+
+afterEach(() => {
+  Reflect.deleteProperty(window, "matchMedia");
+});
 
 vi.mock("../api", () => ({
   isLocalMode: vi.fn(() => false),
@@ -508,5 +530,111 @@ describe("MapView insights", () => {
     expect(screen.getByRole("button", { name: "Aproximar" })).toBeInTheDocument();
 
     vi.mocked(isLocalMode).mockReturnValue(false);
+  });
+
+  it("no telefone a grade de icones da bola sobe como folha", async () => {
+    mockNarrowScreen(true);
+    render(
+      <MapView
+        refreshKey={0}
+        onOpen={() => undefined}
+        focus={{ kind: "place", name: "Recife" }}
+      />,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "Ícone da bola" }));
+
+    const sheet = await screen.findByRole("dialog", { name: "Escolher ícone" });
+    expect(within(sheet).getByRole("button", { name: "Ícone do tipo" })).toBeInTheDocument();
+
+    fireEvent.pointerDown(document.querySelector(".dy-sheet-backdrop") as HTMLElement);
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Escolher ícone" })).toBeNull());
+  });
+});
+
+describe("MapView no telefone", () => {
+  it("mostra as pilulas e o zoom sobre o desenho, sem a barra de desktop", async () => {
+    mockNarrowScreen(true);
+    const { container } = render(<MapView refreshKey={0} onOpen={() => undefined} />);
+
+    expect(await screen.findByRole("button", { name: "Memória" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Filtros" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Ajustar à tela" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Aproximar" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Afastar" })).toBeInTheDocument();
+    // Titulo e seletores de desktop nao existem nesta tela.
+    expect(container.querySelector(".map-head")).toBeNull();
+    expect(container.querySelector(".map-toolbar")).toBeNull();
+  });
+
+  it("abre a bola como folha, com o nome e as mencoes, e fecha limpando a selecao", async () => {
+    mockNarrowScreen(true);
+    const onOpen = vi.fn();
+    render(<MapView refreshKey={0} onOpen={onOpen} focus={{ kind: "person", name: "Ana" }} />);
+
+    // O toque na bola e o foco vindo de uma nota entram pelo mesmo selectNode;
+    // o jsdom nao mede o canvas, entao o teste escolhe a bola pelo foco.
+    const sheet = await screen.findByRole("dialog", { name: "Detalhe do mapa" });
+    expect(within(sheet).getByRole("heading", { name: "Ana" })).toBeInTheDocument();
+    expect(within(sheet).getByText("12")).toBeInTheDocument();
+    expect(within(sheet).getByText("Trechos")).toBeInTheDocument();
+    // A folha cobre o desenho: as pilulas saem de cena.
+    expect(screen.queryByRole("button", { name: "Filtros" })).toBeNull();
+
+    const excerpt = await within(sheet).findByText(/fui ao recife com/i);
+    fireEvent.click(excerpt);
+    await waitFor(() => expect(onOpen).toHaveBeenCalledWith("entry-1"));
+
+    fireEvent.click(within(sheet).getByRole("button", { name: "Fechar detalhe" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Detalhe do mapa" })).toBeNull(),
+    );
+    expect(await screen.findByRole("button", { name: "Filtros" })).toBeInTheDocument();
+  });
+
+  it("a pilula Memoria abre a folha do painel de curadoria", async () => {
+    mockNarrowScreen(true);
+    vi.mocked(api.listEntities).mockResolvedValue({
+      entities: [],
+      rejections: [{ kind: "person", name: "você", name_key: "voce" }],
+    });
+    render(<MapView refreshKey={0} onOpen={() => undefined} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Memória" }));
+
+    const sheet = await screen.findByRole("dialog", { name: "Memória" });
+    expect(await within(sheet).findByText("você")).toBeInTheDocument();
+    expect(
+      within(sheet).getByRole("textbox", { name: "Nome para nunca extrair" }),
+    ).toBeInTheDocument();
+  });
+
+  it("a pilula Filtros abre a folha com todos os controles da barra", async () => {
+    mockNarrowScreen(true);
+    render(<MapView refreshKey={0} onOpen={() => undefined} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Filtros" }));
+
+    const sheet = await screen.findByRole("dialog", { name: "Filtros" });
+    expect(within(sheet).getByRole("group", { name: "Tipos no mapa" })).toBeInTheDocument();
+    expect(within(sheet).getByLabelText("Caderno do mapa")).toBeInTheDocument();
+    expect(within(sheet).getByLabelText("Período do mapa")).toBeInTheDocument();
+    expect(within(sheet).getByLabelText("Buscar no mapa")).toBeInTheDocument();
+    // Enquanto a folha esta aberta as pilulas nao ficam sob o veu.
+    expect(screen.queryByRole("button", { name: "Ajustar à tela" })).toBeNull();
+  });
+
+  it("no desktop o detalhe continua no trilho e nenhuma folha abre", async () => {
+    const { container } = render(
+      <MapView refreshKey={0} onOpen={() => undefined} focus={{ kind: "person", name: "Ana" }} />,
+    );
+
+    expect(await screen.findByText("Trechos")).toBeInTheDocument();
+    expect(screen.getByLabelText("Detalhe do mapa").tagName).toBe("ASIDE");
+    expect(screen.queryByRole("dialog", { name: "Detalhe do mapa" })).toBeNull();
+    expect(container.querySelector(".map-mobile")).toBeNull();
+    // A pilula Memoria nao existe no desktop; "Ajustar a tela" e o zoom pequeno.
+    expect(screen.queryByRole("button", { name: "Memória" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Ajustar à tela" })).toBeInTheDocument();
   });
 });

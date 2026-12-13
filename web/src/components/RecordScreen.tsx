@@ -2,9 +2,14 @@ import { useEffect, useRef, useState } from "react";
 import { Capacitor } from "@capacitor/core";
 import { Directory, Filesystem } from "@capacitor/filesystem";
 import { uploadFile } from "../api";
+import {
+  deviceTranscriptionAvailable,
+  transcribeUploadedOnDevice,
+} from "../local/deviceTranscribe";
 import DyariumRecorder from "../native/recorder";
 import { formatDuration } from "../lib/format";
 import { Icon } from "../ui";
+import { useToast } from "./Toasts";
 
 interface RecordScreenProps {
   // Se vier de uma nota, o audio e anexado a ela; senao vira nota nova.
@@ -21,6 +26,7 @@ interface RecordScreenProps {
  */
 export function RecordScreen({ entryId, onDone, onClose }: RecordScreenProps) {
   const native = Capacitor.isNativePlatform();
+  const { notify } = useToast();
   const [paused, setPaused] = useState(false);
   const [elapsedMs, setElapsed] = useState(0);
   const [error, setError] = useState("");
@@ -169,8 +175,20 @@ export function RecordScreen({ entryId, onDone, onClose }: RecordScreenProps) {
   const save = async (file: File) => {
     setBusy(true);
     setError("");
+    const onDevice = deviceTranscriptionAvailable();
     try {
-      const res = await uploadFile(file, undefined, entryId);
+      const res = await uploadFile(file, undefined, entryId, { localTranscribe: onDevice });
+      // A transcricao comeca antes de a tela fechar e segue sozinha; a nota
+      // aberta depois encontra o texto pelo estado da transcricao.
+      if (onDevice) {
+        void transcribeUploadedOnDevice(res.entry_id).then((outcome) => {
+          if (outcome.outcome === "queued") {
+            notify("Transcrição no aparelho falhou; enviada ao servidor", "error");
+          } else if (outcome.outcome === "failed") {
+            notify(outcome.error?.message ?? "Não foi possível transcrever", "error");
+          }
+        });
+      }
       onDone(res.entry_id);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Falha ao salvar a gravação.");

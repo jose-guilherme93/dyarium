@@ -1,0 +1,196 @@
+/* Mapa no layout estreito: o desenho ocupa a tela, as pilulas abrem filtros,
+   memoria e detalhe como folha. Nada aqui vale acima de 900px; o desktop
+   continua com a barra, o trilho e o painel lateral de sempre.
+   O arquivo carrega antes de App.css (MapView e importado antes dele), por
+   isso os seletores ganham o pai para vencerem o desenho de desktop. */
+
+@media (max-width: 900px) {
+  /* Sem titulo, sem barra de filtros e sem rolagem: o canvas e a tela. A barra
+     de abas fixa embaixo ja tem o espaco reservado pelo .workspace, entao o
+     desenho termina acima dela e nao some atras. */
+  .page--map.page--map {
+    padding: 0;
+    padding-top: env(safe-area-inset-top);
+    overflow: hidden;
+  }
+
+  .page--map .map-view {
+    gap: 0;
+    height: 100%;
+  }
+
+  .page--map .map-head,
+  .page--map .map-toolbar {
+    display: none;
+  }
+
+  .page--map .map-body {
+    flex-direction: column;
+    gap: 0;
+  }
+
+  .page--map .map-canvas-wrap {
+    border: 0;
+    border-radius: 0;
+    background: var(--dy-surface);
+  }
+
+  /* O zoom de 18px do desktop cede lugar a coluna de toque. */
+  .page--map .map-zoom {
+    display: none;
+  }
+
+  /* Pilulas sobre a base do desenho, com o zoom a direita. */
+  .map-mobile {
+    position: absolute;
+    left: var(--dy-space-12);
+    right: var(--dy-space-12);
+    bottom: var(--dy-space-12);
+    display: flex;
+    align-items: flex-end;
+    gap: var(--dy-space-6);
+    pointer-events: none;
+  }
+
+  .map-mobile-pills {
+    display: flex;
+    align-items: center;
+    gap: var(--dy-space-6);
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+    pointer-events: auto;
+  }
+
+  .map-mobile-pills::-webkit-scrollbar {
+    display: none;
+  }
+
+  .map-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--dy-row-touch);
+    padding: 0 var(--dy-space-12);
+    border: 1px solid var(--dy-line);
+    border-radius: var(--dy-chip-radius);
+    background: var(--dy-surface);
+    color: var(--dy-text);
+    font: inherit;
+    font-size: 13px;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .map-pill:active {
+    background: var(--dy-surface-raised);
+  }
+
+  .map-mobile-zoom {
+    display: flex;
+    flex-direction: column;
+    gap: var(--dy-space-6);
+    margin-left: auto;
+    pointer-events: auto;
+  }
+
+  .map-mobile-zoom .icon-button {
+    width: var(--dy-row-touch);
+    height: var(--dy-row-touch);
+    padding: 0;
+    border: 1px solid var(--dy-line);
+    border-radius: var(--dy-radius-control);
+    background: var(--dy-surface);
+    color: var(--dy-text);
+    font-size: 18px;
+    line-height: 1;
+  }
+
+  .map-mobile-zoom .icon-button:active {
+    background: var(--dy-surface-raised);
+  }
+
+  /* Voltar ao mapa inteiro, acima das pilulas. */
+  .map-mobile-back {
+    position: absolute;
+    left: var(--dy-space-12);
+    bottom: calc(var(--dy-space-12) + var(--dy-row-touch) + var(--dy-space-8));
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--dy-control-lg);
+    padding: 0 var(--dy-space-12);
+    border: 1px solid var(--dy-line);
+    border-radius: var(--dy-chip-radius);
+    background: var(--dy-surface);
+    color: var(--dy-text);
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+  }
+
+  /* Folhas do mapa: mesma casca das outras, com respiro lateral. */
+  .dy-sheet-backdrop .dy-sheet.map-filters-sheet,
+  .dy-sheet-backdrop .dy-sheet.map-memory-sheet,
+  .dy-sheet-backdrop .dy-sheet.map-detail-sheet {
+    padding: 0 var(--dy-space-16) calc(var(--dy-space-16) + env(safe-area-inset-bottom));
+  }
+
+  /* Filtros empilhados: os mesmos controles da barra, no alvo de toque. */
+  .map-filters-sheet .map-kinds,
+  .map-filters-sheet .map-filters {
+    gap: var(--dy-space-6);
+  }
+
+  .map-filters-sheet .map-filters {
+    flex-direction: column;
+    align-items: stretch;
+    margin-top: var(--dy-space-12);
+  }
+
+  .map-filters-sheet .map-select {
+    width: 100%;
+    height: var(--dy-row-touch);
+  }
+
+  .map-filters-sheet .map-search {
+    width: 100%;
+    height: var(--dy-row-touch);
+  }
+
+  .map-filters-sheet .map-search input {
+    width: 100%;
+  }
+
+  /* O painel de detalhe perde a moldura dentro da folha: a folha e a moldura. */
+  .map-detail-sheet .map-detail {
+    width: auto;
+    max-height: none;
+    overflow: visible;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    animation: none;
+  }
+
+  .map-detail-sheet .map-detail-head .icon-button,
+  .map-detail-sheet .map-detail-rename,
+  .map-detail-sheet .map-icon-button {
+    width: var(--dy-row-touch);
+    height: var(--dy-row-touch);
+  }
+
+  .map-detail-sheet .map-not-this,
+  .map-detail-sheet .map-mention-entry,
+  .map-detail-sheet .map-excerpt,
+  .map-detail-sheet .map-note {
+    min-height: var(--dy-row-touch);
+  }
+
+  /* Memoria: as linhas de rejeicao e de nomes viram alvo de toque. */
+  .map-memory-sheet .map-reject-remove {
+    width: var(--dy-row-touch);
+    height: var(--dy-row-touch);
+  }
+}

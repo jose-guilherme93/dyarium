@@ -1,0 +1,146 @@
+/* Agenda no telefone: grade de dias com ponto de intensidade e o dia escolhido
+   numa folha. O desktop continua com o calendario de colunas e o painel ao
+   lado; nada aqui vale acima de 900px. */
+
+@media (max-width: 900px) {
+  .page--calendar {
+    padding: 0;
+  }
+
+  .calendar-page {
+    min-height: 0;
+    padding: 0 var(--dy-space-12) calc(68px + env(safe-area-inset-bottom));
+    background: var(--dy-surface);
+  }
+
+  /* Cabecalho enxuto: mes, contagem e setas de 44. */
+  .calendar-page .calendar-head {
+    flex-wrap: wrap;
+    gap: var(--dy-space-6);
+    padding: calc(var(--dy-space-8) + env(safe-area-inset-top)) 0 var(--dy-space-8);
+  }
+
+  .calendar-page .calendar-month {
+    font-size: 17px;
+    font-weight: 600;
+    letter-spacing: -0.005em;
+  }
+
+  .calendar-month span {
+    font-size: 13px;
+    color: var(--dy-text-muted);
+  }
+
+  .calendar-page .calendar-count {
+    display: none;
+  }
+
+  .calendar-page .calendar-nav {
+    margin-left: auto;
+  }
+
+  .calendar-page .calendar-nav-button,
+  .calendar-page .calendar-today {
+    min-width: var(--dy-row-touch);
+    min-height: var(--dy-row-touch);
+  }
+
+  .calendar-page .calendar-weekdays {
+    border-bottom: 0;
+    padding-bottom: var(--dy-space-4);
+    font-size: 10px;
+    letter-spacing: 0.12em;
+  }
+
+  /* Grade compacta: numero em mono e o ponto de intensidade. */
+  .calendar-page .calendar-grid {
+    flex: none;
+    grid-auto-rows: 46px;
+    gap: 2px;
+    border: 0;
+    background: transparent;
+    overflow: visible;
+  }
+
+  .calendar-page .calendar-cell {
+    min-height: 46px;
+    align-content: start;
+    justify-content: center;
+    gap: 3px;
+    padding: 6px 2px;
+    border: 0;
+    border-radius: var(--dy-radius-control);
+    background: transparent;
+  }
+
+  .calendar-page .calendar-cell--weekend,
+  .calendar-page .calendar-cell--out {
+    background: transparent;
+  }
+
+  .calendar-page .calendar-cell--selected {
+    box-shadow: inset 0 0 0 1px var(--dy-primary);
+  }
+
+  .calendar-page .calendar-daynum {
+    font-family: var(--dy-font-mono);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .calendar-page .calendar-daycount,
+  .calendar-page .calendar-line,
+  .calendar-page .calendar-more {
+    display: none;
+  }
+
+  .calendar-page .calendar-dots {
+    gap: 2px;
+    min-height: 3px;
+  }
+
+  .calendar-dots i {
+    width: 3px;
+    height: 3px;
+  }
+
+  .calendar-backdrop {
+    display: none;
+  }
+
+  /* A folha do dia usa o mesmo conteudo do painel lateral. */
+  .dy-sheet-backdrop .dy-sheet.calendar-panel-sheet {
+    padding: 0;
+  }
+
+  .calendar-panel-head {
+    min-height: var(--dy-row-touch);
+    padding: 0 var(--dy-space-16) var(--dy-space-8);
+  }
+
+  .calendar-panel-date {
+    font-size: 17px;
+    font-weight: 600;
+  }
+
+  .calendar-panel-close {
+    width: var(--dy-row-touch);
+    height: var(--dy-row-touch);
+  }
+
+  .calendar-panel-scroll {
+    max-height: none;
+    padding: 0 0 var(--dy-space-8);
+  }
+
+  .calendar-note-main,
+  .calendar-timeline-note,
+  .calendar-compose-cta {
+    min-height: var(--dy-row-touch);
+  }
+
+  .calendar-compose textarea {
+    min-height: var(--dy-row-touch);
+    font-size: 16px;
+  }
+}

@@ -55,7 +55,9 @@ O build respeita os tetos de RAM da VPS (mesmo padrao do
 1. Shell + APK abrindo o dashboard (esta fase).
 2. Camada nativa minima: gravacao em foreground, share target, notificacoes.
 3. Offline-first no web: outbox + upload retomavel.
-4. ASR/LLM offline: `VITE_ORT=1` + worker local.
+4. ASR/LLM offline: worker local no WebView. A transcricao roda no build
+   self-hosted (`VITE_ORT=1`, `/ort` servido pelo binario Go); a analise local
+   continua limitada ao laboratorio.
 5. Auto-update (canal GitHub release).
 
 ## Nao commitado

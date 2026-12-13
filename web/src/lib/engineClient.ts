@@ -95,6 +95,14 @@ export class EngineClient {
     return this.send({ type: "load", plan, allowGpu, threads, contextSize: plan.contextSize });
   }
 
+  /**
+   * Baixa (se preciso) e carrega so o Whisper, sem tocar no GGUF da analise.
+   * E o que a tela de modelos usa para preparar o aparelho sem um servidor.
+   */
+  prepareWhisper(plan: BrowserPlan, allowGpu: boolean, threads = 0): Promise<{ ready: boolean }> {
+    return this.send({ type: "prepare-whisper", plan, allowGpu, threads });
+  }
+
   transcribe(audio: Float32Array, language?: string): Promise<Transcription> {
     const copy = audio.slice();
     return this.send(

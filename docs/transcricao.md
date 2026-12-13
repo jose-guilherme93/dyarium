@@ -109,6 +109,60 @@ Criterio de aceite do benchmark: o pico reportado deve ser reproduzivel entre ex
 App e servidor sao **pares**, cada um com o proprio banco. O sync leva o que ja foi feito
 e nada e reprocessado automaticamente; refazer e acao explicita do usuario.
 
+### Transcricao no WebView (cliente Capacitor)
+
+O cliente Android atual (`shell/`) e um WebView do dashboard. Ali o Whisper roda na
+propria aba, com `@huggingface/transformers` em WebAssembly e o runtime do ONNX servido
+pelo binario Go em `/ort`.
+
+- **Build**: o runtime so entra no build self-hosted. `deploy/Dockerfile` define
+  `VITE_ORT=1`, que emite `dist/ort` e mantem o `onnxruntime-web` no bundle do worker. O
+  build publicado no Cloudflare continua sem ele, porque o wasm passa do limite de 25 MiB
+  por asset; nesse site a transcricao segue pelo provedor.
+- **Capacidade**: `deviceTranscriptionAvailable()` so e verdadeiro com `VITE_ORT=1`,
+  `WebAssembly` e `Worker`. Sem isso o botao nao promete um motor que nao existe.
+- **Modelo**: o WebView do Android nao entrega `crossOriginIsolated`, e o wasm do ONNX
+  sem isolamento recusa a sessao do modelo maior ("failed to allocate a buffer"). Nesse
+  ambiente o perfil desce para o `whisper-tiny`; no navegador com isolamento (dashboard
+  servido pelo binario Go no desktop) o perfil escolhido continua valendo. Foi medido no
+  emulador: base falhava ao alocar 23 MB; tiny transcreveu o mesmo audio. A escolha da
+  tela de modelos vale para a transcricao da nota; sem escolha, o perfil do hardware decide.
+- **Falha visivel**: no cofre local, se o motor do aparelho falhar, a nota mostra o erro
+  real (modelo, memoria, rede) e **nao** troca para a Deepgram em silencio. So no modo
+  remoto a nota volta para a fila do servidor.
+- **Upload**: a gravacao sobe com `local_transcribe: true`. O servidor **nao** enfileira
+  `transcribe`; espera o texto chegar por `PUT /entries/{id}/transcript`.
+- **Inferencia**: depois do complete, a tela nao espera. O worker baixa (uma vez) e carrega
+  so o Whisper do perfil, decodifica o audio em 16 kHz mono e transcreve. O GGUF da
+  analise nao entra nesse caminho. Um motor por vez, uma transcricao por nota.
+- **Resultado**: o texto e os trechos vao pelo mesmo `PUT` que o worker do navegador ja
+  usava. A nota aberta assina o estado por entrada e mostra o texto assim que ele chega,
+  sem sair e voltar.
+- **Falha**: se o motor do aparelho falhar, a nota remota volta para a fila do servidor
+  (`POST /entries/{id}/retranscribe`) e a tela avisa em duas linhas. No cofre local nao ha
+  fila: a falha volta para a tela e o caminho e o provedor configurado (Deepgram).
+- **Cofre local**: a mesma inferencia roda sobre o anexo do IndexedDB, sem download de
+  audio e sem servidor. E o caminho de uma nota que existe so no navegador.
+- **Download sem instancia**: em Configuracoes > Transcricao, o botao **baixar** do
+  cofre local chama `prepareDeviceWhisper` (baixa e carrega so o transcritor) em vez de
+  pedir ao servidor. A lista oferece apenas o `whisper-tiny` quando o WebView nao isola,
+  porque os maiores nao alocam; sem isso o botao devolvia "Disponivel apenas com uma
+  instancia" no modo sem token.
+
+Limites conhecidos: a primeira transcricao baixa o modelo (`whisper-tiny`, ~44 MB) no
+cache do WebView; o botao mostra o tamanho antes de baixar. Com a quota do IndexedDB
+estourada o download vale para a sessao mas nao e marcado como "baixado", para a tela nao
+mentir depois da recarga. O Android pode suspender a aba quando o app vai para segundo
+plano, entao uma transcricao longa pode parar. Se o processo morrer, a nota continua sem
+texto e o botao de transcrever e a retomada explicita — nao existe fila persistida no
+WebView, porque o sistema nao garante execucao em segundo plano e uma fila gravada daria a
+impressao de um trabalho que pode nunca rodar. O `PUT` recusa texto vazio, idioma acima de
+32 caracteres, mais de 10.000 trechos, trecho com tempo negativo/invertido/acima de 24 h e
+trecho acima de 4.000 caracteres; o anexo precisa ser da mesma nota. A tela de
+Configuracoes mostra quantas notas o aparelho transcreveu, o tempo medio (segundos de
+motor por minuto de audio) e o modelo baixado. A qualidade do `tiny` em audio longo ainda
+nao foi medida num aparelho fisico; ate la o WebView nao promete `base`/`small`.
+
 ### Quem processa
 
 Cada etapa tem **um** lugar, escolhido em Opcoes > Processamento: desligada, no aparelho,

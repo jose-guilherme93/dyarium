@@ -4,6 +4,7 @@ import { formatShortDate } from "../lib/format";
 import { getWorkerState, subscribeWorker } from "../lib/browserWorker";
 import { useEscape } from "../lib/useEscape";
 import type { Activity } from "../types";
+import { Sheet, useNarrowScreen } from "../ui/Sheet";
 import { jobLabel } from "./AnalysisStatus";
 import { BellIcon, MicIcon, SparkIcon } from "./icons";
 import { ListSkeleton } from "./Skeleton";
@@ -75,6 +76,9 @@ export function NotificationsMenu({ refreshKey, onOpen }: NotificationsMenuProps
   const [seenAt, setSeenAt] = useState<number | null>(() => readSeenAt());
   const [worker, setWorker] = useState(getWorkerState());
   const root = useRef<HTMLDivElement | null>(null);
+  // No telefone o painel vira folha inferior; no desktop continua o popover
+  // ancorado no sino.
+  const narrow = useNarrowScreen();
 
   useEffect(() => subscribeWorker(setWorker), []);
 
@@ -126,7 +130,7 @@ export function NotificationsMenu({ refreshKey, onOpen }: NotificationsMenuProps
   }, [markSeen]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || narrow) return;
     const onPointer = (event: MouseEvent) => {
       if (root.current && !root.current.contains(event.target as Node)) {
         close();
@@ -134,7 +138,7 @@ export function NotificationsMenu({ refreshKey, onOpen }: NotificationsMenuProps
     };
     document.addEventListener("mousedown", onPointer);
     return () => document.removeEventListener("mousedown", onPointer);
-  }, [open, close]);
+  }, [open, close, narrow]);
 
   useEscape(open, close);
 
@@ -190,6 +194,92 @@ export function NotificationsMenu({ refreshKey, onOpen }: NotificationsMenuProps
     onOpen(activity.entry_id);
   };
 
+  const panel = (
+    <>
+      {active && (
+        <div className="notifications-now">
+          <div className="notifications-head">
+            <span>Agora</span>
+            <span className="muted">neste PC</span>
+          </div>
+          {job ? (
+            <button
+              type="button"
+              className="notification notification--live"
+              onClick={() => {
+                close();
+                onOpen(job.entryId);
+              }}
+              title={job.title}
+            >
+              <span className="notification-icon" aria-hidden>
+                {job.type === "transcribe" ? <MicIcon size={14} /> : <SparkIcon size={14} />}
+              </span>
+              <span className="notification-body">
+                <span className="notification-title">{job.title || "Preparando a nota"}</span>
+                <span className="notification-meta">{liveLabel}</span>
+                {jobPercent >= 0 && (
+                  <span
+                    className="notification-live-meter"
+                    role="progressbar"
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={Math.round(jobPercent * 100)}
+                  >
+                    <span style={{ width: `${Math.round(jobPercent * 100)}%` }} />
+                  </span>
+                )}
+              </span>
+            </button>
+          ) : (
+            <p className="notifications-empty notifications-empty--live">
+              {engine && engine.stage !== "ready" && <Spinner />}
+              {liveLabel}
+            </p>
+          )}
+        </div>
+      )}
+      <div className="notifications-head">
+        <span>Concluídos</span>
+        {activities.length > 0 && <span className="muted">{activities.length}</span>}
+      </div>
+      {!loaded ? (
+        <ListSkeleton rows={3} compact />
+      ) : activities.length === 0 ? (
+        <p className="notifications-empty">Nenhum processo concluído.</p>
+      ) : (
+        <ul className="notifications-list stagger-in">
+          {activities.map((activity) => {
+            const isUnread = seenAt !== null && (Date.parse(activity.finished_at) || 0) > seenAt;
+            const isTranscription = activity.kind === "transcription";
+            const ago = timeAgo(activity.finished_at);
+            return (
+              <li key={activity.id}>
+                <button
+                  type="button"
+                  className={isUnread ? "notification notification--unread" : "notification"}
+                  onClick={() => openActivity(activity)}
+                  title={activity.title}
+                >
+                  <span className="notification-icon" aria-hidden>
+                    {isTranscription ? <MicIcon size={14} /> : <SparkIcon size={14} />}
+                  </span>
+                  <span className="notification-body">
+                    <span className="notification-title">{activity.title}</span>
+                    <span className="notification-meta">
+                      {isTranscription ? "Transcrição" : "Análise"}
+                      {ago ? ` · ${ago}` : ""}
+                    </span>
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </>
+  );
+
   return (
     <div className="notifications-root" ref={root}>
       <div className="notifications-menu">
@@ -221,94 +311,24 @@ export function NotificationsMenu({ refreshKey, onOpen }: NotificationsMenuProps
         </button>
       </div>
 
-      {open && (
-        <div className="notifications-popover" role="dialog" aria-label="Atividade e processos concluídos">
-          {active && (
-            <div className="notifications-now">
-              <div className="notifications-head">
-                <span>Agora</span>
-                <span className="muted">neste PC</span>
-              </div>
-              {job ? (
-                <button
-                  type="button"
-                  className="notification notification--live"
-                  onClick={() => {
-                    close();
-                    onOpen(job.entryId);
-                  }}
-                  title={job.title}
-                >
-                  <span className="notification-icon" aria-hidden>
-                    {job.type === "transcribe" ? <MicIcon size={14} /> : <SparkIcon size={14} />}
-                  </span>
-                  <span className="notification-body">
-                    <span className="notification-title">{job.title || "Preparando a nota"}</span>
-                    <span className="notification-meta">{liveLabel}</span>
-                    {jobPercent >= 0 && (
-                      <span
-                        className="notification-live-meter"
-                        role="progressbar"
-                        aria-valuemin={0}
-                        aria-valuemax={100}
-                        aria-valuenow={Math.round(jobPercent * 100)}
-                      >
-                        <span style={{ width: `${Math.round(jobPercent * 100)}%` }} />
-                      </span>
-                    )}
-                  </span>
-                </button>
-              ) : (
-                <p className="notifications-empty notifications-empty--live">
-                  {engine && engine.stage !== "ready" && <Spinner />}
-                  {liveLabel}
-                </p>
-              )}
-            </div>
-          )}
-          <div className="notifications-head">
-            <span>Concluídos</span>
-            {activities.length > 0 && <span className="muted">{activities.length}</span>}
-          </div>
-          {!loaded ? (
-            <ListSkeleton rows={3} compact />
-          ) : activities.length === 0 ? (
-            <p className="notifications-empty">Nenhum processo concluído.</p>
-          ) : (
-            <ul className="notifications-list stagger-in">
-              {activities.map((activity) => {
-                const isUnread =
-                  seenAt !== null && (Date.parse(activity.finished_at) || 0) > seenAt;
-                const isTranscription = activity.kind === "transcription";
-                const ago = timeAgo(activity.finished_at);
-                return (
-                  <li key={activity.id}>
-                    <button
-                      type="button"
-                      className={
-                        isUnread ? "notification notification--unread" : "notification"
-                      }
-                      onClick={() => openActivity(activity)}
-                      title={activity.title}
-                    >
-                      <span className="notification-icon" aria-hidden>
-                        {isTranscription ? <MicIcon size={14} /> : <SparkIcon size={14} />}
-                      </span>
-                      <span className="notification-body">
-                        <span className="notification-title">{activity.title}</span>
-                        <span className="notification-meta">
-                          {isTranscription ? "Transcrição" : "Análise"}
-                          {ago ? ` · ${ago}` : ""}
-                        </span>
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
+      {narrow ? (
+        <Sheet
+          open={open}
+          label="Atividade e processos concluídos"
+          onClose={close}
+          className="notifications-popover"
+        >
+          {panel}
+        </Sheet>
+      ) : open ? (
+        <div
+          className="notifications-popover"
+          role="dialog"
+          aria-label="Atividade e processos concluídos"
+        >
+          {panel}
         </div>
-      )}
+      ) : null}
     </div>
   );
 }

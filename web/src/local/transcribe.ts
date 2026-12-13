@@ -14,74 +14,35 @@ import { getRecording, upsertRecording } from "../../../mobile/src/core/repo";
 import { visibleTranscript } from "../../../mobile/src/core/transcriptReview";
 import type { TranscriptSegment } from "../../../mobile/src/core/types";
 
-import type { BrowserPlan } from "../lib/browserModels";
-import { EngineClient } from "../lib/engineClient";
-import { decodeAudio, toMono16k } from "../lib/audioDecode";
 import {
-  allowGpuFor,
-  detectHardwareOnce,
-  effectiveThreads,
-  readBackend,
-  readThreadMode,
-  resolveWorkerPlan,
-} from "../lib/workerSetup";
-import type { Transcription } from "../worker/engine";
+  runWhisperOnBlob,
+  throwIfAborted,
+  type TranscribeProgress,
+  type WhisperEngine,
+  type WhisperPlan,
+} from "../lib/whisperRun";
 
 import type { Segment, Transcript } from "../types";
 
 import { audioBlobOf } from "./audio";
 
-export interface LocalTranscribeProgress {
-  stage: "preparing" | "decoding" | "transcribing" | "saving" | "done";
-  /** 0..1 quando o motor souber; ausente quando nao ha fracao. */
-  fraction?: number;
-}
+export type LocalTranscribeProgress = TranscribeProgress;
 
 /** O motor de inferencia que a transcricao usa; so o que ela precisa. */
-export interface LocalTranscribeEngine {
-  configure(plan: BrowserPlan, allowGpu: boolean, threads?: number): void;
-  transcribe(audio: Float32Array, language?: string): Promise<Transcription>;
-  dispose?(): void;
-}
+export type LocalTranscribeEngine = WhisperEngine;
 
-export interface LocalTranscribePlan {
-  plan: BrowserPlan;
-  allowGpu: boolean;
-  threads: number;
-}
+export type LocalTranscribePlan = WhisperPlan;
 
 export interface LocalTranscribeOptions {
   language?: string;
+  /** Modelo escolhido no aparelho (id ou repo do catalogo). */
+  modelId?: string;
   signal?: AbortSignal;
   onProgress?: (progress: LocalTranscribeProgress) => void;
   /** Injetavel nos testes; por padrao cria um EngineClient. */
   engineFactory?: () => LocalTranscribeEngine;
   /** Injetavel nos testes; por padrao detectHardwareOnce + resolveWorkerPlan. */
   planFactory?: () => Promise<LocalTranscribePlan>;
-}
-
-/**
- * Perfil que o botao da nota usa. O mesmo caminho do laboratorio: escolha salva
- * vence a recomendacao, e a GPU so entra quando o navegador a entrega.
- */
-async function defaultPlan(): Promise<LocalTranscribePlan> {
-  const snapshot = await detectHardwareOnce();
-  const { plan } = resolveWorkerPlan(snapshot);
-  return {
-    plan,
-    allowGpu: allowGpuFor(snapshot, readBackend()),
-    // Sem contexto isolado o motor cai para uma thread; o numero reflete isso.
-    threads: effectiveThreads(readThreadMode(), snapshot.cpu.threads),
-  };
-}
-
-function abortError(): DOMException {
-  return new DOMException("aborted", "AbortError");
-}
-
-/** Cancela entre etapas: a transcricao nao segue para o proximo passo. */
-function throwIfAborted(signal?: AbortSignal): void {
-  if (signal?.aborted) throw abortError();
 }
 
 /** Trecho no formato do cofre (`transcriptSegments` do nucleo). */
@@ -107,68 +68,41 @@ export async function transcribeEntryLocally(
   if (!blob) throw new Error("esta nota nao tem audio");
   throwIfAborted(signal);
 
-  onProgress?.({ stage: "preparing" });
-  const resolvePlan = options.planFactory ?? defaultPlan;
-  const { plan, allowGpu, threads } = await resolvePlan();
+  const { text, segments, model, durationSeconds } = await runWhisperOnBlob(blob, {
+    language,
+    modelId: options.modelId,
+    signal,
+    onProgress,
+    engineFactory: options.engineFactory,
+    planFactory: options.planFactory,
+  });
+
+  onProgress?.({ stage: "saving" });
+  const recording = await getRecording(entryId);
+  if (!recording) throw new Error("nota local nao encontrada");
+  // O ultimo ponto de cancelamento: depois daqui o cofre ja seria alterado.
   throwIfAborted(signal);
+  await upsertRecording({
+    ...recording,
+    transcript: text,
+    transcriptSegments: segments.map(toStoredSegment),
+    transcriptStatus: "ready",
+    transcriptOrigin: "local",
+    hasTranscript: true,
+    transcriptLanguage: language,
+    updatedAt: new Date().toISOString(),
+  });
 
-  // Criar o cliente aqui e o unico caminho que ele tem: se fomos nos, o worker
-  // e encerrado no fim para nao guardar o Whisper carregado na aba.
-  const ownEngine = options.engineFactory === undefined;
-  const engine = (options.engineFactory ?? (() => new EngineClient()))();
-  try {
-    // Sem `warm`: so o Whisper precisa entrar, o GGUF da analise nao.
-    engine.configure(plan, allowGpu, threads);
-    throwIfAborted(signal);
-
-    onProgress?.({ stage: "decoding" });
-    const decoded = await decodeAudio(await blob.arrayBuffer());
-    const pcm = await toMono16k(decoded);
-    throwIfAborted(signal);
-
-    onProgress?.({ stage: "transcribing" });
-    const transcription = await engine.transcribe(pcm, language);
-    throwIfAborted(signal);
-
-    const segments: Segment[] = transcription.segments.map((segment, idx) => ({
-      idx,
-      start_ms: segment.start_ms,
-      end_ms: segment.end_ms,
-      text: segment.text,
-    }));
-    const text = transcription.text;
-    const transcript: Transcript = {
-      model: plan.whisper.id,
-      language,
-      text,
-      raw_text: text,
-      trim_silence: false,
-      // O tempo real vem do audio decodificado, nao da estimativa do modelo.
-      duration_seconds: Math.round(decoded.duration),
-      segments,
-    };
-
-    onProgress?.({ stage: "saving" });
-    const recording = await getRecording(entryId);
-    if (!recording) throw new Error("nota local nao encontrada");
-    // O ultimo ponto de cancelamento: depois daqui o cofre ja seria alterado.
-    throwIfAborted(signal);
-    await upsertRecording({
-      ...recording,
-      transcript: text,
-      transcriptSegments: segments.map(toStoredSegment),
-      transcriptStatus: "ready",
-      transcriptOrigin: "local",
-      hasTranscript: true,
-      transcriptLanguage: language,
-      updatedAt: new Date().toISOString(),
-    });
-
-    onProgress?.({ stage: "done" });
-    return transcript;
-  } finally {
-    if (ownEngine) engine.dispose?.();
-  }
+  onProgress?.({ stage: "done" });
+  return {
+    model,
+    language,
+    text,
+    raw_text: text,
+    trim_silence: false,
+    duration_seconds: durationSeconds,
+    segments,
+  };
 }
 
 /**

@@ -1078,6 +1078,13 @@ const localApi: Partial<typeof remoteApi> = {
   // O MCP depende do servidor; no modo local a tela mostra o bloco vazio.
   mcpProjects: async () => ({ projects: [] }),
   listModels: async () => ({ models: localSettings.localWhisperModels() }),
+  // Sem servidor o "download" e o Whisper do proprio aparelho; o worker baixa
+  // so o transcritor, sem fila e sem instancia.
+  downloadModel: async (name) => {
+    const { prepareDeviceWhisper } = await import("./lib/deviceWhisper");
+    await prepareDeviceWhisper({ modelId: name });
+    return { status: "ok" };
+  },
   listAnalyzeModels: async () => ({ models: await localSettings.localAnalyzeModels() }),
   getTranscript: async (id) => {
     const transcript = await transcriptOfEntry(id);
@@ -1090,10 +1097,17 @@ const localApi: Partial<typeof remoteApi> = {
     await modulo.updateTranscriptSegment(entryId, idx, text);
     return { status: "ok" };
   },
-  // Transcricao no cofre local: sempre pelo provedor com a chave salva em
-  // Configuracoes. O motor no navegador ficou desligado no site (o runtime do
-  // ONNX passa do limite de asset do Cloudflare).
+  // Transcricao no cofre local: no build self-hosted o Whisper roda no proprio
+  // aparelho (o runtime do ONNX vem em /ort); sem ele, o texto vai pelo provedor
+  // com a chave salva em Configuracoes.
   retranscribe: async (id) => {
+    const { deviceTranscriptionAvailable, transcribeEntryOnDevice } = await import(
+      "./local/deviceTranscribe"
+    );
+    if (deviceTranscriptionAvailable()) {
+      await transcribeEntryOnDevice(id);
+      return { status: "ok" };
+    }
     await localProvider.transcribeWithProvider(id);
     return { status: "ok" };
   },
@@ -1256,10 +1270,20 @@ async function sha256Hex(data: ArrayBuffer): Promise<string> {
 // uploadFile performs a resumable upload: create, PUT chunks by offset, complete.
 // When entryId is given the audio is added to that entry instead of creating a
 // new one.
+export interface UploadFileOptions {
+  /**
+   * O cliente se responsabiliza pela transcricao (roda no aparelho); o servidor
+   * nao enfileira transcribe no complete. O texto chega depois pelo PUT da
+   * transcricao.
+   */
+  localTranscribe?: boolean;
+}
+
 export async function uploadFile(
   file: File,
   onProgress?: (sent: number, total: number) => void,
   entryId?: string,
+  options: UploadFileOptions = {},
 ): Promise<{ entry_id: string; attachment_id: string }> {
   // Sem servidor, o audio nao viaja: ele vira anexo do cofre do navegador e a
   // nota nasce aqui mesmo.
@@ -1276,6 +1300,7 @@ export async function uploadFile(
       size_bytes: file.size,
       sha256,
       ...(entryId ? { entry_id: entryId } : {}),
+      ...(options.localTranscribe ? { local_transcribe: true } : {}),
     }),
   });
 

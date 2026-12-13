@@ -25,6 +25,14 @@ import {
 } from "../local/driveSession";
 import { ListSkeleton } from "../components/Skeleton";
 import { TrashSection } from "../components/TrashSection";
+import { Sheet, useNarrowScreen } from "../ui/Sheet";
+import { prepareDeviceWhisper } from "../lib/deviceWhisper";
+import { constrainedWasm } from "../lib/deviceEnv";
+import { readDeviceWhisperMark } from "../lib/deviceWhisperStore";
+import {
+  averageSecondsPerAudioMinute,
+  readDeviceTranscribeStats,
+} from "../lib/deviceTranscribeStats";
 import { VaultBackup } from "../components/VaultBackup";
 import { useToast } from "../components/Toasts";
 import {
@@ -133,9 +141,13 @@ export function SettingsView({
   const [mcpSnippet, setMcpSnippet] = useState<"command" | "file">("command");
   const [projectErrors, setProjectErrors] = useState<Record<string, string>>({});
   const [showArchived, setShowArchived] = useState(false);
+  /** Projeto cujo menu de acoes subiu como folha no telefone. */
+  const [mobileProject, setMobileProject] = useState<McpProject | null>(null);
 
   // UI state
   const [activeTab, setActiveTab] = useState<TabId>(initialTab ?? "analise");
+  // No telefone os menus ancorados das configuracoes sobem como folha.
+  const narrow = useNarrowScreen();
   useEffect(() => {
     if (initialTab) setActiveTab(initialTab);
   }, [initialTab]);
@@ -179,6 +191,16 @@ export function SettingsView({
       return true;
     });
   }, [models]);
+
+  // O que o motor do aparelho ja fez e o que esta baixado. Numeros do proprio
+  // navegador; nada de conteudo de nota.
+  const deviceStats = readDeviceTranscribeStats();
+  const deviceAverage = averageSecondsPerAudioMinute(deviceStats);
+  const deviceMark = readDeviceWhisperMark();
+  const constrained = constrainedWasm();
+  const deviceModel = deviceMark
+    ? models.find((model) => model.name === deviceMark.id || model.path === deviceMark.id)
+    : undefined;
 
   const analysisModels = useMemo(() => {
     if (localRuntime) {
@@ -461,6 +483,34 @@ export function SettingsView({
 
   const download = async (name: string) => {
     try {
+      if (isLocalMode()) {
+        // Sem instancia o download e do proprio aparelho: o worker baixa e
+        // carrega so o Whisper do perfil que a transcricao vai usar.
+        setProgress((current) => ({
+          ...current,
+          [name]: { received: 0, total: 0, done: false, error: "" },
+        }));
+        await prepareDeviceWhisper({
+          modelId: name,
+          onProgress: ({ fraction }) =>
+            setProgress((current) => ({
+              ...current,
+              [name]: {
+                received: fraction ?? 0,
+                total: fraction === undefined ? 0 : 1,
+                done: false,
+                error: "",
+              },
+            })),
+        });
+        setProgress((current) => ({
+          ...current,
+          [name]: { received: 1, total: 1, done: true, error: "" },
+        }));
+        await loadModels();
+        notify("Modelo pronto no aparelho", "success");
+        return;
+      }
       await api.downloadModel(name);
       setProgress((current) => ({
         ...current,
@@ -553,7 +603,7 @@ export function SettingsView({
                 ? s.deepgram_api_key_set
                   ? "nuvem · chave ok"
                   : "nuvem · chave ausente"
-                : "local · 5 modelos"
+                : `local · ${whisperModels.length} ${whisperModels.length === 1 ? "modelo" : "modelos"}`
             }
             value={transcribeProvider}
             options={[
@@ -632,7 +682,7 @@ export function SettingsView({
                           onClick={() => void download(model.name)}
                           disabled={Boolean(p && !p.done)}
                         >
-                          {p && !p.done ? "baixando" : "baixar"}
+                          {p && !p.done ? "baixando" : `baixar · ${model.size_mb} MB`}
                         </button>
                         {p && !p.done && (
                           <span className="cfg-meter" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
@@ -646,6 +696,17 @@ export function SettingsView({
                 );
               })}
             </div>
+            {constrained ? (
+              <div className="cfg-field">
+                <span className="cfg-name">WebView sem isolamento</span>
+                <span className="cfg-state">só o tiny aloca</span>
+                <Why>
+                  Sem cross-origin isolation o wasm não abre a sessão de um modelo maior; o
+                  tiny é o único que carrega neste aparelho. No navegador com isolamento o
+                  catálogo inteiro aparece.
+                </Why>
+              </div>
+            ) : null}
           </div>
 
           <div className="cfg-block">
@@ -758,6 +819,51 @@ export function SettingsView({
           <Why>Remove trechos sem fala antes de enviar para o provedor. O áudio original não muda.</Why>
         </div>
       </div>
+
+      {s.transcribe_provider === "whisper" ? (
+        <div className="cfg-block">
+          <p className="cfg-label">
+            Aparelho
+            <span className="n">{deviceStats.count}</span>
+          </p>
+          <div className="cfg-field">
+            <span className="cfg-name">Notas transcritas aqui</span>
+            <span className="cfg-meta cfg-grow">{deviceStats.count}</span>
+          </div>
+          <div className="cfg-field">
+            <span className="cfg-name">Tempo médio</span>
+            <span className="cfg-meta cfg-grow">
+              {deviceAverage === null
+                ? "—"
+                : `${deviceAverage.toFixed(1).replace(".", ",")} s/min`}
+            </span>
+            <Why>
+              Segundos de motor por minuto de áudio, medidos nas transcrições concluídas
+              neste navegador. O áudio e o texto nunca são guardados aqui.
+            </Why>
+          </div>
+          <div className="cfg-field">
+            <span className="cfg-name">Modelo baixado</span>
+            <span className="cfg-meta cfg-grow">
+              {deviceMark
+                ? `${whisperModelLabel(deviceMark.id)}${deviceModel ? ` · ${deviceModel.size_mb} MB` : ""}`
+                : "—"}
+            </span>
+          </div>
+          <div className="cfg-field">
+            <span className="cfg-name">Motor</span>
+            <span className="cfg-meta cfg-grow">wasm</span>
+          </div>
+          <div className="cfg-field">
+            <span className="cfg-name">Isolamento</span>
+            <span className="cfg-meta cfg-grow">{constrained ? "não" : "sim"}</span>
+          </div>
+          <div className="cfg-field">
+            <span className="cfg-name">Versão</span>
+            <span className="cfg-meta cfg-grow">{deviceMark?.revision?.slice(0, 7) || "—"}</span>
+          </div>
+        </div>
+      ) : null}
 
       {onOpenLab && (
         <div className="cfg-block">
@@ -1069,6 +1175,20 @@ export function SettingsView({
     );
   };
 
+  /** Acoes de um projeto: as mesmas no menu ancorado e na folha. */
+  const projectActions = (project: McpProject) => (
+    <>
+      {onOpenProject && mcpNotebook && (
+        <button type="button" onClick={() => onOpenProject(mcpNotebook, project.id)}>
+          abrir no caderno
+        </button>
+      )}
+      <button type="button" onClick={() => void setProjectArchived(project, !project.archived)}>
+        {project.archived ? "desarquivar" : "arquivar"}
+      </button>
+    </>
+  );
+
   const renderProjects = () => (
     <>
       <div className="cfg-block">
@@ -1217,19 +1337,23 @@ export function SettingsView({
                     </button>
                   ))}
                 </div>
-                <details className="cfg-project-menu">
-                  <summary aria-label={`Ações de ${project.title}`}>⋯</summary>
-                  <div>
-                    {onOpenProject && mcpNotebook && (
-                      <button type="button" onClick={() => onOpenProject(mcpNotebook, project.id)}>
-                        abrir no caderno
-                      </button>
-                    )}
-                    <button type="button" onClick={() => void setProjectArchived(project, !project.archived)}>
-                      {project.archived ? "desarquivar" : "arquivar"}
-                    </button>
-                  </div>
-                </details>
+                {narrow ? (
+                  <button
+                    type="button"
+                    className="cfg-project-more"
+                    aria-label={`Ações de ${project.title}`}
+                    title="Ações"
+                    aria-haspopup="dialog"
+                    onClick={() => setMobileProject(project)}
+                  >
+                    ⋯
+                  </button>
+                ) : (
+                  <details className="cfg-project-menu">
+                    <summary aria-label={`Ações de ${project.title}`}>⋯</summary>
+                    <div>{projectActions(project)}</div>
+                  </details>
+                )}
                 {projectErrors[project.id] && <span className="cfg-state cfg-row-error" data-state="bad">{projectErrors[project.id]}</span>}
               </div>
             ))}
@@ -1546,6 +1670,19 @@ export function SettingsView({
           {renderSectionContent(activeTab, settings)}
         </main>
       )}
+
+      <Sheet
+        open={mobileProject !== null}
+        label={mobileProject ? `Ações de ${mobileProject.title}` : "Projeto"}
+        onClose={() => setMobileProject(null)}
+      >
+        <div className="m-sheet" onClickCapture={() => setMobileProject(null)}>
+          <div className="m-sheet-head">
+            <span className="m-sheet-title">{mobileProject?.title ?? ""}</span>
+          </div>
+          {mobileProject ? projectActions(mobileProject) : null}
+        </div>
+      </Sheet>
     </section>
   );
 }
@@ -1665,9 +1802,11 @@ function ProviderSelect({
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement | null>(null);
+  // No telefone a lista de provedores sobe como folha.
+  const narrow = useNarrowScreen();
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || narrow) return;
     const onDown = (event: MouseEvent) => {
       if (!ref.current?.contains(event.target as Node)) setOpen(false);
     };
@@ -1680,7 +1819,28 @@ function ProviderSelect({
       document.removeEventListener("mousedown", onDown);
       document.removeEventListener("keydown", onKey);
     };
-  }, [open]);
+  }, [open, narrow]);
+
+  const optionsList = (
+    <div className="cfg-sel-menu" role="listbox" aria-label="Provedor">
+      {options.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          role="option"
+          aria-selected={option.value === value}
+          onClick={() => {
+            setOpen(false);
+            if (option.value !== value) onChange(option.value);
+          }}
+        >
+          <i />
+          <span>{option.label}</span>
+          <em data-state={option.missing ? "missing" : undefined}>{option.meta}</em>
+        </button>
+      ))}
+    </div>
+  );
 
   return (
     <div className="cfg-sel" data-open={open ? "1" : "0"} ref={ref}>
@@ -1696,26 +1856,13 @@ function ProviderSelect({
         <span className="cfg-meta">{meta}</span>
         <ChevronDownIcon />
       </button>
-      {open && (
-        <div className="cfg-sel-menu" role="listbox" aria-label="Provedor">
-          {options.map((option) => (
-            <button
-              key={option.value}
-              type="button"
-              role="option"
-              aria-selected={option.value === value}
-              onClick={() => {
-                setOpen(false);
-                if (option.value !== value) onChange(option.value);
-              }}
-            >
-              <i />
-              <span>{option.label}</span>
-              <em data-state={option.missing ? "missing" : undefined}>{option.meta}</em>
-            </button>
-          ))}
-        </div>
-      )}
+      {narrow ? (
+        <Sheet open={open} label="Provedor" onClose={() => setOpen(false)}>
+          {optionsList}
+        </Sheet>
+      ) : open ? (
+        optionsList
+      ) : null}
     </div>
   );
 }
