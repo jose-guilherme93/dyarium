@@ -392,6 +392,11 @@ export class BrowserEngine {
       chunk_length_s: 30,
       stride_length_s: 5,
       return_timestamps: true,
+      // O tiny, sozinho, entra em loop de repeticao em audio longo. As duas
+      // travas cortam o "as outras as outras..." sem mudar o texto bom.
+      no_repeat_ngram_size: 3,
+      repetition_penalty: 1.15,
+      temperature: 0,
     })) as WhisperOutput;
     const segments: TranscriptionSegment[] = [];
     for (const chunk of output.chunks ?? []) {

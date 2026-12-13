@@ -25,6 +25,8 @@ import {
 } from "../local/driveSession";
 import { ListSkeleton } from "../components/Skeleton";
 import { TrashSection } from "../components/TrashSection";
+import { Sheet, useNarrowScreen } from "../ui/Sheet";
+import { prepareDeviceWhisper } from "../lib/deviceWhisper";
 import { VaultBackup } from "../components/VaultBackup";
 import { useToast } from "../components/Toasts";
 import {
@@ -461,6 +463,34 @@ export function SettingsView({
 
   const download = async (name: string) => {
     try {
+      if (isLocalMode()) {
+        // Sem instancia o download e do proprio aparelho: o worker baixa e
+        // carrega so o Whisper do perfil que a transcricao vai usar.
+        setProgress((current) => ({
+          ...current,
+          [name]: { received: 0, total: 0, done: false, error: "" },
+        }));
+        await prepareDeviceWhisper({
+          modelId: name,
+          onProgress: ({ fraction }) =>
+            setProgress((current) => ({
+              ...current,
+              [name]: {
+                received: fraction ?? 0,
+                total: fraction === undefined ? 0 : 1,
+                done: false,
+                error: "",
+              },
+            })),
+        });
+        setProgress((current) => ({
+          ...current,
+          [name]: { received: 1, total: 1, done: true, error: "" },
+        }));
+        await loadModels();
+        notify("Modelo pronto no aparelho", "success");
+        return;
+      }
       await api.downloadModel(name);
       setProgress((current) => ({
         ...current,
@@ -1665,9 +1695,11 @@ function ProviderSelect({
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement | null>(null);
+  // No telefone a lista de provedores sobe como folha.
+  const narrow = useNarrowScreen();
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || narrow) return;
     const onDown = (event: MouseEvent) => {
       if (!ref.current?.contains(event.target as Node)) setOpen(false);
     };
@@ -1680,7 +1712,28 @@ function ProviderSelect({
       document.removeEventListener("mousedown", onDown);
       document.removeEventListener("keydown", onKey);
     };
-  }, [open]);
+  }, [open, narrow]);
+
+  const optionsList = (
+    <div className="cfg-sel-menu" role="listbox" aria-label="Provedor">
+      {options.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          role="option"
+          aria-selected={option.value === value}
+          onClick={() => {
+            setOpen(false);
+            if (option.value !== value) onChange(option.value);
+          }}
+        >
+          <i />
+          <span>{option.label}</span>
+          <em data-state={option.missing ? "missing" : undefined}>{option.meta}</em>
+        </button>
+      ))}
+    </div>
+  );
 
   return (
     <div className="cfg-sel" data-open={open ? "1" : "0"} ref={ref}>
@@ -1696,26 +1749,13 @@ function ProviderSelect({
         <span className="cfg-meta">{meta}</span>
         <ChevronDownIcon />
       </button>
-      {open && (
-        <div className="cfg-sel-menu" role="listbox" aria-label="Provedor">
-          {options.map((option) => (
-            <button
-              key={option.value}
-              type="button"
-              role="option"
-              aria-selected={option.value === value}
-              onClick={() => {
-                setOpen(false);
-                if (option.value !== value) onChange(option.value);
-              }}
-            >
-              <i />
-              <span>{option.label}</span>
-              <em data-state={option.missing ? "missing" : undefined}>{option.meta}</em>
-            </button>
-          ))}
-        </div>
-      )}
+      {narrow ? (
+        <Sheet open={open} label="Provedor" onClose={() => setOpen(false)}>
+          {optionsList}
+        </Sheet>
+      ) : open ? (
+        optionsList
+      ) : null}
     </div>
   );
 }

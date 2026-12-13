@@ -32,6 +32,14 @@ interface PrepareRequest {
   threads?: number;
 }
 
+interface PrepareWhisperRequest {
+  id: number;
+  type: "prepare-whisper";
+  plan: BrowserPlan;
+  allowGpu: boolean;
+  threads?: number;
+}
+
 /** Guarda o plano sem baixar modelo; o motor certo carrega no uso. */
 interface ConfigureRequest {
   id: number;
@@ -71,6 +79,7 @@ interface DisposeRequest {
 type WorkerRequest =
   | LoadRequest
   | PrepareRequest
+  | PrepareWhisperRequest
   | ConfigureRequest
   | TranscribeRequest
   | AnalyzeRequest
@@ -127,6 +136,14 @@ async function handle(request: WorkerRequest): Promise<void> {
       // nao paga o primeiro download depois que o interruptor liga.
       browser.configure(request.plan, request.allowGpu, request.threads, request.contextSize);
       await browser.warm();
+      post({ id: request.id, type: "result", result: { ready: true } });
+      return;
+    }
+    case "prepare-whisper": {
+      // So o transcritor: e o que "baixar modelo" precisa, sem pagar o GGUF da
+      // analise nem exigir uma instancia no servidor.
+      browser.configure(request.plan, request.allowGpu, request.threads);
+      await browser.ensureTranscriber();
       post({ id: request.id, type: "result", result: { ready: true } });
       return;
     }

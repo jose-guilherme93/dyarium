@@ -2,8 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import { Capacitor } from "@capacitor/core";
 import { Directory, Filesystem } from "@capacitor/filesystem";
 import { uploadFile } from "../api";
+import {
+  deviceTranscriptionAvailable,
+  transcribeUploadedOnDevice,
+} from "../local/deviceTranscribe";
 import { formatDuration } from "../lib/format";
 import { MicIcon } from "./icons";
+import { useToast } from "./Toasts";
 import DyariumRecorder from "../native/recorder";
 
 interface RecorderProps {
@@ -22,6 +27,7 @@ interface RecorderProps {
 // plano: a tela pode apagar que a captura continua. No navegador usa
 // MediaRecorder como antes.
 export function Recorder({ onUploaded, entryId, autoStart }: RecorderProps) {
+  const { notify } = useToast();
   const [recording, setRecording] = useState(false);
   const [seconds, setSeconds] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -65,6 +71,7 @@ export function Recorder({ onUploaded, entryId, autoStart }: RecorderProps) {
     setBusy(true);
     setProgress(0);
     setError("");
+    const onDevice = deviceTranscriptionAvailable();
     try {
       const result = await uploadFile(
         file,
@@ -72,7 +79,18 @@ export function Recorder({ onUploaded, entryId, autoStart }: RecorderProps) {
           if (!cancelledRef.current && total > 0) setProgress(sent / total);
         },
         entryId,
+        { localTranscribe: onDevice },
       );
+      // A transcricao no aparelho nao segura a tela: a nota ja pode ser aberta.
+      if (onDevice) {
+        void transcribeUploadedOnDevice(result.entry_id).then((outcome) => {
+          if (outcome.outcome === "queued") {
+            notify("Transcrição no aparelho falhou; enviada ao servidor", "error");
+          } else if (outcome.outcome === "failed") {
+            notify(outcome.error?.message ?? "Não foi possível transcrever", "error");
+          }
+        });
+      }
       if (!cancelledRef.current) {
         onUploaded(result.entry_id);
       }

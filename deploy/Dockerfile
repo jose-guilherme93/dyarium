@@ -24,6 +24,11 @@ COPY web/ ./
 # relativos esperados pelo Vite/tsc dentro da imagem.
 COPY mobile/src/core /mobile/src/core
 COPY worker /worker
+# A imagem inclui o runtime do ONNX (/ort): o binario Go serve esses arquivos
+# com o MIME certo, e sem eles a transcricao no aparelho nao tem motor. O build
+# publicado no Cloudflare continua sem VITE_ORT, porque o wasm passa do limite
+# de 25 MiB por asset.
+ENV VITE_ORT=1
 RUN SENTRY_AUTH_TOKEN="$SENTRY_AUTH_TOKEN" pnpm build
 
 # ---- Backend: build the Go binary with the dashboard embedded ------------

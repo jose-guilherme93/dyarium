@@ -1,10 +1,32 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { SettingsView } from "./SettingsView";
 import { api } from "../api";
 import { readTelemetryEnabled, setTelemetryEnabled, telemetryConfigured } from "../lib/telemetry";
 import { CURRENT_RELEASE } from "../lib/releaseNotes";
 import type { McpProject, Settings } from "../types";
+
+/** A tela do telefone e reconhecida por matchMedia; no jsdom ele nao existe. */
+function mockNarrowScreen(matches: boolean) {
+  Object.defineProperty(window, "matchMedia", {
+    configurable: true,
+    writable: true,
+    value: (query: string) => ({
+      matches,
+      media: query,
+      onchange: null,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+      addListener: () => undefined,
+      removeListener: () => undefined,
+      dispatchEvent: () => false,
+    }),
+  });
+}
+
+afterEach(() => {
+  Reflect.deleteProperty(window, "matchMedia");
+});
 
 vi.mock("../api", () => ({
   getToken: () => "token-de-teste",
@@ -193,6 +215,22 @@ describe("SettingsView provedor e modelos", () => {
           analyze_provider: "openai",
           analyze_base_url: "https://api.groq.com/openai/v1",
         }),
+      ),
+    );
+  });
+
+  it("no telefone a lista de provedores sobe como folha e salva igual", async () => {
+    mockNarrowScreen(true);
+    await renderSettings();
+
+    fireEvent.click(screen.getByRole("button", { name: "Provedor" }));
+    const sheet = await screen.findByRole("dialog", { name: "Provedor" });
+    const list = within(sheet).getByRole("listbox", { name: "Provedor" });
+    fireEvent.click(within(list).getByRole("option", { name: /Groq/ }));
+
+    await waitFor(() =>
+      expect(api.putSettings).toHaveBeenCalledWith(
+        expect.objectContaining({ analyze_provider: "openai" }),
       ),
     );
   });

@@ -60,6 +60,15 @@ const GB = 1024 ** 3;
 
 export const WHISPER_MODELS: WhisperModel[] = [
   {
+    id: "whisper-tiny",
+    label: "Whisper tiny",
+    repo: "onnx-community/whisper-tiny",
+    revision: "ff4177021cc41f7db950912b73ea4fdf7d01d8e7",
+    sizeBytes: 44 * 1024 * 1024,
+    license: "MIT",
+    note: "O menor do catálogo. Cabe em WebView sem contexto isolado.",
+  },
+  {
     id: "whisper-base",
     label: "Whisper base",
     repo: "onnx-community/whisper-base",

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ApiError, api, cachedGet, clearToken, getToken, setToken } from "./api";
+import { ApiError, api, cachedGet, clearToken, getToken, setToken, uploadFile } from "./api";
 import * as graphLocal from "./local/graphLocal";
 import type { GraphResponse } from "./types";
 
@@ -7,6 +7,23 @@ vi.mock("./local/graphLocal", () => ({
   buildLocalGraph: vi.fn(),
   buildLocalEntityDetail: vi.fn(),
   buildLocalEntityMentions: vi.fn(),
+}));
+
+// A escolha entre motor do aparelho e provedor e do `localApi.retranscribe`;
+// aqui os dois caminhos viram dubles para ver qual foi escolhido.
+const motor = vi.hoisted(() => ({
+  available: false,
+  transcribeEntryOnDevice: vi.fn(async () => ({})),
+  transcribeWithProvider: vi.fn(async () => ({})),
+}));
+
+vi.mock("./local/deviceTranscribe", () => ({
+  deviceTranscriptionAvailable: () => motor.available,
+  transcribeEntryOnDevice: motor.transcribeEntryOnDevice,
+}));
+
+vi.mock("./local/providerTranscribe", () => ({
+  transcribeWithProvider: motor.transcribeWithProvider,
 }));
 
 describe("token sem storage", () => {
@@ -171,6 +188,7 @@ describe("VITE_LOCAL_ONLY na camada de dados", () => {
 describe("grafo do cofre no modo local", () => {
   afterEach(() => clearToken());
 
+
   it("api.getGraph devolve o grafo do builder em vez de falhar sem servidor", async () => {
     clearToken();
     const graph: GraphResponse = {
@@ -196,5 +214,99 @@ describe("grafo do cofre no modo local", () => {
       focus: undefined,
       excludeBooks: true,
     });
+  });
+});
+
+describe("marca de transcricao no proprio aparelho", () => {
+  beforeEach(() => {
+    setToken("token-de-teste");
+    // O hash do conteudo so precisa existir; o valor nao muda o contrato.
+    vi.stubGlobal("crypto", {
+      subtle: { digest: async () => new ArrayBuffer(32) },
+    });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    clearToken();
+  });
+
+  /** Upload resumivel feliz: create, um pedaco e complete. */
+  function uploadMock(): ReturnType<typeof vi.fn> {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ id: "u1" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ offset: 3 }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ entry_id: "e1", attachment_id: "a1" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+    return fetchMock;
+  }
+
+  it("avisa o servidor que nao enfileire a transcricao", async () => {
+    const fetchMock = uploadMock();
+
+    await uploadFile(
+      new File([new Uint8Array([1, 2, 3])], "voz.m4a", { type: "audio/mp4" }),
+      undefined,
+      "e1",
+      { localTranscribe: true },
+    );
+
+    const body = JSON.parse((fetchMock.mock.calls[0][1] as RequestInit).body as string);
+    expect(body.local_transcribe).toBe(true);
+  });
+
+  it("sem a marca o corpo fica como era", async () => {
+    const fetchMock = uploadMock();
+
+    await uploadFile(new File([new Uint8Array([1, 2, 3])], "voz.m4a", { type: "audio/mp4" }));
+
+    const body = JSON.parse((fetchMock.mock.calls[0][1] as RequestInit).body as string);
+    expect(body).not.toHaveProperty("local_transcribe");
+  });
+});
+
+describe("localApi.retranscribe escolhe quem transcreve", () => {
+  beforeEach(() => {
+    // Sem token o `api` fala com o cofre local.
+    clearToken();
+    motor.available = false;
+    motor.transcribeEntryOnDevice.mockClear();
+    motor.transcribeWithProvider.mockClear();
+  });
+
+  afterEach(() => {
+    motor.available = false;
+  });
+
+  it("com o motor do aparelho, transcreve aqui e nao chama o provedor", async () => {
+    motor.available = true;
+
+    await expect(api.retranscribe("e1")).resolves.toEqual({ status: "ok" });
+
+    expect(motor.transcribeEntryOnDevice).toHaveBeenCalledWith("e1");
+    expect(motor.transcribeWithProvider).not.toHaveBeenCalled();
+  });
+
+  it("sem o motor do aparelho, o texto vai pelo provedor", async () => {
+    await expect(api.retranscribe("e1")).resolves.toEqual({ status: "ok" });
+
+    expect(motor.transcribeWithProvider).toHaveBeenCalledWith("e1");
+    expect(motor.transcribeEntryOnDevice).not.toHaveBeenCalled();
   });
 });

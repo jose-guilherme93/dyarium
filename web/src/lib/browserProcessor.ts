@@ -26,6 +26,7 @@ import {
 import type { Analysis } from "../types";
 import type { AnalysisProgress, BlockDebug } from "../worker/analysis";
 import type { EngineProgress, Transcription } from "../worker/engine";
+import { whisperLanguageName } from "./whisperLanguage";
 import {
   fetchAudio,
   fetchEntryBundle,
@@ -82,30 +83,11 @@ interface StoredSettings {
   whisper_language?: string;
 }
 
-const WHISPER_LANGUAGE_NAMES: Record<string, string> = {
-  pt: "portuguese",
-  en: "english",
-  es: "spanish",
-  fr: "french",
-  de: "german",
-  it: "italian",
-  ja: "japanese",
-  zh: "chinese",
-  ru: "russian",
-  ar: "arabic",
-  hi: "hindi",
-};
-
 /**
- * O transformers.js espera o nome do idioma ("portuguese"), e as configuracoes
- * guardam o codigo ("pt"). Sem esta traducao o worker ignorava a escolha e
- * transcrevia tudo como portugues.
+ * O nome do idioma do Whisper mora em `whisperLanguage`, compartilhado com a
+ * transcricao no aparelho; a reexportacao mantem o import antigo valendo.
  */
-export function whisperLanguageName(code: string | undefined): string | undefined {
-  const key = (code ?? "").trim().toLowerCase();
-  if (!key) return undefined;
-  return WHISPER_LANGUAGE_NAMES[key] ?? key;
-}
+export { whisperLanguageName };
 
 /**
  * `crypto.randomUUID` so existe em contexto seguro (HTTPS ou localhost). O dev
