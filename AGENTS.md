@@ -70,6 +70,11 @@ Regra de UX do produto, nao sugestao. Vale para o app, o dashboard e as notifica
 - Cor, tipo, espaco, raio e foco vem de `docs/design/tokens.json`, nunca de valor
   solto no componente. A galeria gerada em `docs/design/index.html` e o contrato
   visual; `docs/design/README.md` explica a geracao e a migracao.
+- **Navegacao anima como app (WhatsApp).** Abrir uma tela empurra a atual para a
+  esquerda e a nova entra da direita; voltar faz o inverso. Use
+  `web/src/ui/navigate.ts` (View Transitions) em qualquer troca de tela nova, com
+  saida/entrada de 240 ms e `prefers-reduced-motion` respeitado. Popover no
+  telefone e folha inferior deslizando de baixo (`ui/Sheet.tsx`).
 - **Paridade antes de aparencia.** A tela migrada mostra tudo que a tela atual
   mostra: data, hora, pausa, filtros, menus e atalhos continuam. Extraia essa
   lista do codigo antes do prototipo e use-a como roteiro do teste depois. O

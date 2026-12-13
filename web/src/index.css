@@ -116,6 +116,26 @@
   /* WebView Android pinta uma caixa azul a cada toque por padrao; e o principal
      sinal de "isso e um site". Some com um toque transparente. */
   -webkit-tap-highlight-color: transparent;
+  /* Rolagem de app: uma linha fina, sem nada atras. O polegar herda o tom do
+     texto, entao clareia no tema escuro e escurece no claro. */
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, currentColor 28%, transparent) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 3px;
+  height: 3px;
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, currentColor 28%, transparent);
+  border: 0;
+  border-radius: 2px;
 }
 
 html {

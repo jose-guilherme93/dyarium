@@ -93,7 +93,7 @@ página dupla de livro 520, telefone 324. O trilho de 34 não existe mais no web
 | conteúdo | 0 | editor, lista, telas |
 | trilho | 1 | navegação de ícones |
 | barra | 2 | barra de ferramentas e abas |
-| folha | 40 | folha inferior, menu ancorado |
+| folha | 90 | folha inferior e menu ancorado no telefone (acima das barras e da gaveta) |
 | diálogo | 50 | diálogo modal |
 | aviso | 60 | toast e aviso de fila |
 | dica | 70 | tooltip |
@@ -105,6 +105,16 @@ desliza e some dentro do espaço reservado, o medidor de compreensão cresce at�
 valor e a marca de salvo pulsa devagar. As linhas da lista entram escalonadas na
 montagem. Tudo respeita `prefers-reduced-motion`. Nada decorativo, nada que
 atrase a leitura. Aviso fica 6s na tela e nunca cobre ação.
+
+## Navegação
+
+Abrir uma tela empurra a atual para a esquerda e a nova entra da direita; voltar
+faz o caminho inverso, como no WhatsApp. A View Transitions API anima só o corpo
+da tela (`.workspace-stack`); barra superior, abas e dock ficam parados. A troca
+é de 240 ms, curva `cubic-bezier(0.2, 0, 0, 1)`, e sem a API (ou com
+`prefers-reduced-motion`) a tela troca direto. O helper é `web/src/ui/navigate.ts`
+e a direção vem do gesto: abrir nota, capítulo ou visão é `forward`; recentes,
+caderno, tag e voltar é `back`.
 
 ## Onda
 
@@ -190,6 +200,25 @@ Três degraus: `surface` (papel), `surface-alt` (chrome, lista e cartão) e
 `surface-raised` (peça elevada, item selecionado, folha). Toda separação é
 hairline; não existe sombra. Os blocos da ficha (Análise, Organização, Detalhes e
 Histórico) são cartões `surface-alt` com borda de 1px, raio 7 e 8 de respiro.
+
+### Folha (`Sheet`)
+
+Abaixo de 640 px todo menu ancorado vira folha inferior. No desktop nada muda: o
+popover continua preso ao gatilho.
+
+- Casca única em `web/src/ui/Sheet.tsx`; o painel mantém as classes do popover
+  original (`notifications-popover`, `context-menu`, `notebook-menu`,
+  `transcript-menu`, …), então o desenho das linhas não é reescrito.
+- Largura cheia, raio só em cima (7), puxador 26×2, véu `overlay`, `padding`
+  inferior com `env(safe-area-inset-bottom)`, rolagem interna com
+  `overscroll-behavior: contain` e scroll do body travado enquanto abre.
+- Foco entra no primeiro controle e volta ao gatilho ao fechar; Escape e toque no
+  véu fecham. Lista de sugestões usa `initialFocus="none"` para o cursor ficar no
+  campo.
+- Entrada sobe de baixo (`sheet-in`, 200 ms) e a saída desce antes do desmonte
+  (`useDeferredUnmount`, 160 ms). Com `prefers-reduced-motion` não há animação.
+- A folha é o único lugar onde a linha cresce para 44 de toque sem mudar o texto:
+  rótulo de uma a três palavras, sem parágrafo explicativo.
 
 ### Chip
 

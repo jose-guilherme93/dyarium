@@ -18,6 +18,8 @@ import { vaultStatus } from "./lib/vaultStatus";
 import { EpubError, epubTitleFromFilename, parseEpub } from "./lib/epub";
 import { importEpubAsBook } from "./lib/epubImport";
 import { useDeferredUnmount } from "./ui/motion";
+import { Sheet, useNarrowScreen } from "./ui/Sheet";
+import { navigate } from "./ui/navigate";
 
 /**
  * O laboratorio (inferencia no navegador) carrega o onnxruntime, cujo wasm
@@ -326,6 +328,8 @@ export function App() {
   // O menu "Importar" da barra do app: servidor ou Notion, no mesmo lugar.
   const [importMenuOpen, setImportMenuOpen] = useState(false);
   const importMenuRef = useRef<HTMLDivElement | null>(null);
+  // No telefone os menus ancorados da barra sobem como folha inferior.
+  const narrow = useNarrowScreen();
   // A busca do workspace: um contador foca o campo da arvore sem depender de o
   // menu estar aberto, pelo mesmo atalho de antes (Ctrl/Cmd+K).
   const [focusSearchKey, setFocusSearchKey] = useState(0);
@@ -358,8 +362,9 @@ export function App() {
   }, []);
 
   // Fecha o menu de importacao ao clicar fora ou com Esc, como os outros menus.
+  // Na folha, o veu cuida do toque fora.
   useEffect(() => {
-    if (!importMenuOpen) return;
+    if (!importMenuOpen || narrow) return;
     const onPointer = (event: MouseEvent) => {
       if (importMenuRef.current && !importMenuRef.current.contains(event.target as Node)) {
         setImportMenuOpen(false);
@@ -367,7 +372,7 @@ export function App() {
     };
     document.addEventListener("mousedown", onPointer);
     return () => document.removeEventListener("mousedown", onPointer);
-  }, [importMenuOpen]);
+  }, [importMenuOpen, narrow]);
   useEscape(importMenuOpen, () => setImportMenuOpen(false));
   // Na gaveta estreita, Esc fecha a navegacao como o fundo escurecido.
   useEscape(compact && navOpen, () => setNavOpen(false));
@@ -1175,12 +1180,14 @@ export function App() {
    * se havia abas, elas fecham e a nota escolhida fica sozinha no editor.
    */
   const openNote = (id: string) => {
-    if (tabsRef.current.tabs.length > 0) atualizarAbas(() => EMPTY_TABS);
-    setTagPage(null);
-    setOpenEntryId(id);
-    lastOpenEntryRef.current = id;
-    setView("notes");
-    closeDrawer();
+    navigate("forward", () => {
+      if (tabsRef.current.tabs.length > 0) atualizarAbas(() => EMPTY_TABS);
+      setTagPage(null);
+      setOpenEntryId(id);
+      lastOpenEntryRef.current = id;
+      setView("notes");
+      closeDrawer();
+    });
   };
 
   /**
@@ -1189,14 +1196,16 @@ export function App() {
    * entra no fim (ou so e ativada, se ja for aba).
    */
   const openNoteInNewTab = (id: string, title = "") => {
-    atualizarAbas((atual) =>
-      openInNewTab(atual, id, title, openEntryRef.current ?? lastOpenEntryRef.current),
-    );
-    setTagPage(null);
-    setOpenEntryId(id);
-    lastOpenEntryRef.current = id;
-    setView("notes");
-    closeDrawer();
+    navigate("forward", () => {
+      atualizarAbas((atual) =>
+        openInNewTab(atual, id, title, openEntryRef.current ?? lastOpenEntryRef.current),
+      );
+      setTagPage(null);
+      setOpenEntryId(id);
+      lastOpenEntryRef.current = id;
+      setView("notes");
+      closeDrawer();
+    });
   };
 
   const selectNoteTab = (id: string) => {
@@ -1224,40 +1233,48 @@ export function App() {
 
 
   const selectNotebook = (id: string) => {
-    setActiveNotebookId(id);
-    writeActiveNotebook(id);
-    setTagPage(null);
-    setOpenEntryId(null);
-    setView("notes");
-    closeDrawer();
+    navigate("back", () => {
+      setActiveNotebookId(id);
+      writeActiveNotebook(id);
+      setTagPage(null);
+      setOpenEntryId(null);
+      setView("notes");
+      closeDrawer();
+    });
   };
 
   /** Recentes: a biblioteca inteira, sem caderno escolhido. */
   const openRecents = () => {
-    setActiveNotebookId(ALL_NOTEBOOKS);
-    writeActiveNotebook(ALL_NOTEBOOKS);
-    setTagPage(null);
-    setOpenEntryId(null);
-    setView("notes");
-    closeDrawer();
+    navigate("back", () => {
+      setActiveNotebookId(ALL_NOTEBOOKS);
+      writeActiveNotebook(ALL_NOTEBOOKS);
+      setTagPage(null);
+      setOpenEntryId(null);
+      setView("notes");
+      closeDrawer();
+    });
   };
 
   /** Pagina de tag: todas as notas com ela, no mesmo corpo do caderno. */
   const openTag = (name: string) => {
-    setTagPage(name);
-    setOpenEntryId(null);
-    setView("notes");
-    closeDrawer();
+    navigate("back", () => {
+      setTagPage(name);
+      setOpenEntryId(null);
+      setView("notes");
+      closeDrawer();
+    });
   };
 
   /** Abre um capitulo dentro do livro: o livro vira o escopo do main. */
   const openBookChapter = (bookId: string, chapterId: string) => {
-    setActiveNotebookId(bookId);
-    writeActiveNotebook(bookId);
-    setTagPage(null);
-    setOpenEntryId(chapterId);
-    setView("notes");
-    closeDrawer();
+    navigate("forward", () => {
+      setActiveNotebookId(bookId);
+      writeActiveNotebook(bookId);
+      setTagPage(null);
+      setOpenEntryId(chapterId);
+      setView("notes");
+      closeDrawer();
+    });
   };
 
   // Em "todos os cadernos" a nota nova nasce no padrao: o escopo e uma visao,
@@ -1294,9 +1311,11 @@ export function App() {
     try {
       const created = await api.createEntry("Sem título", null, activeNotebook.id, kind);
       setBookChapters((current) => orderedChapters([...current, created]));
-      setOpenEntryId(created.id);
-      setView("notes");
-      closeDrawer();
+      navigate("forward", () => {
+        setOpenEntryId(created.id);
+        setView("notes");
+        closeDrawer();
+      });
       refresh();
     } catch {
       notify("Não foi possível criar o capítulo.", "error");
@@ -1569,25 +1588,31 @@ export function App() {
   const openView = (id: ViewId) => {
     // Entrar pelo menu abre a tela no estado padrao; um foco vindo de uma nota
     // so vale para a abertura imediata do mapa.
-    setEntityFocus(null);
-    setReturnView(view === id ? null : view);
-    if (id === "settings") setSettingsTab("analise");
-    setView(id);
-    closeDrawer();
+    navigate("forward", () => {
+      setEntityFocus(null);
+      setReturnView(view === id ? null : view);
+      if (id === "settings") setSettingsTab("analise");
+      setView(id);
+      closeDrawer();
+    });
   };
 
   /** Configuracoes ja na secao da lixeira (a antiga entrada "Lixeira"). */
   const openTrash = () => {
-    setEntityFocus(null);
-    setReturnView(view === "settings" ? returnView : view);
-    setSettingsTab("dados");
-    setView("settings");
-    closeDrawer();
+    navigate("forward", () => {
+      setEntityFocus(null);
+      setReturnView(view === "settings" ? returnView : view);
+      setSettingsTab("dados");
+      setView("settings");
+      closeDrawer();
+    });
   };
   const goBack = () => {
-    const target = returnView ?? "notes";
-    setReturnView(null);
-    setView(target);
+    navigate("back", () => {
+      const target = returnView ?? "notes";
+      setReturnView(null);
+      setView(target);
+    });
   };
 
   // Voltar visivel no celular: quando ha para onde voltar (nota aberta, view
@@ -1742,6 +1767,46 @@ export function App() {
               : view === "settings"
                 ? "gear"
                 : "grid";
+
+  // Itens do menu Importar, no cartao ancorado (desktop) ou na folha (telefone).
+  const importItems = (
+    <>
+      <button
+        type="button"
+        role="menuitem"
+        className="menu-item"
+        onClick={() => {
+          setImportMenuOpen(false);
+          setImportServerOpen(true);
+        }}
+      >
+        De um servidor
+      </button>
+      <button
+        type="button"
+        role="menuitem"
+        className="menu-item"
+        onClick={() => {
+          setImportMenuOpen(false);
+          setImportOpen(true);
+        }}
+      >
+        Do Notion
+      </button>
+      <button
+        type="button"
+        role="menuitem"
+        className="menu-item"
+        onClick={() => {
+          setImportMenuOpen(false);
+          epubInputRef.current?.click();
+        }}
+        disabled={epubBusy}
+      >
+        EPUB
+      </button>
+    </>
+  );
 
   return (
     <div className={`app app--workspace${navOpen ? "" : " app--collapsed"}`}>
@@ -1991,44 +2056,21 @@ export function App() {
                     <Icon name="server" size={16} />
                     <span className="app-bar-action-label">Importar</span>
                   </button>
-                  {importMenuOpen && (
+                  {narrow ? (
+                    <Sheet
+                      open={importMenuOpen}
+                      label="Importar"
+                      onClose={() => setImportMenuOpen(false)}
+                    >
+                      <div className="app-bar-popover" role="menu" aria-label="Importar">
+                        {importItems}
+                      </div>
+                    </Sheet>
+                  ) : importMenuOpen ? (
                     <div className="app-bar-popover" role="menu" aria-label="Importar">
-                      <button
-                        type="button"
-                        role="menuitem"
-                        className="menu-item"
-                        onClick={() => {
-                          setImportMenuOpen(false);
-                          setImportServerOpen(true);
-                        }}
-                      >
-                        De um servidor
-                      </button>
-                      <button
-                        type="button"
-                        role="menuitem"
-                        className="menu-item"
-                        onClick={() => {
-                          setImportMenuOpen(false);
-                          setImportOpen(true);
-                        }}
-                      >
-                        Do Notion
-                      </button>
-                      <button
-                        type="button"
-                        role="menuitem"
-                        className="menu-item"
-                        onClick={() => {
-                          setImportMenuOpen(false);
-                          epubInputRef.current?.click();
-                        }}
-                        disabled={epubBusy}
-                      >
-                        EPUB
-                      </button>
+                      {importItems}
                     </div>
-                  )}
+                  ) : null}
                 </div>
               )}
               <button
@@ -2068,7 +2110,7 @@ export function App() {
               loading={bookChaptersLoading}
               activeChapterId={openEntryId}
               onOpenChapter={(id) => openBookChapter(activeNotebook.id, id)}
-              onCloseChapter={() => setOpenEntryId(null)}
+              onCloseChapter={() => navigate("back", () => setOpenEntryId(null))}
               onCloseBook={() => selectNotebook(ALL_NOTEBOOKS)}
               onCreateChapter={(kind) => void createBookChapter(kind)}
               onCreateChapterAfter={(id) => void createBookChapterAfter(id)}
@@ -2103,7 +2145,7 @@ export function App() {
                     <button
                       type="button"
                       className="pjx-back dy-label"
-                      onClick={() => setOpenEntryId(null)}
+                      onClick={() => navigate("back", () => setOpenEntryId(null))}
                       aria-label="Voltar para projetos"
                       title="Projetos"
                     >

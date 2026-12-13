@@ -76,6 +76,37 @@ describe("App casca nova", () => {
     expect(within(menu).getByRole("menuitem", { name: "Do Notion" })).toBeInTheDocument();
   });
 
+  it("no telefone o menu Importar sobe como folha com os mesmos itens", async () => {
+    // O telefone e reconhecido por matchMedia (<= 640px): a folha substitui o
+    // cartao ancorado na barra, sem perder nenhuma opcao.
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      writable: true,
+      value: (query: string) => ({
+        matches: true,
+        media: query,
+        onchange: null,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+        addListener: () => undefined,
+        removeListener: () => undefined,
+        dispatchEvent: () => false,
+      }),
+    });
+    await abrirApp();
+    const barra = await screen.findByLabelText("Ações globais");
+
+    fireEvent.click(within(barra).getByRole("button", { name: "Importar" }));
+    const sheet = await screen.findByRole("dialog", { name: "Importar" });
+    const menu = within(sheet).getByRole("menu", { name: "Importar" });
+    for (const nome of ["De um servidor", "Do Notion", "EPUB"]) {
+      expect(within(menu).getByRole("menuitem", { name: nome })).toBeInTheDocument();
+    }
+
+    fireEvent.pointerDown(document.querySelector(".dy-sheet-backdrop") as HTMLElement);
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Importar" })).toBeNull());
+  });
+
   it("o topo do celular nomeia a nota aberta e nao repete o Painel", async () => {
     await criarNota("Nota móvel");
     const sidebar = await abrirApp();
