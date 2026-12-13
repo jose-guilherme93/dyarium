@@ -27,6 +27,7 @@ import type {
   Settings,
 } from "../types";
 import { Sheet, useNarrowScreen } from "../ui/Sheet";
+import "./map.mobile.css";
 import { MoodView } from "./MoodView";
 
 interface MapViewProps {
@@ -402,6 +403,10 @@ export function MapView({ refreshKey, onOpen, focus, onFocusApplied }: MapViewPr
   const [iconBusy, setIconBusy] = useState(false);
   const [iconError, setIconError] = useState("");
   const [iconOpen, setIconOpen] = useState(false);
+  // No telefone as pilulas sobre o desenho abrem filtros e memoria como folha;
+  // no desktop esses mesmos controles ficam na barra e no trilho.
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [memoryOpen, setMemoryOpen] = useState(false);
   // No telefone o popover do icone vira folha inferior.
   const narrow = useNarrowScreen();
   // Trocar o icone e cosmetico: nao refaz o grafo nem reenquadra o mapa.
@@ -2075,91 +2080,502 @@ export function MapView({ refreshKey, onOpen, focus, onFocusApplied }: MapViewPr
   ) : null;
 
   const focusNode = focusId ? data?.nodes.find((node) => node.id === focusId) : null;
+  // Folha aberta cobre o desenho: pilulas, voltar e zoom saem de cena.
+  const mobileSheetOpen = narrow && (Boolean(selection) || filtersOpen || memoryOpen);
+
+  // Corpo do detalhe: o mesmo no trilho do desktop e na folha do telefone.
+  const detailBody = selection ? (
+    <>
+      <header className="map-detail-head">
+        <span className={`map-kind map-kind--${selection.kind}`}>{kindLabel(selection.kind)}</span>
+        <button
+          type="button"
+          className="icon-button"
+          onClick={() => setSelectedId(null)}
+          aria-label="Fechar detalhe"
+        >
+          ×
+        </button>
+      </header>
+      <div className="map-detail-title">
+        {entityNode && !localMode && (
+          <div className="map-icon-anchor" ref={iconBoxRef}>
+            <button
+              type="button"
+              className="map-icon-button"
+              aria-label="Ícone da bola"
+              title="Ícone"
+              aria-haspopup="dialog"
+              aria-expanded={iconOpen}
+              onClick={() => {
+                setIconError("");
+                setIconOpen((value) => !value);
+              }}
+            >
+              <IconPreview icon={iconKeyFor(entityNode.kind, entityIcon)} size={16} />
+            </button>
+            {narrow ? (
+              <Sheet
+                open={iconOpen}
+                label="Escolher ícone"
+                onClose={() => setIconOpen(false)}
+                className="map-icon-popover"
+              >
+                {iconPickerBody}
+              </Sheet>
+            ) : iconOpen ? (
+              <div className="map-icon-popover" role="dialog" aria-label="Escolher ícone">
+                {iconPickerBody}
+              </div>
+            ) : null}
+          </div>
+        )}
+        <h2>{selection.label || "Sem título"}</h2>
+        {entityNode && !localMode && (
+          <button
+            ref={pencilRef}
+            type="button"
+            className="icon-button map-detail-rename"
+            aria-label="Editar entidade"
+            title="Editar"
+            aria-haspopup="menu"
+            onClick={openPencilMenu}
+          >
+            <PencilIcon size={12} />
+          </button>
+        )}
+      </div>
+      {entityNode && detail?.label && !editorOpen && (
+        <p className="map-detail-label">{detail.label}</p>
+      )}
+      {entityNode && !editorOpen && !localMode && (
+        <button
+          type="button"
+          className="map-not-this"
+          title="O nome saiu errado ou é outra coisa: o editor abre no tipo"
+          onClick={() => openEditorFor(entityNode, "kind")}
+        >
+          <QuestionCircleIcon size={13} />
+          não é isso?
+        </button>
+      )}
+      {editorOpen && entityNode && !localMode && (
+        <div className="map-editor" role="group" aria-label="Editor da entidade">
+          <label className="map-editor-field">
+            Nome real
+            <input
+              ref={nameInputRef}
+              className="map-title-input"
+              value={editSelf ? settings?.owner_name?.trim() || "Você" : editName}
+              maxLength={200}
+              aria-label="Nome da bola"
+              disabled={editSelf}
+              onChange={(event) => setEditName(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Escape") {
+                  closeEditor();
+                } else if (event.key === "Enter") {
+                  event.preventDefault();
+                  void saveEditor();
+                }
+              }}
+            />
+          </label>
+          {(detail?.aliases?.length ?? 0) > 0 && (
+            <div className="map-editor-aliases" title="Grafias que ainda resolvem para esta entidade">
+              {detail?.aliases?.map((alias) => (
+                <span key={alias} className="map-alias-chip">
+                  {alias}
+                </span>
+              ))}
+            </div>
+          )}
+          <label className="map-editor-field">
+            Adicionar apelido / mesclar
+            <input
+              className="map-title-input"
+              value={editAlias}
+              list="map-alias-candidates"
+              placeholder="outra grafia deste nome"
+              aria-label="Apelido ou grafia para mesclar"
+              disabled={editSelf}
+              onChange={(event) => setEditAlias(event.target.value)}
+            />
+            <datalist id="map-alias-candidates">
+              {mergeOptions.map((item) => (
+                <option key={item.id ?? item.name} value={item.name} />
+              ))}
+            </datalist>
+          </label>
+          <div className="map-editor-section">
+            <span className="map-editor-caption">Tipo</span>
+            <div className="map-editor-kinds" role="group" aria-label="Tipo da entidade" tabIndex={-1} ref={kindGroupRef}>
+              {EDITOR_KINDS.map((kind) => (
+                <button
+                  key={kind}
+                  type="button"
+                  className={
+                    editKind === kind ? "map-kind-pill map-kind-pill--on" : "map-kind-pill"
+                  }
+                  aria-pressed={editKind === kind}
+                  disabled={editSelf}
+                  onClick={() => setEditKind(kind)}
+                >
+                  <span className={`map-dot map-dot--${kind}`} aria-hidden="true" />
+                  {kindLabel(kind)}
+                </button>
+              ))}
+            </div>
+          </div>
+          <label className="map-editor-field">
+            Rótulo
+            <input
+              ref={labelInputRef}
+              className="map-title-input"
+              value={editLabel}
+              maxLength={80}
+              placeholder="ex.: escola"
+              aria-label="Rótulo da entidade"
+              disabled={editSelf}
+              onChange={(event) => {
+                setEditLabel(event.target.value);
+                setEditLabelDirty(true);
+              }}
+            />
+          </label>
+          <div className="map-editor-section">
+            <span className="map-editor-caption">Ícone</span>
+            <div className="map-icon-grid map-editor-icons" ref={iconGridRef} tabIndex={-1}>
+              <button
+                type="button"
+                className={
+                  editIconDraft ? "map-icon-choice" : "map-icon-choice map-icon-choice--on"
+                }
+                onClick={() => setEditIconDraft("")}
+                aria-pressed={!editIconDraft}
+                aria-label="Ícone do tipo"
+                title="Ícone do tipo"
+                disabled={editSelf}
+              >
+                <IconPreview icon={iconKeyFor(editKind, "")} />
+              </button>
+              {GRAPH_ICONS.map((item) => (
+                <button
+                  key={item.key}
+                  type="button"
+                  className={
+                    editIconDraft === item.key
+                      ? "map-icon-choice map-icon-choice--on"
+                      : "map-icon-choice"
+                  }
+                  onClick={() => setEditIconDraft(item.key)}
+                  aria-pressed={editIconDraft === item.key}
+                  aria-label={item.label}
+                  title={item.label}
+                  disabled={editSelf}
+                >
+                  <IconPreview icon={item.key} />
+                </button>
+              ))}
+            </div>
+          </div>
+          {entityNode.kind === "person" && (
+            <label className="map-rename-option">
+              <input
+                ref={selfInputRef}
+                type="checkbox"
+                checked={editSelf}
+                onChange={(event) => setEditSelf(event.target.checked)}
+              />
+              Sou eu
+            </label>
+          )}
+          <div className="map-inline-actions">
+            <button
+              type="button"
+              className="button button--primary button--small"
+              onClick={() => void saveEditor()}
+              disabled={editorBusy}
+            >
+              Salvar
+            </button>
+            <button
+              type="button"
+              className="button button--ghost button--small"
+              onClick={closeEditor}
+            >
+              Cancelar
+            </button>
+          </div>
+          {editorError && <p className="error">{editorError}</p>}
+        </div>
+      )}
+      {selection.kind === "note" && noteNode && (
+        <>
+          <dl className="map-numbers">
+            <div>
+              <dt>Data</dt>
+              <dd>{formatDate(noteNode.date)}</dd>
+            </div>
+            <div>
+              <dt>Autor</dt>
+              <dd>
+                {authorLabel(
+                  noteNode.author,
+                  settings?.owner_name ?? "",
+                  settings?.all_notes_mine ?? true,
+                )}
+              </dd>
+            </div>
+          </dl>
+          <button
+            type="button"
+            className="button button--primary button--small"
+            onClick={() => onOpen(noteNode.id.replace(/^note:/, ""))}
+          >
+            Abrir nota
+          </button>
+        </>
+      )}
+      {selection.kind === "user" && (
+        <dl className="map-numbers">
+          <div>
+            <dt>Nós</dt>
+            <dd>{data?.nodes.length ?? 0}</dd>
+          </div>
+          <div>
+            <dt>Relações</dt>
+            <dd>{data?.edges.length ?? 0}</dd>
+          </div>
+          <div>
+            <dt>Pessoas</dt>
+            <dd>{counts.person ?? 0}</dd>
+          </div>
+          <div>
+            <dt>Lugares</dt>
+            <dd>{counts.place ?? 0}</dd>
+          </div>
+          <div>
+            <dt>Temas</dt>
+            <dd>{counts.theme ?? 0}</dd>
+          </div>
+        </dl>
+      )}
+      {entityNode && (
+        <>
+          <dl className="map-numbers">
+            <div>
+              <dt>Menções</dt>
+              <dd>{entityNode.mentions}</dd>
+            </div>
+            <div>
+              <dt>Notas</dt>
+              <dd>{entityNode.notes}</dd>
+            </div>
+            {entityNode.kind === "person" && (
+              <div>
+                <dt>Tom</dt>
+                <dd>{Number(entityNode.sentiment ?? 0).toFixed(2)}</dd>
+              </div>
+            )}
+          </dl>
+          <p className="map-seen">Visto em {formatDate(entityNode.last_seen)}</p>
+          <div className="map-detail-actions">
+            {focusId !== entityNode.id && (
+              <button
+                type="button"
+                className="button button--primary button--small"
+                onClick={() => setFocusId(entityNode.id)}
+              >
+                Expandir
+              </button>
+            )}
+            {focusId && (
+              <button
+                type="button"
+                className="button button--ghost button--small"
+                onClick={() => {
+                  setFocusId(null);
+                  setSelectedId(null);
+                }}
+              >
+                Voltar
+              </button>
+            )}
+          </div>
+          {detailLoading && (
+            <p className="muted">
+              <Spinner />
+            </p>
+          )}
+          {detailError && <p className="error">{detailError}</p>}
+          {mentionsLoading && (
+            <p className="muted">
+              <Spinner />
+            </p>
+          )}
+          {mentionsError && <p className="error">{mentionsError}</p>}
+          {mentionGroups.length > 0 && (
+            <>
+              <h3 className="map-subhead">Trechos</h3>
+              <ul className="map-mentions stagger-in">
+                {mentionGroups.map((group) => (
+                  <li key={group.entryId} className="map-mention-group">
+                    <button
+                      type="button"
+                      className="map-mention-entry"
+                      onClick={() => onOpen(group.entryId)}
+                    >
+                      <span className="map-mention-title">{group.title || "Entrada"}</span>
+                      <span className="map-mention-date">{formatDate(group.date)}</span>
+                    </button>
+                    {group.comment && (
+                      <p className="map-mention-comment">
+                        <span className="map-mention-comment-label">Análise</span>
+                        {group.comment}
+                      </p>
+                    )}
+                    <ul className="map-excerpts stagger-in">
+                      {group.items.map((mention, index) => (
+                        <li key={`${mention.source}:${mention.start_ms ?? "texto"}:${index}`}>
+                          <button
+                            type="button"
+                            className="map-excerpt"
+                            onClick={() => onOpen(mention.entry_id)}
+                          >
+                            {mention.source === "transcript" ? (
+                              <span className="map-moment-time">
+                                {formatMs(mention.start_ms ?? 0)}
+                              </span>
+                            ) : (
+                              <span className="map-excerpt-source">texto</span>
+                            )}
+                            <span className="map-excerpt-text">
+                              {highlightTerm(mention.text, mention.term)}
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {!mentionsLoading && otherEntries.length > 0 && (
+            <>
+              <h3 className="map-subhead">Notas</h3>
+              <ul className="map-note-list stagger-in">
+                {otherEntries.slice(0, 12).map((entry) => (
+                  <li key={entry.id}>
+                    <button type="button" className="map-note" onClick={() => onOpen(entry.id)}>
+                      <span className="map-note-title">{entry.title || "Entrada"}</span>
+                      <span className="map-note-meta">
+                        {formatDate(entry.date)} · {entry.count}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </>
+      )}
+    </>
+  ) : null;
+
+  // Filtros do mapa: a barra do desktop e a folha do telefone mostram os
+  // mesmos controles.
+  const filterControls = (
+    <>
+      <div className="map-kinds" role="group" aria-label="Tipos no mapa">
+        {KINDS.filter((kind) => kind.id !== "note" || hasNotes).map((kind) => (
+          <button
+            key={kind.id}
+            type="button"
+            className={visible[kind.id] ? "map-chip map-chip--on" : "map-chip"}
+            aria-pressed={visible[kind.id]}
+            onClick={() => setVisible((current) => ({ ...current, [kind.id]: !current[kind.id] }))}
+          >
+            <span className={`map-dot map-dot--${kind.id}`} aria-hidden="true" />
+            {kind.label}
+            <span className="map-chip-count">{counts[kind.id] ?? 0}</span>
+          </button>
+        ))}
+      </div>
+      <div className="map-filters">
+        <select
+          className="map-select"
+          aria-label="Caderno do mapa"
+          value={notebookId}
+          onChange={(event) => setNotebookId(event.target.value)}
+        >
+          <option value="">Todos os cadernos</option>
+          {notebooks.map((notebook) => (
+            <option key={notebook.id} value={notebook.id}>
+              {notebook.name}
+            </option>
+          ))}
+        </select>
+        <select
+          className="map-select"
+          aria-label="Período do mapa"
+          value={period}
+          onChange={(event) => setPeriod(event.target.value as Period)}
+        >
+          {PERIODS.map((item) => (
+            <option key={item.id} value={item.id}>
+              {item.label}
+            </option>
+          ))}
+        </select>
+        <label className="map-search">
+          <SearchIcon size={15} />
+          <input
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Buscar"
+            aria-label="Buscar no mapa"
+          />
+        </label>
+      </div>
+    </>
+  );
 
   return (
     <section className="map-view">
-      <header className="map-head">
-        <div className="map-title">
-          <h1>Mapa</h1>
-          <span
-            className="map-stats"
-            aria-live="polite"
-            title={data?.truncated ? "As arestas mais fortes por nó; o restante fica no detalhe." : undefined}
-          >
-            {data ? `${data.nodes.length} nós · ${data.edges.length} relações` : ""}
-            {data?.truncated ? " · parcial" : ""}
-          </span>
-          {focusNode && (
-            <span className="map-breadcrumb">
-              <button type="button" className="link-button" onClick={() => setFocusId(null)}>
-                Mapa
-              </button>
-              <span aria-hidden="true">/</span>
-              <strong>{focusNode.label}</strong>
-            </span>
-          )}
-        </div>
-        <div className="map-actions">
-          <button type="button" className="button button--ghost button--small" onClick={resetAll}>
-            Limpar
-          </button>
-        </div>
-      </header>
-
-      <div className="map-toolbar">
-        <div className="map-kinds" role="group" aria-label="Tipos no mapa">
-          {KINDS.filter((kind) => kind.id !== "note" || hasNotes).map((kind) => (
-            <button
-              key={kind.id}
-              type="button"
-              className={visible[kind.id] ? "map-chip map-chip--on" : "map-chip"}
-              aria-pressed={visible[kind.id]}
-              onClick={() => setVisible((current) => ({ ...current, [kind.id]: !current[kind.id] }))}
+      {!narrow && (
+        <header className="map-head">
+          <div className="map-title">
+            <h1>Mapa</h1>
+            <span
+              className="map-stats"
+              aria-live="polite"
+              title={data?.truncated ? "As arestas mais fortes por nó; o restante fica no detalhe." : undefined}
             >
-              <span className={`map-dot map-dot--${kind.id}`} aria-hidden="true" />
-              {kind.label}
-              <span className="map-chip-count">{counts[kind.id] ?? 0}</span>
+              {data ? `${data.nodes.length} nós · ${data.edges.length} relações` : ""}
+              {data?.truncated ? " · parcial" : ""}
+            </span>
+            {focusNode && (
+              <span className="map-breadcrumb">
+                <button type="button" className="link-button" onClick={() => setFocusId(null)}>
+                  Mapa
+                </button>
+                <span aria-hidden="true">/</span>
+                <strong>{focusNode.label}</strong>
+              </span>
+            )}
+          </div>
+          <div className="map-actions">
+            <button type="button" className="button button--ghost button--small" onClick={resetAll}>
+              Limpar
             </button>
-          ))}
-        </div>
-        <div className="map-filters">
-          <select
-            className="map-select"
-            aria-label="Caderno do mapa"
-            value={notebookId}
-            onChange={(event) => setNotebookId(event.target.value)}
-          >
-            <option value="">Todos os cadernos</option>
-            {notebooks.map((notebook) => (
-              <option key={notebook.id} value={notebook.id}>
-                {notebook.name}
-              </option>
-            ))}
-          </select>
-          <select
-            className="map-select"
-            aria-label="Período do mapa"
-            value={period}
-            onChange={(event) => setPeriod(event.target.value as Period)}
-          >
-            {PERIODS.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.label}
-              </option>
-            ))}
-          </select>
-          <label className="map-search">
-            <SearchIcon size={15} />
-            <input
-              type="search"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Buscar"
-              aria-label="Buscar no mapa"
-            />
-          </label>
-        </div>
-      </div>
+          </div>
+        </header>
+      )}
+
+      {!narrow && <div className="map-toolbar">{filterControls}</div>}
 
       <div className="map-body">
         <div className="map-canvas-wrap" ref={wrapRef}>
@@ -2195,421 +2611,77 @@ export function MapView({ refreshKey, onOpen, focus, onFocusApplied }: MapViewPr
               <span>relações ainda</span>
             </div>
           )}
-          <div className="map-zoom" aria-label="Zoom">
-            <button type="button" className="icon-button" onClick={() => zoomBy(1.25)} aria-label="Aproximar">
-              +
+          {!narrow && (
+            <div className="map-zoom" aria-label="Zoom">
+              <button type="button" className="icon-button" onClick={() => zoomBy(1.25)} aria-label="Aproximar">
+                +
+              </button>
+              <button type="button" className="icon-button" onClick={() => zoomBy(0.8)} aria-label="Afastar">
+                −
+              </button>
+              <button type="button" className="icon-button" onClick={fitView} aria-label="Ajustar à tela">
+                <FitIcon size={9} />
+              </button>
+            </div>
+          )}
+          {narrow && !mobileSheetOpen && focusId && (
+            <button
+              type="button"
+              className="map-mobile-back"
+              onClick={() => {
+                setFocusId(null);
+                setSelectedId(null);
+                fitView();
+              }}
+            >
+              Mapa
             </button>
-            <button type="button" className="icon-button" onClick={() => zoomBy(0.8)} aria-label="Afastar">
-              −
-            </button>
-            <button type="button" className="icon-button" onClick={fitView} aria-label="Ajustar à tela">
-              <FitIcon size={9} />
-            </button>
-          </div>
+          )}
+          {narrow && !mobileSheetOpen && (
+            <div className="map-mobile">
+              <div className="map-mobile-pills">
+                {!localMode && (
+                  <button type="button" className="map-pill" onClick={() => setMemoryOpen(true)}>
+                    Memória
+                  </button>
+                )}
+                <button type="button" className="map-pill" onClick={() => setFiltersOpen(true)}>
+                  Filtros
+                </button>
+                <button type="button" className="map-pill" onClick={fitView}>
+                  Ajustar à tela
+                </button>
+              </div>
+              <div className="map-mobile-zoom" aria-label="Zoom">
+                <button
+                  type="button"
+                  className="icon-button"
+                  onClick={() => zoomBy(1.25)}
+                  aria-label="Aproximar"
+                >
+                  +
+                </button>
+                <button
+                  type="button"
+                  className="icon-button"
+                  onClick={() => zoomBy(0.8)}
+                  aria-label="Afastar"
+                >
+                  −
+                </button>
+              </div>
+            </div>
+          )}
         </div>
 
-        {selection ? (
+        {!narrow && selection ? (
           <aside
             className={focusId ? "map-detail map-detail--focus" : "map-detail"}
             aria-label="Detalhe do mapa"
           >
-            <header className="map-detail-head">
-              <span className={`map-kind map-kind--${selection.kind}`}>{kindLabel(selection.kind)}</span>
-              <button
-                type="button"
-                className="icon-button"
-                onClick={() => setSelectedId(null)}
-                aria-label="Fechar detalhe"
-              >
-                ×
-              </button>
-            </header>
-            <div className="map-detail-title">
-              {entityNode && !localMode && (
-                <div className="map-icon-anchor" ref={iconBoxRef}>
-                  <button
-                    type="button"
-                    className="map-icon-button"
-                    aria-label="Ícone da bola"
-                    title="Ícone"
-                    aria-haspopup="dialog"
-                    aria-expanded={iconOpen}
-                    onClick={() => {
-                      setIconError("");
-                      setIconOpen((value) => !value);
-                    }}
-                  >
-                    <IconPreview icon={iconKeyFor(entityNode.kind, entityIcon)} size={16} />
-                  </button>
-                  {narrow ? (
-                    <Sheet
-                      open={iconOpen}
-                      label="Escolher ícone"
-                      onClose={() => setIconOpen(false)}
-                      className="map-icon-popover"
-                    >
-                      {iconPickerBody}
-                    </Sheet>
-                  ) : iconOpen ? (
-                    <div className="map-icon-popover" role="dialog" aria-label="Escolher ícone">
-                      {iconPickerBody}
-                    </div>
-                  ) : null}
-                </div>
-              )}
-              <h2>{selection.label || "Sem título"}</h2>
-              {entityNode && !localMode && (
-                <button
-                  ref={pencilRef}
-                  type="button"
-                  className="icon-button map-detail-rename"
-                  aria-label="Editar entidade"
-                  title="Editar"
-                  aria-haspopup="menu"
-                  onClick={openPencilMenu}
-                >
-                  <PencilIcon size={12} />
-                </button>
-              )}
-            </div>
-            {entityNode && detail?.label && !editorOpen && (
-              <p className="map-detail-label">{detail.label}</p>
-            )}
-            {entityNode && !editorOpen && !localMode && (
-              <button
-                type="button"
-                className="map-not-this"
-                title="O nome saiu errado ou é outra coisa: o editor abre no tipo"
-                onClick={() => openEditorFor(entityNode, "kind")}
-              >
-                <QuestionCircleIcon size={13} />
-                não é isso?
-              </button>
-            )}
-            {editorOpen && entityNode && !localMode && (
-              <div className="map-editor" role="group" aria-label="Editor da entidade">
-                <label className="map-editor-field">
-                  Nome real
-                  <input
-                    ref={nameInputRef}
-                    className="map-title-input"
-                    value={editSelf ? settings?.owner_name?.trim() || "Você" : editName}
-                    maxLength={200}
-                    aria-label="Nome da bola"
-                    disabled={editSelf}
-                    onChange={(event) => setEditName(event.target.value)}
-                    onKeyDown={(event) => {
-                      if (event.key === "Escape") {
-                        closeEditor();
-                      } else if (event.key === "Enter") {
-                        event.preventDefault();
-                        void saveEditor();
-                      }
-                    }}
-                  />
-                </label>
-                {(detail?.aliases?.length ?? 0) > 0 && (
-                  <div className="map-editor-aliases" title="Grafias que ainda resolvem para esta entidade">
-                    {detail?.aliases?.map((alias) => (
-                      <span key={alias} className="map-alias-chip">
-                        {alias}
-                      </span>
-                    ))}
-                  </div>
-                )}
-                <label className="map-editor-field">
-                  Adicionar apelido / mesclar
-                  <input
-                    className="map-title-input"
-                    value={editAlias}
-                    list="map-alias-candidates"
-                    placeholder="outra grafia deste nome"
-                    aria-label="Apelido ou grafia para mesclar"
-                    disabled={editSelf}
-                    onChange={(event) => setEditAlias(event.target.value)}
-                  />
-                  <datalist id="map-alias-candidates">
-                    {mergeOptions.map((item) => (
-                      <option key={item.id ?? item.name} value={item.name} />
-                    ))}
-                  </datalist>
-                </label>
-                <div className="map-editor-section">
-                  <span className="map-editor-caption">Tipo</span>
-                  <div className="map-editor-kinds" role="group" aria-label="Tipo da entidade" tabIndex={-1} ref={kindGroupRef}>
-                    {EDITOR_KINDS.map((kind) => (
-                      <button
-                        key={kind}
-                        type="button"
-                        className={
-                          editKind === kind ? "map-kind-pill map-kind-pill--on" : "map-kind-pill"
-                        }
-                        aria-pressed={editKind === kind}
-                        disabled={editSelf}
-                        onClick={() => setEditKind(kind)}
-                      >
-                        <span className={`map-dot map-dot--${kind}`} aria-hidden="true" />
-                        {kindLabel(kind)}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <label className="map-editor-field">
-                  Rótulo
-                  <input
-                    ref={labelInputRef}
-                    className="map-title-input"
-                    value={editLabel}
-                    maxLength={80}
-                    placeholder="ex.: escola"
-                    aria-label="Rótulo da entidade"
-                    disabled={editSelf}
-                    onChange={(event) => {
-                      setEditLabel(event.target.value);
-                      setEditLabelDirty(true);
-                    }}
-                  />
-                </label>
-                <div className="map-editor-section">
-                  <span className="map-editor-caption">Ícone</span>
-                  <div className="map-icon-grid map-editor-icons" ref={iconGridRef} tabIndex={-1}>
-                    <button
-                      type="button"
-                      className={
-                        editIconDraft ? "map-icon-choice" : "map-icon-choice map-icon-choice--on"
-                      }
-                      onClick={() => setEditIconDraft("")}
-                      aria-pressed={!editIconDraft}
-                      aria-label="Ícone do tipo"
-                      title="Ícone do tipo"
-                      disabled={editSelf}
-                    >
-                      <IconPreview icon={iconKeyFor(editKind, "")} />
-                    </button>
-                    {GRAPH_ICONS.map((item) => (
-                      <button
-                        key={item.key}
-                        type="button"
-                        className={
-                          editIconDraft === item.key
-                            ? "map-icon-choice map-icon-choice--on"
-                            : "map-icon-choice"
-                        }
-                        onClick={() => setEditIconDraft(item.key)}
-                        aria-pressed={editIconDraft === item.key}
-                        aria-label={item.label}
-                        title={item.label}
-                        disabled={editSelf}
-                      >
-                        <IconPreview icon={item.key} />
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                {entityNode.kind === "person" && (
-                  <label className="map-rename-option">
-                    <input
-                      ref={selfInputRef}
-                      type="checkbox"
-                      checked={editSelf}
-                      onChange={(event) => setEditSelf(event.target.checked)}
-                    />
-                    Sou eu
-                  </label>
-                )}
-                <div className="map-inline-actions">
-                  <button
-                    type="button"
-                    className="button button--primary button--small"
-                    onClick={() => void saveEditor()}
-                    disabled={editorBusy}
-                  >
-                    Salvar
-                  </button>
-                  <button
-                    type="button"
-                    className="button button--ghost button--small"
-                    onClick={closeEditor}
-                  >
-                    Cancelar
-                  </button>
-                </div>
-                {editorError && <p className="error">{editorError}</p>}
-              </div>
-            )}
-            {selection.kind === "note" && noteNode && (
-              <>
-                <dl className="map-numbers">
-                  <div>
-                    <dt>Data</dt>
-                    <dd>{formatDate(noteNode.date)}</dd>
-                  </div>
-                  <div>
-                    <dt>Autor</dt>
-                    <dd>
-                      {authorLabel(
-                        noteNode.author,
-                        settings?.owner_name ?? "",
-                        settings?.all_notes_mine ?? true,
-                      )}
-                    </dd>
-                  </div>
-                </dl>
-                <button
-                  type="button"
-                  className="button button--primary button--small"
-                  onClick={() => onOpen(noteNode.id.replace(/^note:/, ""))}
-                >
-                  Abrir nota
-                </button>
-              </>
-            )}
-            {selection.kind === "user" && (
-              <dl className="map-numbers">
-                <div>
-                  <dt>Nós</dt>
-                  <dd>{data?.nodes.length ?? 0}</dd>
-                </div>
-                <div>
-                  <dt>Relações</dt>
-                  <dd>{data?.edges.length ?? 0}</dd>
-                </div>
-                <div>
-                  <dt>Pessoas</dt>
-                  <dd>{counts.person ?? 0}</dd>
-                </div>
-                <div>
-                  <dt>Lugares</dt>
-                  <dd>{counts.place ?? 0}</dd>
-                </div>
-                <div>
-                  <dt>Temas</dt>
-                  <dd>{counts.theme ?? 0}</dd>
-                </div>
-              </dl>
-            )}
-            {entityNode && (
-              <>
-                <dl className="map-numbers">
-                  <div>
-                    <dt>Menções</dt>
-                    <dd>{entityNode.mentions}</dd>
-                  </div>
-                  <div>
-                    <dt>Notas</dt>
-                    <dd>{entityNode.notes}</dd>
-                  </div>
-                  {entityNode.kind === "person" && (
-                    <div>
-                      <dt>Tom</dt>
-                      <dd>{Number(entityNode.sentiment ?? 0).toFixed(2)}</dd>
-                    </div>
-                  )}
-                </dl>
-                <p className="map-seen">Visto em {formatDate(entityNode.last_seen)}</p>
-                <div className="map-detail-actions">
-                  {focusId !== entityNode.id && (
-                    <button
-                      type="button"
-                      className="button button--primary button--small"
-                      onClick={() => setFocusId(entityNode.id)}
-                    >
-                      Expandir
-                    </button>
-                  )}
-                  {focusId && (
-                    <button
-                      type="button"
-                      className="button button--ghost button--small"
-                      onClick={() => {
-                        setFocusId(null);
-                        setSelectedId(null);
-                      }}
-                    >
-                      Voltar
-                    </button>
-                  )}
-                </div>
-                {detailLoading && (
-                  <p className="muted">
-                    <Spinner />
-                  </p>
-                )}
-                {detailError && <p className="error">{detailError}</p>}
-                {mentionsLoading && (
-                  <p className="muted">
-                    <Spinner />
-                  </p>
-                )}
-                {mentionsError && <p className="error">{mentionsError}</p>}
-                {mentionGroups.length > 0 && (
-                  <>
-                    <h3 className="map-subhead">Trechos</h3>
-                    <ul className="map-mentions stagger-in">
-                      {mentionGroups.map((group) => (
-                        <li key={group.entryId} className="map-mention-group">
-                          <button
-                            type="button"
-                            className="map-mention-entry"
-                            onClick={() => onOpen(group.entryId)}
-                          >
-                            <span className="map-mention-title">{group.title || "Entrada"}</span>
-                            <span className="map-mention-date">{formatDate(group.date)}</span>
-                          </button>
-                          {group.comment && (
-                            <p className="map-mention-comment">
-                              <span className="map-mention-comment-label">Análise</span>
-                              {group.comment}
-                            </p>
-                          )}
-                          <ul className="map-excerpts stagger-in">
-                            {group.items.map((mention, index) => (
-                              <li key={`${mention.source}:${mention.start_ms ?? "texto"}:${index}`}>
-                                <button
-                                  type="button"
-                                  className="map-excerpt"
-                                  onClick={() => onOpen(mention.entry_id)}
-                                >
-                                  {mention.source === "transcript" ? (
-                                    <span className="map-moment-time">
-                                      {formatMs(mention.start_ms ?? 0)}
-                                    </span>
-                                  ) : (
-                                    <span className="map-excerpt-source">texto</span>
-                                  )}
-                                  <span className="map-excerpt-text">
-                                    {highlightTerm(mention.text, mention.term)}
-                                  </span>
-                                </button>
-                              </li>
-                            ))}
-                          </ul>
-                        </li>
-                      ))}
-                    </ul>
-                  </>
-                )}
-                {!mentionsLoading && otherEntries.length > 0 && (
-                  <>
-                    <h3 className="map-subhead">Notas</h3>
-                    <ul className="map-note-list stagger-in">
-                      {otherEntries.slice(0, 12).map((entry) => (
-                        <li key={entry.id}>
-                          <button type="button" className="map-note" onClick={() => onOpen(entry.id)}>
-                            <span className="map-note-title">{entry.title || "Entrada"}</span>
-                            <span className="map-note-meta">
-                              {formatDate(entry.date)} · {entry.count}
-                            </span>
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  </>
-                )}
-              </>
-            )}
+            {detailBody}
           </aside>
-        ) : (
+        ) : !narrow ? (
           <aside className="map-insights" aria-label="Insights do mapa">
             <header className="map-insights-head">
               <h2>
@@ -2676,8 +2748,39 @@ export function MapView({ refreshKey, onOpen, focus, onFocusApplied }: MapViewPr
               </ul>
             )}
           </aside>
-        )}
+        ) : null}
       </div>
+      {narrow && (
+        <>
+          <Sheet
+            open={filtersOpen}
+            label="Filtros"
+            onClose={() => setFiltersOpen(false)}
+            className="map-filters-sheet"
+          >
+            {filterControls}
+          </Sheet>
+          {!localMode && (
+            <Sheet
+              open={memoryOpen}
+              label="Memória"
+              onClose={() => setMemoryOpen(false)}
+              className="map-memory-sheet"
+              initialFocus="none"
+            >
+              <MemoryPanel refreshKey={memoryVersion} />
+            </Sheet>
+          )}
+          <Sheet
+            open={Boolean(selection)}
+            label="Detalhe do mapa"
+            onClose={() => setSelectedId(null)}
+            className="map-detail-sheet"
+          >
+            {detailBody && <div className="map-detail">{detailBody}</div>}
+          </Sheet>
+        </>
+      )}
       {menuPos && entityNode && (
         <ContextMenu
           x={menuPos.x}

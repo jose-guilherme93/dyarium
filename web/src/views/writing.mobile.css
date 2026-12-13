@@ -1,0 +1,181 @@
+/* Numeros no telefone: janelas de 44, manchete, duas linhas de tres metricas e
+   graficos com coluna por dia (eixo de tempo real, sem esticar a serie). O
+   desktop continua com a grade de metricas e os cartoes explicativos. */
+
+@media (max-width: 900px) {
+  .page--writing {
+    padding: 0;
+  }
+
+  .writing-view {
+    min-height: 0;
+    padding: 0 0 calc(68px + env(safe-area-inset-bottom));
+    background: var(--dy-surface);
+  }
+
+  /* A barra do app ja nomeia a tela; o cabecalho grande sai. */
+  .writing-view .page-head {
+    display: none;
+  }
+
+  /* Janelas: alvo de 44 e rolagem lateral. */
+  .writing-view .window-filter {
+    display: flex;
+    gap: var(--dy-space-6);
+    padding: var(--dy-space-12) var(--dy-space-16) 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .writing-view .window-filter::-webkit-scrollbar {
+    display: none;
+  }
+
+  .writing-view .window-chip {
+    flex: none;
+    min-height: var(--dy-row-touch);
+    padding: 0 var(--dy-space-12);
+    border: 1px solid var(--dy-line);
+    border-radius: 999px;
+    font-size: 13px;
+    color: var(--dy-text-muted);
+    white-space: nowrap;
+  }
+
+  .writing-view .window-chip--active {
+    border-color: var(--dy-primary);
+    background: var(--dy-primary-soft);
+    color: var(--dy-primary);
+  }
+
+  /* Manchete: um numero, sem frase. */
+  .nw-hl {
+    margin: 0;
+    padding: var(--dy-space-12) var(--dy-space-16) 0;
+    font-size: 17px;
+    font-weight: 600;
+    letter-spacing: -0.005em;
+  }
+
+  .nw-metrics {
+    display: flex;
+    gap: var(--dy-space-12);
+    padding: var(--dy-space-12) var(--dy-space-16) 0;
+  }
+
+  .nw-metrics .metric-card {
+    flex: 1;
+    min-width: 0;
+    padding: var(--dy-space-12) var(--dy-space-8);
+    text-align: center;
+    border: 1px solid var(--dy-line);
+    border-radius: var(--dy-radius-surface);
+    background: var(--dy-surface-alt);
+  }
+
+  .nw-metrics .metric-value {
+    display: block;
+    font-family: var(--dy-font-mono);
+    font-size: 17px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .nw-metrics .metric-label {
+    display: block;
+    margin-top: var(--dy-space-6);
+    font-size: 10px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--dy-text-muted);
+  }
+
+  /* A grade de 12 metricas do desktop e as frases saem; os numeros ficam em
+     duas linhas de tres. */
+  .writing-view > .metric-grid,
+  .writing-view .insight-list,
+  .writing-view .chart-card .muted {
+    display: none;
+  }
+
+  .writing-view .chart-grid {
+    display: block;
+  }
+
+  .writing-view .chart-card {
+    margin: 0;
+    padding: var(--dy-space-16);
+    border: 0;
+    border-bottom: 1px solid var(--dy-line);
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .writing-view .chart-title {
+    margin: 0 0 var(--dy-space-8);
+    font-size: 10px;
+    font-weight: 500;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--dy-text-muted);
+  }
+
+  /* Barras: uma coluna por dia da janela, linha de base e rotulo embaixo. */
+  .writing-view .chart-bars {
+    height: 104px;
+    border-bottom: 1px solid var(--dy-line);
+  }
+
+  .writing-view .chart-slot {
+    justify-content: flex-end;
+  }
+
+  .writing-view .chart-bar {
+    border-radius: 1px 1px 0 0;
+    background: var(--dy-primary);
+  }
+
+  .writing-view .chart-labels {
+    margin-top: var(--dy-space-6);
+  }
+
+  .writing-view .chart-label {
+    font-family: var(--dy-font-mono);
+    font-size: 10px;
+    color: var(--dy-text-muted);
+  }
+
+  /* Grade dia x hora com eixo de horas. */
+  .writing-view .hour-grid,
+  .writing-view .hour-ticks {
+    padding: 0;
+  }
+
+  .writing-view .hour-labels span,
+  .writing-view .hour-ticks span {
+    font-family: var(--dy-font-mono);
+    font-size: 9px;
+    color: var(--dy-text-muted);
+  }
+
+  .writing-view .hour-cell {
+    min-height: 0;
+  }
+
+  /* Assuntos e tom: chips, sem paragrafo. */
+  .writing-view .chip-list {
+    gap: var(--dy-space-6);
+  }
+
+  .writing-view .chip {
+    min-height: 26px;
+    height: 26px;
+    padding: 0 var(--dy-space-12);
+    font-size: 11px;
+  }
+
+  .writing-view .heatmap {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+}

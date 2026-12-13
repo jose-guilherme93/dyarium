@@ -280,4 +280,41 @@ describe("WritingView", () => {
     await waitFor(() => expect(screen.getByText("Nenhuma métrica ainda.")).toBeInTheDocument());
     expect(screen.queryByText(/aparelho|celular/i)).not.toBeInTheDocument();
   });
+
+  it("no telefone mostra a manchete e duas linhas de tres numeros", async () => {
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      writable: true,
+      value: (query: string) => ({
+        matches: query.includes("max-width: 900px"),
+        media: query,
+        onchange: null,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+        addListener: () => undefined,
+        removeListener: () => undefined,
+        dispatchEvent: () => false,
+      }),
+    });
+    try {
+      vi.spyOn(api, "getMetrics").mockResolvedValue({ snapshots: [V2_SNAPSHOT], schema: 2 });
+      render(<WritingView refreshKey={0} />);
+
+      await waitFor(() =>
+        expect(screen.getByText("200 palavras em 2 notas")).toBeInTheDocument(),
+      );
+
+      const linhas = document.querySelectorAll(".nw-metrics");
+      expect(linhas).toHaveLength(2);
+      expect(linhas[0].querySelectorAll(".metric-card")).toHaveLength(3);
+      expect(linhas[1].querySelectorAll(".metric-card")).toHaveLength(3);
+      expect(within(linhas[0] as HTMLElement).getByText("Média")).toBeInTheDocument();
+      expect(within(linhas[1] as HTMLElement).getByText("Sequência")).toBeInTheDocument();
+      // A grade de 12 numeros do desktop nao entra na tela do telefone.
+      expect(document.querySelector(".metric-grid")).toBeNull();
+      expect(screen.getByRole("button", { name: "7 dias" })).toBeInTheDocument();
+    } finally {
+      Reflect.deleteProperty(window, "matchMedia");
+    }
+  });
 });
