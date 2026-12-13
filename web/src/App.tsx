@@ -1884,6 +1884,7 @@ export function App() {
           >
             <h2 className="modal-title">Nova gravação</h2>
             <Recorder
+              autoStart
               onUploaded={(id) => {
                 setCaptureOpen(false);
                 openNote(id);

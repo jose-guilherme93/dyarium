@@ -250,12 +250,14 @@
     border: 0;
     background: none;
     cursor: pointer;
+    transition: color var(--dy-motion-fast) var(--dy-motion-ease),
+      transform var(--dy-motion-fast) var(--dy-motion-ease);
   }
   .mobile-tab--on {
     color: var(--color-accent);
   }
   .mobile-tab:active {
-    transform: scale(0.96);
+    transform: scale(0.94);
   }
   /* Nada de conteudo escondido atras da barra. */
   .workspace {
@@ -326,4 +328,17 @@
   .chapter-sheet {
     animation: sheet-in 220ms var(--dy-motion-ease);
   }
+
+  /* A lista entra escalonada, como no app (sem re-render por linha). */
+  .ws-lrow {
+    animation: dy-rise 220ms var(--dy-motion-ease) both;
+  }
+  .ws-lrow:nth-child(1) { animation-delay: 0ms; }
+  .ws-lrow:nth-child(2) { animation-delay: 35ms; }
+  .ws-lrow:nth-child(3) { animation-delay: 70ms; }
+  .ws-lrow:nth-child(4) { animation-delay: 105ms; }
+  .ws-lrow:nth-child(5) { animation-delay: 140ms; }
+  .ws-lrow:nth-child(6) { animation-delay: 175ms; }
+  .ws-lrow:nth-child(7) { animation-delay: 210ms; }
+  .ws-lrow:nth-child(n + 8) { animation-delay: 245ms; }
 }
