@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.24.1](https://github.com/jose-guilherme93/dyarium/compare/v0.24.0...v0.24.1) (2026-12-13)
+
+
+### Bug Fixes
+
+* opcoes da nota e barra de duas linhas no aparelho ([92a49dd](https://github.com/jose-guilherme93/dyarium/commit/92a49dd027340754e247d3ad0ddfc291964bb7a0))
+* **web:** nota e home no aparelho ([e2e8139](https://github.com/jose-guilherme93/dyarium/commit/e2e81391d12d3d4011951344d39ff93725758e80))
+
 ## [0.24.0](https://github.com/jose-guilherme93/dyarium/compare/v0.23.0...v0.24.0) (2026-12-13)
 
 
