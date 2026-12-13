@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.23.0](https://github.com/jose-guilherme93/dyarium/compare/v0.22.0...v0.23.0) (2026-12-13)
+
+
+### Features
+
+* tela de gravacao em tela cheia como no app Expo ([e76b134](https://github.com/jose-guilherme93/dyarium/commit/e76b1342abea7c0a6c759209301e26e5e440b18b))
+* **web:** mic do dock ja grava num toque + animacoes de lista e abas ([427a2cb](https://github.com/jose-guilherme93/dyarium/commit/427a2cbccd3ab470fc447836ba121b8152357dc9))
+
 ## [0.22.0](https://github.com/jose-guilherme93/dyarium/compare/v0.21.0...v0.22.0) (2026-12-12)
 
 
