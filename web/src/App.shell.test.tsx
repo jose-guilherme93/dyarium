@@ -77,34 +77,33 @@ describe("App casca nova", () => {
   });
 
   it("no telefone o menu Importar sobe como folha com os mesmos itens", async () => {
-    // O telefone e reconhecido por matchMedia (<= 640px): a folha substitui o
-    // cartao ancorado na barra, sem perder nenhuma opcao.
-    Object.defineProperty(window, "matchMedia", {
-      configurable: true,
-      writable: true,
-      value: (query: string) => ({
-        matches: true,
-        media: query,
-        onchange: null,
-        addEventListener: () => undefined,
-        removeEventListener: () => undefined,
-        addListener: () => undefined,
-        removeListener: () => undefined,
-        dispatchEvent: () => false,
-      }),
-    });
-    await abrirApp();
-    const barra = await screen.findByLabelText("Ações globais");
+    const original = window.innerWidth;
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 490 });
+    mockCompactScreen();
+    try {
+      localStorage.setItem("dyarium.mode", "offline");
+      render(<App />);
 
-    fireEvent.click(within(barra).getByRole("button", { name: "Importar" }));
-    const sheet = await screen.findByRole("dialog", { name: "Importar" });
-    const menu = within(sheet).getByRole("menu", { name: "Importar" });
-    for (const nome of ["De um servidor", "Do Notion", "EPUB"]) {
-      expect(within(menu).getByRole("menuitem", { name: nome })).toBeInTheDocument();
+      const barra = await waitFor(() => {
+        const node = document.querySelector(".mobile-bar");
+        expect(node).not.toBeNull();
+        return node as HTMLElement;
+      });
+      fireEvent.click(within(barra).getByRole("button", { name: "Você" }));
+      const voce = await screen.findByRole("dialog", { name: "Você" });
+      fireEvent.click(within(voce).getByRole("button", { name: "Importar" }));
+
+      const sheet = await screen.findByRole("dialog", { name: "Importar" });
+      const menu = within(sheet).getByRole("menu", { name: "Importar" });
+      for (const nome of ["De um servidor", "Do Notion", "EPUB"]) {
+        expect(within(menu).getByRole("menuitem", { name: nome })).toBeInTheDocument();
+      }
+
+      fireEvent.pointerDown(document.querySelectorAll(".dy-sheet-backdrop")[1] as HTMLElement);
+      await waitFor(() => expect(screen.queryByRole("dialog", { name: "Importar" })).toBeNull());
+    } finally {
+      Object.defineProperty(window, "innerWidth", { configurable: true, value: original });
     }
-
-    fireEvent.pointerDown(document.querySelector(".dy-sheet-backdrop") as HTMLElement);
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Importar" })).toBeNull());
   });
 
   it("o topo do celular nomeia a nota aberta e volta para a lista", async () => {

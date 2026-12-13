@@ -921,7 +921,7 @@
   }
 
   .cfg-tabs {
-    padding: 0 var(--dy-space-4);
+    padding: 0;
     scroll-padding-inline: var(--dy-space-16);
   }
 
@@ -957,5 +957,37 @@
     left: auto;
     right: 0;
     width: min(260px, calc(100vw - 32px));
+  }
+}
+
+@media (max-width: 900px) {
+  /* Provedor e chave empilham: o controle ocupa a linha toda, alinhado aos
+     demais campos. */
+  .cfg-field:has(.cfg-sel),
+  .cfg-field:has(.cfg-btn--solid) {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .cfg-field:has(.cfg-sel) .cfg-name,
+  .cfg-field:has(.cfg-btn--solid) .cfg-name {
+    width: auto;
+  }
+
+  .cfg-field > .cfg-grow {
+    flex: 1 1 100%;
+  }
+
+  .cfg-field > .cfg-btn--solid {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+
+  /* Desabilitado continua legivel: so o preenchimento sai. */
+  .cfg-btn--solid:disabled {
+    color: var(--dy-text-muted);
+    background: var(--dy-surface-alt);
+    border-color: var(--dy-line);
+    opacity: 1;
   }
 }

@@ -263,18 +263,12 @@ export function App() {
   const [navOpen, setNavOpen] = useState(() =>
     typeof window === "undefined" ? true : window.innerWidth > 900,
   );
-  // Abaixo de 900 o trilho nao existe: a barra do celular e a gaveta assumem,
-  // e as acoes globais moram no pe da gaveta. O estado acompanha a janela para
-  // o DOM nao ter dois conjuntos de acoes ao mesmo tempo.
-  const [compact, setCompact] = useState(() =>
-    typeof window === "undefined" ? false : window.innerWidth <= 900,
-  );
-  useEffect(() => {
-    const sync = () => setCompact(window.innerWidth <= 900);
-    sync();
-    window.addEventListener("resize", sync);
-    return () => window.removeEventListener("resize", sync);
-  }, []);
+  // Abaixo de 900 o trilho nao existe: a barra do celular e as folhas assumem.
+  // A mesma consulta do `Sheet` governa a casca, para uma janela que muda de
+  // tamanho (inclusive painel/rotação sem evento de resize) nao ficar no
+  // layout de desktop espremido.
+  const narrow = useNarrowScreen();
+  const compact = narrow;
   const [openEntryId, setOpenEntryId] = useState<string | null>(
     () => readTabs().activeId,
   );
@@ -328,8 +322,6 @@ export function App() {
   // O menu "Importar" da barra do app: servidor ou Notion, no mesmo lugar.
   const [importMenuOpen, setImportMenuOpen] = useState(false);
   const importMenuRef = useRef<HTMLDivElement | null>(null);
-  // No telefone os menus ancorados da barra sobem como folha inferior.
-  const narrow = useNarrowScreen();
   /**
    * Casca do telefone: a barra tem duas linhas (escopo e acoes), as folhas
    * substituem a gaveta e a busca expande sobre a primeira linha. O estado
