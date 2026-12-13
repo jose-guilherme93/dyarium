@@ -271,7 +271,7 @@ describe("NoteEditor autosave", () => {
     expect(vi.mocked(api.updateNote).mock.calls.at(-1)?.[1]).toBe("novo texto editado");
   });
 
-  it("so mostra salvo depois que o banco confirma; edicao pendente mostra salvando", async () => {
+  it("nao anuncia salvando nem salvo: so a falha aparece", async () => {
     vi.mocked(api.listNotes).mockResolvedValueOnce({ notes: [note()] });
     const pendente = deferred<{ status: string; versions?: { body?: string } }>();
     vi.mocked(api.updateNote).mockImplementationOnce(() => pendente.promise as never);
@@ -291,19 +291,19 @@ describe("NoteEditor autosave", () => {
     vi.useFakeTimers();
     fireEvent.click(edit);
 
-    // A tecla esconde o check na hora, mesmo antes do debounce disparar.
-    const barra = () => document.querySelector(".note-save") as HTMLElement;
-    expect(barra().textContent).toMatch(/salvando/);
-    expect(barra().textContent).not.toMatch(/Salvo/);
+    // Salvar nao vira aviso: nem durante, nem depois que o banco confirma.
+    expect(document.querySelector(".note-save")).toBeNull();
 
     await vi.advanceTimersByTimeAsync(800);
     expect(api.updateNote).toHaveBeenCalledTimes(1);
-    expect(barra().textContent).not.toMatch(/Salvo/);
+    expect(document.querySelector(".note-save")).toBeNull();
 
     pendente.resolve({ status: "ok", versions: { body: "v2" } });
     await vi.advanceTimersByTimeAsync(0);
     await Promise.resolve();
-    expect(barra().textContent).toMatch(/salvo no aparelho/);
+    expect(document.querySelector(".note-save")).toBeNull();
+    // A ficha tambem nao anuncia "Pronto": a nota ja esta salva.
+    expect(document.querySelector(".note-byline")?.textContent).not.toMatch(/Pronto/);
   });
 
   it("abre com o rascunho sincrono que nao chegou ao banco", async () => {

@@ -2809,7 +2809,7 @@ export function App() {
                 [
                   ["light", "Claro"],
                   ["dark", "Escuro"],
-                  ["amoled", "AMOLED"],
+                  ["amoled", "Preto"],
                 ] as const
               ).map(([value, label]) => (
                 <button

@@ -247,7 +247,10 @@ describe("App casca nova", () => {
       for (const rotulo of ["Cofre", "Envio", "Tema", "Backup", "Importar", "Configurações"]) {
         expect(within(folha).getByText(rotulo)).toBeInTheDocument();
       }
-      // O tema troca a paleta gerada, sem valor solto no componente.
+      // O tema troca a paleta gerada, sem valor solto no componente. "Preto"
+      // e o AMOLED de superficie #000, separado do escuro do sistema.
+      fireEvent.click(within(folha).getByRole("button", { name: "Preto" }));
+      expect(document.documentElement.dataset.dyTheme).toBe("amoled");
       fireEvent.click(within(folha).getByRole("button", { name: "Escuro" }));
       expect(document.documentElement.dataset.dyTheme).toBe("dark");
 

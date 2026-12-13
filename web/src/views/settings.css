@@ -792,3 +792,170 @@
     background: var(--dy-surface-alt);
   }
 }
+
+/* ---------- telefone: linha de toque, controle cheio ---------- */
+@media (max-width: 900px) {
+  .cfg-page {
+    font-size: 15px;
+  }
+
+  /* "salvo" nao se anuncia; a tela ja mostra o efeito da escolha. */
+  .cfg-saved {
+    display: none;
+  }
+
+  .cfg-field {
+    min-height: 48px;
+    flex-wrap: wrap;
+    gap: var(--dy-space-6) var(--dy-space-8);
+  }
+
+  .cfg-name {
+    width: auto;
+    min-width: 104px;
+    font-size: 14px;
+  }
+
+  .cfg-page input[type="text"],
+  .cfg-page input[type="password"],
+  .cfg-page input[type="number"],
+  .cfg-page select,
+  .cfg-page textarea {
+    height: 46px;
+    font-size: 16px;
+  }
+
+  .cfg-btn {
+    height: 44px;
+    padding: 0 var(--dy-space-12);
+    font-size: 14px;
+  }
+
+  .cfg-btn--quiet {
+    padding: 0 var(--dy-space-8);
+  }
+
+  .cfg-link {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .cfg-label {
+    font-size: 11px;
+  }
+
+  /* Interruptor com alvo de dedo; a caixa continua pequena. */
+  .cfg-sw {
+    min-width: var(--dy-row-touch);
+    min-height: var(--dy-row-touch);
+    justify-content: flex-end;
+  }
+
+  .cfg-sw i {
+    width: 22px;
+    height: 22px;
+  }
+
+  /* Tabela de modelos: nome e tamanho na primeira linha, custo/qualidade
+     embaixo, download na linha propria. Sem cabecalho de desktop. */
+  .cfg-row-head {
+    display: none;
+  }
+
+  .cfg-model-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--dy-space-4) var(--dy-space-8);
+    min-height: 44px;
+    padding: var(--dy-space-8) 0;
+  }
+
+  .cfg-model-row .cfg-pick {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .cfg-model-row .cfg-row-num {
+    grid-column: 2;
+    grid-row: 1;
+    font-size: 12px;
+  }
+
+  .cfg-model-row .cfg-row-q {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-content: flex-start;
+    font-size: 12px;
+  }
+
+  .cfg-model-row .cfg-download {
+    grid-column: 1 / -1;
+    grid-row: 3;
+  }
+
+  .cfg-pick input[type="radio"] {
+    width: 18px;
+    height: 18px;
+  }
+
+  .cfg-pick b {
+    font-size: 15px;
+  }
+}
+
+@media (max-width: 900px) {
+  .cfg-sel-btn {
+    height: 46px;
+    padding: 0 var(--dy-space-12);
+    font-size: 15px;
+  }
+
+  .cfg-sel-btn .cfg-meta {
+    font-size: 12px;
+  }
+
+  /* Aba ativa com a cor do sistema, nao so um degrau de fundo. */
+  .cfg-tab[aria-selected="true"] {
+    background: var(--dy-primary-soft);
+    color: var(--dy-primary);
+  }
+
+  .cfg-tabs {
+    padding: 0 var(--dy-space-4);
+    scroll-padding-inline: var(--dy-space-16);
+  }
+
+  /* "?" com desenho de 14 dentro de um alvo de 44. */
+  .cfg-why summary {
+    position: relative;
+    width: var(--dy-row-touch);
+    height: var(--dy-row-touch);
+    border: 0;
+    font-size: 11px;
+  }
+
+  .cfg-why summary::before {
+    content: "";
+    position: absolute;
+    inset: 15px;
+    border: 1px solid var(--dy-line);
+    border-radius: var(--dy-radius-control);
+  }
+
+  .cfg-why summary:hover {
+    border: 0;
+    color: var(--dy-primary);
+  }
+
+  .cfg-why summary:hover::before {
+    border-color: var(--dy-primary);
+  }
+
+  /* A explicacao abre para a esquerda da tela, sem sair do viewport. */
+  .cfg-why p {
+    top: 44px;
+    left: auto;
+    right: 0;
+    width: min(260px, calc(100vw - 32px));
+  }
+}

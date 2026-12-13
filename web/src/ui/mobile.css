@@ -110,14 +110,14 @@
   /* Segmentos de visao (Lista|Tabela|...) e qualquer .segmented: altura e
      rotulo de toque, nao o 26px/11px de desktop. */
   :root:root {
-    --dy-tab: 40px;
+    --dy-tab: 44px;
   }
   .ws-seg-btn,
   .segmented button,
   .segmented > button,
   .tab,
   [role="tab"] {
-    min-height: 40px;
+    min-height: var(--dy-row-touch);
     font-size: 14px;
   }
   .ws-seg-btn {
@@ -1331,5 +1331,95 @@
   .dy-sheet-backdrop .dy-sheet .note-aside--in-sheet .aside-head .icon-button {
     width: var(--dy-row-touch);
     height: var(--dy-row-touch);
+  }
+}
+
+/* ==========================================================================
+   Nota aberta no telefone: a barra de acoes mora em cima do teclado, como no
+   app (interactive-widget=resizes-content faz o viewport encolher e a barra
+   fixa subir junto). Os "..." vao para o canto da barra do app, redondos.
+   ========================================================================== */
+
+@media (max-width: 900px) {
+  .note-editbar {
+    position: fixed;
+    inset: auto 0 0 0;
+    z-index: 62;
+    height: auto;
+    min-height: 56px;
+    padding: 4px 8px calc(4px + env(safe-area-inset-bottom));
+    gap: 0;
+    border-top: 1px solid var(--dy-line);
+    border-bottom: 0;
+    background: var(--dy-surface-alt);
+    overflow-x: auto;
+    overscroll-behavior: contain;
+  }
+
+  .note-editbar .note-save {
+    padding: 0 var(--dy-space-8);
+  }
+
+  .note-head-actions {
+    flex: 1;
+    display: flex;
+    justify-content: space-around;
+    gap: 0;
+  }
+
+  .note-head-actions .editbar-btn {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    width: auto;
+    min-width: 52px;
+    height: 48px;
+    border-radius: var(--dy-radius-control);
+    color: var(--dy-text);
+  }
+
+  .note-head-actions .editbar-btn:active {
+    background: var(--dy-surface-raised);
+  }
+
+  .note-head-actions .editbar-label {
+    display: block;
+    font-size: 10px;
+    line-height: 1;
+    color: var(--dy-text-muted);
+  }
+
+  .note-head-actions .head-sep {
+    display: none;
+  }
+
+  /* "..." no canto superior direito, redondo e sem margem de cima. */
+  .note-options {
+    position: fixed;
+    top: calc(env(safe-area-inset-top) + 2px);
+    right: 6px;
+    z-index: 70;
+  }
+
+  .note-options > .icon-button {
+    width: 44px;
+    height: 44px;
+    border: 1px solid var(--dy-line);
+    border-radius: 999px;
+    background: var(--dy-surface-raised);
+    color: var(--dy-text);
+  }
+
+  /* A barra fixa nao cobre o fim do texto. */
+  .note-doc {
+    padding-bottom: calc(96px + env(safe-area-inset-bottom));
+  }
+
+  /* O titulo da barra do app nao passa por baixo dos "...". */
+  .mobile-bar .mbar-title {
+    padding-right: 48px;
   }
 }

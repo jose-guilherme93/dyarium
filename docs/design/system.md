@@ -55,7 +55,7 @@ app: o app abre nas notas.
 
 ## Cor e estado
 
-Três paletas: claro, escuro e amoled. Além dos papéis, cada paleta declara
+Três paletas: claro, escuro e preto (amoled, superfície `#000`). Além dos papéis, cada paleta declara
 `overlay` para o véu de folha e diálogo e `on-primary` para o texto sobre a
 primária. No escuro e no amoled a primária é a menta `#7fd3a8` sobre
 `primary-soft` `#14251d`, com texto `#07120c`; no claro é um verde profundo
