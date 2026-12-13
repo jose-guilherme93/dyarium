@@ -10,6 +10,8 @@ interface RecorderProps {
   onUploaded: (entryId: string) => void;
   // entryId, when set, adds the recording to an existing note.
   entryId?: string;
+  /** Inicia a gravacao sozinho ao montar (dock do app: um toque, ja grava). */
+  autoStart?: boolean;
 }
 
 // Recorder captures audio and uploads it as a new note (or adds it to an
@@ -19,7 +21,7 @@ interface RecorderProps {
 // No Capacitor (app Android) a gravacao roda num servico nativo em primeiro
 // plano: a tela pode apagar que a captura continua. No navegador usa
 // MediaRecorder como antes.
-export function Recorder({ onUploaded, entryId }: RecorderProps) {
+export function Recorder({ onUploaded, entryId, autoStart }: RecorderProps) {
   const [recording, setRecording] = useState(false);
   const [seconds, setSeconds] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -160,6 +162,13 @@ export function Recorder({ onUploaded, entryId }: RecorderProps) {
     stopTimer();
     setRecording(false);
   };
+
+  // Um toque no dock do app ja grava: inicia sozinho ao montar quando autoStart.
+  // (O pedido de permissao acontece dentro de start: no app via plugin nativo,
+  // no navegador via getUserMedia.)
+  useEffect(() => {
+    if (autoStart) void start();
+  }, [autoStart]);
 
   if (recording) {
     return (

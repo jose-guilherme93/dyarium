@@ -41,6 +41,32 @@ public class RecordingService extends Service {
     public static volatile boolean isRecording = false;
     public static volatile File activeFile = null;
     public static volatile long activeStartedAt = 0L;
+    public static volatile boolean paused = false;
+    public static volatile float lastLevel = 0f;
+    private static volatile long pausedTotal = 0L;
+    private static volatile long pauseStart = 0L;
+
+    /** Tempo gravado descontando as pausas (ms). */
+    public static long elapsedMs() {
+        if (activeStartedAt == 0L) return 0L;
+        long pausing = (paused && pauseStart > 0L) ? System.currentTimeMillis() - pauseStart : 0L;
+        return System.currentTimeMillis() - activeStartedAt - pausedTotal - pausing;
+    }
+
+    public static void pauseRecording() {
+        if (isRecording && !paused) {
+            paused = true;
+            pauseStart = System.currentTimeMillis();
+        }
+    }
+
+    public static void resumeRecording() {
+        if (paused) {
+            pausedTotal += System.currentTimeMillis() - pauseStart;
+            pauseStart = 0L;
+            paused = false;
+        }
+    }
 
     private AudioRecord recorder;
     private Thread recordThread;
@@ -107,6 +133,10 @@ public class RecordingService extends Service {
         recorder = record;
         activeFile = file;
         activeStartedAt = System.currentTimeMillis();
+        paused = false;
+        pausedTotal = 0L;
+        pauseStart = 0L;
+        lastLevel = 0f;
         isRecording = true;
         record.startRecording();
         recordThread = new Thread(() -> writePcmToWav(record, file));
@@ -123,8 +153,19 @@ public class RecordingService extends Service {
             while (isRecording) {
                 int read = record.read(data, 0, data.length);
                 if (read > 0) {
+                    if (paused) {
+                        // Pausado: drena o buffer mas nao grava o trecho.
+                        continue;
+                    }
                     out.write(data, 0, read);
                     totalData += read;
+                    int peak = 0;
+                    for (int i = 0; i + 1 < read; i += 2) {
+                        int s = (data[i] & 0xff) | (data[i + 1] << 8);
+                        if (s < 0) s = -s;
+                        if (s > peak) peak = s;
+                    }
+                    lastLevel = peak / 32767f;
                 }
             }
             out.flush();

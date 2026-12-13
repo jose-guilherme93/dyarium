@@ -103,7 +103,7 @@ public class DyariumRecorderPlugin extends Plugin {
             String rel = abs.startsWith(root + "/") ? abs.substring(root.length() + 1) : abs;
             ret.put("path", rel);
             ret.put("size", file.length());
-            ret.put("durationMs", startedAt > 0 ? System.currentTimeMillis() - startedAt : 0);
+            ret.put("durationMs", RecordingService.elapsedMs());
             ret.put("sampleRate", RecordingService.SAMPLE_RATE);
         } else {
             ret.put("path", "");
@@ -118,5 +118,62 @@ public class DyariumRecorderPlugin extends Plugin {
         JSObject ret = new JSObject();
         ret.put("value", RecordingService.isRecording);
         call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void pause(PluginCall call) {
+        RecordingService.pauseRecording();
+        JSObject ret = new JSObject();
+        ret.put("paused", true);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void resume(PluginCall call) {
+        RecordingService.resumeRecording();
+        JSObject ret = new JSObject();
+        ret.put("paused", false);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void getElapsed(PluginCall call) {
+        JSObject ret = new JSObject();
+        ret.put("elapsedMs", RecordingService.elapsedMs());
+        call.resolve(ret);
+    }
+
+    /** Empurra nivel do mic + tempo p/ JS a ~22fps (waveform no app sem round-trip por frame). */
+    private volatile boolean metering = false;
+    private Thread meterThread;
+
+    @PluginMethod
+    public void startMeter(PluginCall call) {
+        if (metering) {
+            call.resolve();
+            return;
+        }
+        metering = true;
+        meterThread = new Thread(() -> {
+            while (metering) {
+                JSObject ret = new JSObject();
+                ret.put("level", RecordingService.lastLevel);
+                ret.put("elapsedMs", RecordingService.elapsedMs());
+                notifyListeners("level", ret);
+                try {
+                    Thread.sleep(45);
+                } catch (InterruptedException e) {
+                    break;
+                }
+            }
+        });
+        meterThread.start();
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void stopMeter(PluginCall call) {
+        metering = false;
+        call.resolve();
     }
 }
