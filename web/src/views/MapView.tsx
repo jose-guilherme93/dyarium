@@ -453,6 +453,16 @@ export function MapView({ refreshKey, onOpen, focus, onFocusApplied }: MapViewPr
   const lastDragStepRef = useRef(0);
   const dragRef = useRef<{ id: string; moved: boolean; startX: number; startY: number } | null>(null);
   const panRef = useRef<{ x: number; y: number } | null>(null);
+  /** Dedo/ponteiro ativo, para a pinca de dois dedos. */
+  const pointersRef = useRef(new Map<number, { x: number; y: number }>());
+  const pinchRef = useRef<{
+    dist: number;
+    zoom: number;
+    panX: number;
+    panY: number;
+    worldX: number;
+    worldY: number;
+  } | null>(null);
   // O navegador dispara `click` depois do pointerup; sem isso um arrasto abria o
   // detalhe da bola que estava embaixo do cursor ao soltar.
   const ignoreClickRef = useRef(false);
@@ -1318,67 +1328,158 @@ export function MapView({ refreshKey, onOpen, focus, onFocusApplied }: MapViewPr
     }
   }, []);
 
-  // Parado, o mapa nao agenda frame nenhum. O respiro e uma animacao CSS no
-  // proprio canvas (GPU/compositor), sem forca, sem colisao e sem recalcular
-  // posicao: nada muda de lugar e nenhuma bola encosta na outra.
+  /**
+   * Passo local do arrasto: so o no arrastado e as bolas ligadas a ele se
+   * mexem. A repulsao global e O(n^2); rodar ela a 60 fps a cada quadro do dedo
+   * reanimava o mapa inteiro sem necessidade.
+   */
+  /**
+   * Passo local do arrasto: a vizinhanca de ate dois saltos do no arrastado se
+   * mexe; o resto do mapa fica parado. Um salto so deixava os vizinhos dos
+   * vizinhos congelados e o movimento parecia falso; o mapa inteiro era O(n^2)
+   * a 60 fps.
+   */
+  const simStepNear = useCallback(
+    (
+      sim: { nodes: SimNode[]; edges: SimEdge[]; pos: Map<string, { x: number; y: number }> },
+      id: string,
+      opts: { strength?: number; damp?: number } = {},
+    ) => {
+      const strength = opts.strength ?? 1;
+      const damp = opts.damp ?? 0.9;
+      const nodes = sim.nodes;
+      const center = nodes.find((node) => node.id === id);
+      if (!center) return;
+      const centerIndex = nodes.indexOf(center);
 
-  const startSimulation = useCallback(
-    (budget = 2400, passes = 2) => {
-      if (rafRef.current !== null) {
-        window.cancelAnimationFrame(rafRef.current);
+      // Vizinhanca: indices a ate dois saltos do no arrastado.
+      const hops = new Map<number, number>([[centerIndex, 0]]);
+      let frontier: number[] = [centerIndex];
+      for (let hop = 1; hop <= 2 && frontier.length > 0; hop += 1) {
+        const next: number[] = [];
+        for (const edge of sim.edges) {
+          const aIn = hops.has(edge.a);
+          const bIn = hops.has(edge.b);
+          if (aIn && !bIn) {
+            hops.set(edge.b, hop);
+            next.push(edge.b);
+          }
+          if (bIn && !aIn) {
+            hops.set(edge.a, hop);
+            next.push(edge.a);
+          }
+        }
+        frontier = next;
       }
-      let left = budget;
+      if (hops.size <= 1) return;
+
+      // Molas apenas entre nos da vizinhanca (com o centro ou entre si).
+      for (const edge of sim.edges) {
+        const a = nodes[edge.a];
+        const b = nodes[edge.b];
+        if (!a || !b) continue;
+        if (!hops.has(edge.a) || !hops.has(edge.b)) continue;
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const dist = Math.max(1, Math.hypot(dx, dy));
+        const target = a.r + b.r + (edge.kind === "cooccurrence" ? 120 : 100);
+        const force =
+          (dist - target) * (edge.kind === "cooccurrence" ? 0.005 : 0.009) * 0.4 * strength;
+        const ux = dx / dist;
+        const uy = dy / dist;
+        if (!a.fixed) {
+          a.vx += ux * force;
+          a.vy += uy * force;
+        }
+        if (!b.fixed) {
+          b.vx -= ux * force;
+          b.vy -= uy * force;
+        }
+      }
+
+      // Repulsao so dentro da vizinhanca: o resto do mapa nao entra na conta.
+      const area = [...hops.keys()].filter((index) => index !== centerIndex);
+      for (const index of area) {
+        const node = nodes[index];
+        if (!node || node.fixed) continue;
+        for (const other of area) {
+          if (other >= index) continue;
+          const peer = nodes[other];
+          if (!peer) continue;
+          const dx = node.x - peer.x;
+          const dy = node.y - peer.y;
+          const d2 = Math.max(dx * dx + dy * dy, 2500);
+          const force = (5200 * 0.25) / d2;
+          const inv = 1 / Math.sqrt(d2);
+          node.vx += dx * inv * force;
+          node.vy += dy * inv * force;
+          if (!peer.fixed) {
+            peer.vx -= dx * inv * force;
+            peer.vy -= dy * inv * force;
+          }
+        }
+      }
+
+      for (const index of area) {
+        const node = nodes[index];
+        if (!node || node.fixed) continue;
+        node.vx *= damp;
+        node.vy *= damp;
+        const speed = Math.hypot(node.vx, node.vy);
+        if (speed > 5) {
+          node.vx *= 5 / speed;
+          node.vy *= 5 / speed;
+        }
+        node.x += node.vx;
+        node.y += node.vy;
+        sim.pos.set(node.id, { x: node.x, y: node.y });
+      }
+    },
+    [],
+  );
+
+  /**
+   * Assenta so a vizinhanca depois de soltar: o mapa inteiro nao pode ser
+   * rearranjado porque uma bola foi mexida. Uma rajada curta de passos locais.
+   */
+  const settleLocal = useCallback(
+    (id: string) => {
+      if (rafRef.current !== null) window.cancelAnimationFrame(rafRef.current);
       const started = performance.now();
-      const MAX_MS = 4000;
-      let prevPos: Map<string, { x: number; y: number }> | null = null;
-      let stableFrames = 0;
+      const DURATION = 2000;
       const step = () => {
         const sim = simRef.current;
         if (!sim) {
           rafRef.current = null;
           return;
         }
-        let maxSpeed = 0;
-        for (let pass = 0; pass < passes && left > 0; pass++) {
-          left--;
-          simStep(sim);
+        const t = (performance.now() - started) / DURATION;
+        if (t >= 1) {
+          // Fim do assentamento: zera a velocidade para nao ficar vibrando.
           for (const node of sim.nodes) {
-            if (node.fixed) continue;
-            const speed = Math.hypot(node.vx, node.vy);
-            if (speed > maxSpeed) maxSpeed = speed;
+            node.vx = 0;
+            node.vy = 0;
           }
-        }
-        // Convergencia: a animacao termina quando as posicoes param de mudar.
-        let maxDelta = 0;
-        if (prevPos) {
-          for (const node of sim.nodes) {
-            const prev = prevPos.get(node.id);
-            if (!prev) continue;
-            const d = Math.hypot(node.x - prev.x, node.y - prev.y);
-            if (d > maxDelta) maxDelta = d;
-          }
-        }
-        prevPos = new Map(sim.pos);
-        if (maxDelta < 0.1) stableFrames++;
-        else stableFrames = 0;
-        draw();
-        // A animacao termina naturalmente, quando a fisica assenta (posicoes
-        // estaveis) ou ao atingir o teto de 4 segundos.
-        const elapsed = performance.now() - started;
-        if (left > 0 && stableFrames < 10 && elapsed < MAX_MS) {
-          rafRef.current = window.requestAnimationFrame(step);
-        } else {
+          draw();
           rafRef.current = null;
-          if (fitRef.current) {
-            fitRef.current = false;
-            fitView();
-          }
+          return;
         }
+        // A forca cai ao longo dos 2 s e o amortecimento e leve: o movimento
+        // morre devagar, sem parar de repente.
+        simStepNear(sim, id, { strength: 1 - t * 0.75, damp: 0.975 });
+        draw();
+        rafRef.current = window.requestAnimationFrame(step);
       };
       rafRef.current = window.requestAnimationFrame(step);
     },
-    [draw, fitView, simStep],
+    [simStepNear, draw],
   );
+
+  // Parado, o mapa nao agenda frame nenhum. O respiro e uma animacao CSS no
+  // proprio canvas (GPU/compositor), sem forca, sem colisao e sem recalcular
+  // posicao: nada muda de lugar e nenhuma bola encosta na outra.
+
+
 
   /** Seleciona uma entidade e leva a camera ate ela, sem refazer o grafo. */
   const selectEntity = useCallback(
@@ -1629,6 +1730,35 @@ export function MapView({ refreshKey, onOpen, focus, onFocusApplied }: MapViewPr
   };
 
   const handlePointerDown = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    pointersRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (pointersRef.current.size === 2) {
+      // Dois dedos: pinca manda. Cancela o que estava sendo arrastado e guarda
+      // o ponto do mundo que fica preso entre os dedos.
+      if (dragRef.current) {
+        const held = simRef.current?.nodes.find((item) => item.id === dragRef.current?.id);
+        if (held) held.fixed = held.id === data?.center.id;
+        dragRef.current = null;
+      }
+      panRef.current = null;
+      ignoreClickRef.current = true;
+      cancelViewAnim();
+      const [p1, p2] = [...pointersRef.current.values()];
+      const midX = (p1.x + p2.x) / 2;
+      const midY = (p1.y + p2.y) / 2;
+      const canvas = canvasRef.current?.getBoundingClientRect();
+      const view = viewRef.current;
+      const mx = canvas ? (midX - canvas.left) * (sizeRef.current.w / Math.max(1, canvas.width)) : sizeRef.current.w / 2;
+      const my = canvas ? (midY - canvas.top) * (sizeRef.current.h / Math.max(1, canvas.height)) : sizeRef.current.h / 2;
+      pinchRef.current = {
+        dist: Math.max(1, Math.hypot(p1.x - p2.x, p1.y - p2.y)),
+        zoom: view.zoom,
+        panX: view.panX,
+        panY: view.panY,
+        worldX: (mx - sizeRef.current.w / 2 - view.panX) / view.zoom,
+        worldY: (my - sizeRef.current.h / 2 - view.panY) / view.zoom,
+      };
+      return;
+    }
     ignoreClickRef.current = false;
     lastDragStepRef.current = 0;
     cancelViewAnim();
@@ -1648,6 +1778,28 @@ export function MapView({ refreshKey, onOpen, focus, onFocusApplied }: MapViewPr
   };
 
   const handlePointerMove = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    if (pointersRef.current.has(event.pointerId)) {
+      pointersRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    }
+    if (pinchRef.current && pointersRef.current.size >= 2) {
+      const [p1, p2] = [...pointersRef.current.values()];
+      const dist = Math.max(1, Math.hypot(p1.x - p2.x, p1.y - p2.y));
+      const pinch = pinchRef.current;
+      const zoom = Math.max(0.35, Math.min(3.5, pinch.zoom * (dist / pinch.dist)));
+      const canvas = canvasRef.current?.getBoundingClientRect();
+      const midX = (p1.x + p2.x) / 2;
+      const midY = (p1.y + p2.y) / 2;
+      const mx = canvas ? (midX - canvas.left) * (sizeRef.current.w / Math.max(1, canvas.width)) : sizeRef.current.w / 2;
+      const my = canvas ? (midY - canvas.top) * (sizeRef.current.h / Math.max(1, canvas.height)) : sizeRef.current.h / 2;
+      const view = viewRef.current;
+      view.zoom = zoom;
+      // O ponto do mundo que estava entre os dedos continua entre eles.
+      view.panX = mx - sizeRef.current.w / 2 - pinch.worldX * zoom;
+      view.panY = my - sizeRef.current.h / 2 - pinch.worldY * zoom;
+      manualViewRef.current = true;
+      draw();
+      return;
+    }
     if (dragRef.current) {
       const node = simRef.current?.nodes.find((item) => item.id === dragRef.current?.id);
       if (node) {
@@ -1669,7 +1821,7 @@ export function MapView({ refreshKey, onOpen, focus, onFocusApplied }: MapViewPr
           const now = performance.now();
           if (now - lastDragStepRef.current >= 16) {
             lastDragStepRef.current = now;
-            simStep(sim);
+            simStepNear(sim, node.id);
             draw();
           }
         }
@@ -1693,6 +1845,8 @@ export function MapView({ refreshKey, onOpen, focus, onFocusApplied }: MapViewPr
   };
 
   const handlePointerUp = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    pointersRef.current.delete(event.pointerId);
+    if (pointersRef.current.size < 2) pinchRef.current = null;
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId);
     }
@@ -1717,7 +1871,7 @@ export function MapView({ refreshKey, onOpen, focus, onFocusApplied }: MapViewPr
             const view = viewRef.current;
             animateView(-node.x * view.zoom, -node.y * view.zoom, 650);
           }
-          startSimulation();
+          settleLocal(drag.id);
           return;
         }
       }

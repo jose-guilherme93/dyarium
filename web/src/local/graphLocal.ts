@@ -44,6 +44,8 @@ const NODE_LIMIT = 250;
 const NOTE_LIMIT = 100;
 const EDGE_LIMIT = 1500;
 const EDGES_PER_NODE = 12;
+/** Quantos nos o autor toca direto: os mais fortes. O resto chega pelos vizinhos. */
+const USER_HUBS = 8;
 /** O servidor le no maximo 20 mil pares de co-ocorrencia. */
 const MAX_PAIRS = 20_000;
 
@@ -331,7 +333,10 @@ export async function buildLocalGraph(options: LocalGraphOptions = {}): Promise<
   const kept = sorted.slice(0, NODE_LIMIT);
   const keptIds = new Set(kept.map((bucket) => bucket.id));
 
-  const edges: GraphEdge[] = kept.map((bucket) => ({
+  // O autor toca so os nos mais fortes; uma linha para cada bola virava uma
+  // estrela ilegivel e custava desenho. O resto chega por co-ocorrencia.
+  const hubs = kept.slice(0, Math.min(USER_HUBS, kept.length));
+  const edges: GraphEdge[] = hubs.map((bucket) => ({
     source: "user",
     target: bucket.id,
     kind: "relation",
@@ -355,6 +360,24 @@ export async function buildLocalGraph(options: LocalGraphOptions = {}): Promise<
     perNode.set(pair.a, left + 1);
     perNode.set(pair.b, right + 1);
     edges.push({ source: pair.a, target: pair.b, kind: "cooccurrence", weight: pair.weight });
+  }
+
+  // Nenhuma bola flutua: quem nao co-ocorreu pendura no hub mais forte.
+  if (hubs.length > 0) {
+    const linked = new Set<string>();
+    for (const edge of edges) {
+      linked.add(edge.source);
+      linked.add(edge.target);
+    }
+    for (const bucket of kept) {
+      if (linked.has(bucket.id)) continue;
+      edges.push({
+        source: hubs[0].id,
+        target: bucket.id,
+        kind: "cooccurrence",
+        weight: bucket.notes,
+      });
+    }
   }
 
   return {
