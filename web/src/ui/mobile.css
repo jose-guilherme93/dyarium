@@ -772,6 +772,7 @@
        workspace-stack e um stacking context (view-transition-name) e os "..."
        fixos da nota precisam pintar por cima desta barra. */
     align-items: stretch;
+    z-index: auto;
     padding: calc(env(safe-area-inset-top) + var(--dy-space-6)) var(--dy-space-12)
       var(--dy-space-4);
     background: var(--dy-surface-alt);
