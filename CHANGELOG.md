@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.24.4](https://github.com/jose-guilherme93/dyarium/compare/v0.24.3...v0.24.4) (2026-12-14)
+
+
+### Bug Fixes
+
+* anexo que chega depois do retrato aparece sem recarregar ([679ef3b](https://github.com/jose-guilherme93/dyarium/commit/679ef3bd3dcf383fa7f993e89d59a11bbbf7bc0a))
+* **web:** rele o cofre uma vez quando o anexo nao esta no manifest ([c45b746](https://github.com/jose-guilherme93/dyarium/commit/c45b74601567f5c8d840a7971df48e878c5fac5c))
+
 ## [0.24.3](https://github.com/jose-guilherme93/dyarium/compare/v0.24.2...v0.24.3) (2026-12-14)
 
 
