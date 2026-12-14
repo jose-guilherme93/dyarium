@@ -394,7 +394,7 @@ describe("NoteEditor apagar audio", () => {
     );
 
     fireEvent.click(await screen.findByLabelText("Opções do áudio"));
-    fireEvent.click(screen.getByText("Apagar áudio"));
+    fireEvent.click(await screen.findByText("Apagar áudio"));
     const dialogo = await screen.findByRole("dialog", { name: "Apagar áudio" });
     fireEvent.click(within(dialogo).getByRole("button", { name: "Apagar áudio" }));
 
@@ -431,7 +431,7 @@ describe("NoteEditor apagar audio", () => {
     );
 
     fireEvent.click(await screen.findByLabelText("Opções do áudio"));
-    fireEvent.click(screen.getByText("Apagar áudio"));
+    fireEvent.click(await screen.findByText("Apagar áudio"));
     const dialogo = await screen.findByRole("dialog", { name: "Apagar áudio" });
     fireEvent.click(within(dialogo).getByRole("button", { name: "Cancelar" }));
 

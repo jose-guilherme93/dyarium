@@ -99,23 +99,62 @@ async function abrirCofre(): Promise<{ root: VaultFolderLike; manifest: VaultMan
   return cofre;
 }
 
+/** Tipo do byte pelo nome do arquivo, para o anexo achado sem manifest. */
+function contentTypeFromName(name: string): string {
+  const ext = name.split(".").pop()?.toLowerCase() ?? "";
+  if (ext === "jpg" || ext === "jpeg") return "image/jpeg";
+  if (ext === "png") return "image/png";
+  if (ext === "webp") return "image/webp";
+  if (ext === "gif") return "image/gif";
+  if (ext === "m4a" || ext === "mp4") return "audio/mp4";
+  if (ext === "mp3") return "audio/mpeg";
+  if (ext === "wav") return "audio/wav";
+  if (ext === "ogg" || ext === "opus") return "audio/ogg";
+  if (ext === "aac") return "audio/aac";
+  if (ext === "webm") return "audio/webm";
+  return "application/octet-stream";
+}
+
+/**
+ * O manifest pode estar velho (outro aparelho subiu o anexo depois de o
+ * retrato ser lido). A pasta `attachments` ainda tem o arquivo com o id no
+ * nome, entao uma listagem resolve sem depender do manifest.
+ */
+async function anexoNaPasta(
+  root: VaultFolderLike,
+  id: string,
+): Promise<{ path: string; content_type: string } | null> {
+  try {
+    const pasta = await root.getDirectoryHandle?.("attachments", { create: false });
+    const nomes = pasta?.entries ? await pasta.entries() : [];
+    const nome = nomes.find((item) => item === id || item.startsWith(`${id}.`));
+    if (!nome) return null;
+    return { path: `attachments/${nome}`, content_type: contentTypeFromName(nome) };
+  } catch {
+    return null;
+  }
+}
+
 async function baixar(id: string, existente: StoredAttachment | undefined): Promise<void> {
   const atual = await abrirCofre();
   const entrada = atual.manifest?.files.find(
     (arquivo) => arquivo.kind === "attachment" && arquivo.id === id,
   );
-  const caminho = entrada?.path ?? existente?.vault_path ?? "";
-  if (!entrada || !caminho) {
-    throw new AttachmentMissing("o anexo nao esta no manifest do cofre");
+  let caminho = entrada?.path ?? existente?.vault_path ?? "";
+  let content_type =
+    entrada?.content_type ?? existente?.content_type ?? "application/octet-stream";
+  const entry_id = entrada?.entry_id ?? existente?.entry_id ?? "";
+  if (!caminho) {
+    const achado = await anexoNaPasta(atual.root, id);
+    if (!achado) throw new AttachmentMissing("o anexo nao esta no manifest do cofre");
+    caminho = achado.path;
+    content_type = achado.content_type;
   }
-  const content_type =
-    entrada.content_type ?? existente?.content_type ?? "application/octet-stream";
-  const entry_id = entrada.entry_id ?? existente?.entry_id ?? "";
   const chave = await vaultKeyFromCode(await ensureVaultCode());
   const bytes = await readVaultFile(atual.root, caminho, chave);
   // O anexo em claro carrega o sha do conteudo no manifest: um arquivo truncado
   // ou trocado no Drive vira erro isolado, nunca audio quebrado na nota.
-  if (entrada.sha256 && (await sha256Hex(bytes)) !== entrada.sha256) {
+  if (entrada?.sha256 && (await sha256Hex(bytes)) !== entrada.sha256) {
     throw new Error("anexo do cofre nao confere com o manifest");
   }
   await saveAttachmentBlob({
@@ -124,7 +163,7 @@ async function baixar(id: string, existente: StoredAttachment | undefined): Prom
     kind: "original",
     content_type,
     size_bytes: bytes.length,
-    created_at: entrada.updated_at ?? existente?.created_at ?? new Date().toISOString(),
+    created_at: entrada?.updated_at ?? existente?.created_at ?? new Date().toISOString(),
     vault_path: caminho,
     // Copia para um ArrayBuffer proprio: o BlobPart do TS recusa a visao
     // generica de Uint8Array.
@@ -178,6 +217,10 @@ export function ensureAttachment(id: string): Promise<void> {
 
 /** Nova tentativa explicita do anexo isolado (abrir de novo tambem tenta). */
 export function retryAttachment(id: string): Promise<void> {
+  // O cofre pode ter recebido o anexo desde a primeira leitura (sync do outro
+  // aparelho). Reler o manifest e a pasta e o que faz o botao "tentar de novo"
+  // enxergar o arquivo novo sem recarregar a pagina.
+  cofre = null;
   estados.delete(id);
   avisar();
   return ensureAttachment(id);

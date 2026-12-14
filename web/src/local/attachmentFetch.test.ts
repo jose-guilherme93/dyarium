@@ -122,6 +122,13 @@ function pastaEmMemoria(): VaultFolderLike & {
       async getDirectoryHandle(nome) {
         return pasta(completo(nome));
       },
+      async entries() {
+        const prefixo = caminho ? `${caminho}/` : "";
+        return [...arquivos.keys()]
+          .filter((chave) => chave.startsWith(prefixo))
+          .map((chave) => chave.slice(prefixo.length))
+          .filter((nome) => !nome.includes("/"));
+      },
     };
   };
   return { arquivos, leituras, ...pasta("") };
@@ -253,6 +260,34 @@ describe("anexo sob demanda", () => {
     expect(attachmentFetchState(id).status).toBe("error");
     expect(attachmentFetchState(id).reason).toMatch(/sessão/i);
     expect((idb.loja("attachments").get(id) as StoredAttachment).blob).toBeUndefined();
+  });
+
+  it("retry rele o cofre e acha na pasta o anexo que chegou depois", async () => {
+    const cofre = await cofreComAnexos([[6, 6, 6]]);
+    drive.root = cofre.pasta;
+    const [id] = cofre.anexos;
+    // Manifest velho, metadado sem caminho e arquivo ainda ausente: a primeira
+    // leitura falha. Depois o sync do outro aparelho entrega o arquivo na
+    // pasta, mas o manifest continua velho; o retry precisa achar pelo nome.
+    const manifestPath = "manifest.json";
+    const bruto = JSON.parse(decoder.decode(cofre.pasta.arquivos.get(manifestPath)!));
+    const caminho = (bruto.files as Array<{ id?: string; path: string }>).find(
+      (arquivo) => arquivo.id === id,
+    )!.path;
+    const bytes = cofre.pasta.arquivos.get(caminho)!;
+    bruto.files = bruto.files.filter((arquivo: { id?: string }) => arquivo.id !== id);
+    cofre.pasta.arquivos.set(manifestPath, encoder.encode(JSON.stringify(bruto)));
+    cofre.pasta.arquivos.delete(caminho);
+    idb.loja("attachments").delete(id);
+
+    await ensureAttachment(id);
+    expect(attachmentFetchState(id).status).toBe("error");
+
+    cofre.pasta.arquivos.set(caminho, bytes);
+    await retryAttachment(id);
+    const guardado = idb.loja("attachments").get(id) as StoredAttachment;
+    expect(guardado.blob).toBeInstanceOf(Blob);
+    expect(attachmentFetchState(id).status).toBe("idle");
   });
 
   it("tentar de novo depois da falha baixa o anexo", async () => {
