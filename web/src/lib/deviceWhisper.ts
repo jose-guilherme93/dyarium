@@ -55,9 +55,11 @@ export async function deviceWhisperPlan(modelId?: string): Promise<WhisperPlan> 
   const snapshot = await detectHardwareOnce();
   const { plan } = resolveWorkerPlan(snapshot);
   const constrained = constrainedWasm();
-  const requested = constrained ? undefined : modelById(modelId);
+  // A escolha do usuario vence mesmo sem isolamento: o modelo pode ate falhar
+  // ao alocar no WebView, mas oferecer so o tiny e pior para quem tem PC ou
+  // um aparelho com memoria. Sem escolha, o WebView cai no tiny.
   const model =
-    requested ??
+    modelById(modelId) ??
     (constrained ? modelById("whisper-tiny") : undefined) ??
     plan.whisper;
   return {

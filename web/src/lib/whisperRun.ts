@@ -95,20 +95,16 @@ function whisperById(id: string | undefined) {
 async function defaultPlan(modelId?: string): Promise<WhisperPlan> {
   const snapshot = await detectHardwareOnce();
   const { plan } = resolveWorkerPlan(snapshot);
-  if (constrainedWasm()) {
-    const tiny = whisperById("whisper-tiny");
-    return {
-      plan: tiny ? { ...plan, whisper: tiny } : plan,
-      allowGpu: false,
-      threads: 1,
-    };
-  }
+  const constrained = constrainedWasm();
+  // A escolha do usuario vence; sem escolha, o WebView sem isolamento cai no
+  // tiny, o unico que sempre aloca. Com isolamento, o perfil do hardware.
   const chosen = whisperById(modelId);
+  const model = chosen ?? (constrained ? whisperById("whisper-tiny") : undefined) ?? plan.whisper;
   return {
-    plan: chosen ? { ...plan, whisper: chosen } : plan,
-    allowGpu: allowGpuFor(snapshot, readBackend()),
+    plan: { ...plan, whisper: model },
+    allowGpu: constrained ? false : allowGpuFor(snapshot, readBackend()),
     // Sem contexto isolado o motor cai para uma thread; o numero reflete isso.
-    threads: effectiveThreads(readThreadMode(), snapshot.cpu.threads),
+    threads: constrained ? 1 : effectiveThreads(readThreadMode(), snapshot.cpu.threads),
   };
 }
 

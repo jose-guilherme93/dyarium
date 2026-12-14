@@ -104,30 +104,37 @@ describe("baixar o Whisper sem instancia", () => {
     expect(resolved.plan.whisper.id).toBe("whisper-base");
   });
 
-  it("no WebView sem isolamento a escolha cai no tiny", async () => {
+  it("sem isolamento a escolha ainda vence, com um fio e sem GPU", async () => {
     setIsolated(false);
     const resolved = await deviceWhisperPlan("whisper-base");
-    expect(resolved.plan.whisper.id).toBe("whisper-tiny");
+    expect(resolved.plan.whisper.id).toBe("whisper-base");
     expect(resolved.allowGpu).toBe(false);
+    expect(resolved.threads).toBe(1);
   });
 
-  it("o cofre local so oferece o tiny no WebView sem isolamento", () => {
+  it("o cofre local oferece o catalogo inteiro", () => {
     setIsolated(false);
     const modelos = localWhisperModels();
-    expect(modelos.map((m) => m.name)).toEqual(["whisper-tiny"]);
-    expect(modelos[0].downloaded).toBe(false);
+    expect(modelos.map((m) => m.name)).toEqual([
+      "whisper-tiny",
+      "whisper-base",
+      "whisper-small",
+      "whisper-large-v3-turbo",
+    ]);
+    expect(modelos.every((m) => !m.downloaded)).toBe(true);
   });
 
   it("o cofre local marca o modelo pronto depois do download", async () => {
     setIsolated(false);
     const { engine } = engineMock();
     await prepareDeviceWhisper({
-      planFactory: async () => ({ plan, allowGpu: false, threads: 1 }),
+      planFactory: async () => ({ plan: { ...plan, whisper: base }, allowGpu: false, threads: 1 }),
       engineFactory: () => engine,
       modelId: base.id,
     });
     const modelos = localWhisperModels();
-    expect(modelos[0]).toMatchObject({ name: "whisper-tiny", downloaded: true });
+    expect(modelos.find((m) => m.name === "whisper-tiny")).toMatchObject({ downloaded: false });
+    expect(modelos.find((m) => m.name === "whisper-base")).toMatchObject({ downloaded: true });
   });
 
   it("sem storage a marca nao derruba o download", async () => {

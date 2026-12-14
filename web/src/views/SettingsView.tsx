@@ -698,12 +698,12 @@ export function SettingsView({
             </div>
             {constrained ? (
               <div className="cfg-field">
-                <span className="cfg-name">WebView sem isolamento</span>
-                <span className="cfg-state">só o tiny aloca</span>
+                <span className="cfg-name">Sem isolamento</span>
+                <span className="cfg-state">1 fio · modelo grande pode não alocar</span>
                 <Why>
-                  Sem cross-origin isolation o wasm não abre a sessão de um modelo maior; o
-                  tiny é o único que carrega neste aparelho. No navegador com isolamento o
-                  catálogo inteiro aparece.
+                  O site do Cloudflare manda COOP/COEP e o aparelho fica isolado, com mais
+                  fios. Sem esse isolamento o runtime roda em um fio; modelos maiores podem
+                  falhar por memória, mas continuam disponíveis para download e teste.
                 </Why>
               </div>
             ) : null}
