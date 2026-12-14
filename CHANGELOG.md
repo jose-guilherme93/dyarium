@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.25.0](https://github.com/jose-guilherme93/dyarium/compare/v0.24.4...v0.25.0) (2026-12-14)
+
+
+### Features
+
+* **cloudflare:** runtime do ONNX servido pelo Worker do site ([8dfd334](https://github.com/jose-guilherme93/dyarium/commit/8dfd3347db724025fcc20b45f778ab58fa41315e))
+* transcricao no aparelho no site do Cloudflare (runtime em /ort) ([ffe4a69](https://github.com/jose-guilherme93/dyarium/commit/ffe4a69c2012bb3676c865a8e00c4bc73f0bc2e0))
+
 ## [0.24.4](https://github.com/jose-guilherme93/dyarium/compare/v0.24.3...v0.24.4) (2026-12-14)
 
 

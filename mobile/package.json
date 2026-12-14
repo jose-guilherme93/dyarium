@@ -1,7 +1,7 @@
 {
   "name": "dyarium-mobile",
   "main": "expo-router/entry",
-  "version": "0.24.4",
+  "version": "0.25.0",
   "private": true,
   "scripts": {
     "start": "expo start",
