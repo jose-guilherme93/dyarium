@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.26.1](https://github.com/jose-guilherme93/dyarium/compare/v0.26.0...v0.26.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* COOP/COEP nos headers dos assets ([d8227f1](https://github.com/jose-guilherme93/dyarium/commit/d8227f181e290192d03c9bc7f20182bdabe9158a))
+
 ## [0.26.0](https://github.com/jose-guilherme93/dyarium/compare/v0.25.0...v0.26.0) (2026-12-14)
 
 
