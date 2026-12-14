@@ -6,11 +6,15 @@ import { ToastProvider } from "./components/Toasts";
 import { connectLocal } from "./local/boot";
 import { initTelemetry, reportUnknownRoute } from "./lib/telemetry";
 import { installPreloadRecovery } from "./lib/preload";
+import { trackTextFields } from "./ui/keyboard";
 import { BRAND, iconHref } from "./lib/brand";
 import "./index.css";
 import "./ui/tokens.css";
 import "./ui/ui.css";
 import "./ui/motion.css";
+
+// O teclado do aparelho: fechar uma folha devolve o cursor ao campo em edicao.
+trackTextFields();
 
 const rootElement = document.getElementById("root");
 if (!rootElement) {

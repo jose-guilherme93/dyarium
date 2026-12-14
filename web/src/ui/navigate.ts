@@ -2,20 +2,32 @@ import { flushSync } from "react-dom";
 
 /**
  * Navegacao no ritmo do app: a tela nova entra da direita e a antiga sai para a
- * esquerda; ao voltar, o inverso. Usa a View Transitions API do Chromium (o
- * WebView do app tambem) e cai para a troca direta onde ela nao existe, como no
- * jsdom dos testes e em navegador antigo.
+ * esquerda; ao voltar, o inverso.
  *
- * `update` precisa ser a troca de estado que muda a tela; o React desenha
- * dentro do callback, antes de o navegador fotografar o novo estado.
+ * A animacao roda no proprio painel (uma transformacao CSS), nao na View
+ * Transitions. A API do navegador tira uma fotografia da tela inteira antes de
+ * animar: com uma lista longa isso custava centenas de milissegundos e a
+ * animacao so comecava depois — o app parecia travado antes de reagir. Uma
+ * transformacao no painel comeca no mesmo quadro e roda no compositor.
+ *
+ * `update` precisa ser a troca de estado que muda a tela.
  */
 export type NavDirection = "forward" | "back";
 
-interface StartableTransition {
-  startViewTransition?: Document["startViewTransition"];
-}
+/** Duracao da entrada; combina com `pane-in-*` em `App.css`. */
+const NAV_MS = 240;
 
-const NAV_ATTR = "nav";
+let lastKey: string | null = null;
+let clearTimer: number | null = null;
+
+/** Só para teste: esquece o destino anterior. */
+export function resetNavigationTiming(): void {
+  lastKey = null;
+  if (clearTimer !== null) {
+    window.clearTimeout(clearTimer);
+    clearTimer = null;
+  }
+}
 
 function prefersReducedMotion(): boolean {
   return (
@@ -25,32 +37,37 @@ function prefersReducedMotion(): boolean {
   );
 }
 
-export function navigate(direction: NavDirection, update: () => void): void {
-  if (typeof document === "undefined") {
+export function navigate(direction: NavDirection, update: () => void, key?: string): void {
+  if (key !== undefined && key === lastKey) {
+    // Mesma tela: o clique repetido nao reanima nada.
     update();
     return;
   }
-  const doc = document as Document & StartableTransition;
-  if (typeof doc.startViewTransition !== "function" || prefersReducedMotion()) {
+  if (key !== undefined) lastKey = key;
+
+  const pane =
+    typeof document === "undefined"
+      ? null
+      : document.querySelector<HTMLElement>("[data-nav-pane]");
+
+  if (typeof document === "undefined" || !pane || prefersReducedMotion()) {
     update();
     return;
   }
-  const root = doc.documentElement;
-  const anterior = root.dataset[NAV_ATTR];
-  root.dataset[NAV_ATTR] = direction;
-  try {
-    const transition = doc.startViewTransition(() => {
-      flushSync(update);
-    });
-    void transition.finished.finally(() => {
-      if (anterior === undefined) delete root.dataset[NAV_ATTR];
-      else root.dataset[NAV_ATTR] = anterior;
-    });
-  } catch {
-    // Uma transicao ja em curso nao pode ser interrompida; a troca de estado
-    // ainda precisa acontecer, so sem a animacao.
-    if (anterior === undefined) delete root.dataset[NAV_ATTR];
-    else root.dataset[NAV_ATTR] = anterior;
-    update();
-  }
+
+  // A troca de estado desenha antes da animacao comecar, para o primeiro quadro
+  // ja mostrar a tela nova entrando.
+  flushSync(update);
+
+  // Limpa e reaplica para a animacao reiniciar a cada navegacao (o navegador
+  // nao reinicia uma animacao cujo nome nao mudou).
+  delete pane.dataset.navIn;
+  void pane.offsetWidth;
+  pane.dataset.navIn = direction;
+
+  if (clearTimer !== null) window.clearTimeout(clearTimer);
+  clearTimer = window.setTimeout(() => {
+    delete pane.dataset.navIn;
+    clearTimer = null;
+  }, NAV_MS + 60);
 }

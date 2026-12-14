@@ -208,7 +208,7 @@ describe("App", () => {
       expect(within(barra).getByRole("button", { name: nome })).toBeInTheDocument();
     }
     const sidebar = screen.getByRole("complementary", { name: /Navegação principal/ });
-    for (const nome of ["Mapa", "Estatísticas", "Calendário"]) {
+    for (const nome of ["Mapa", "Números", "Agenda"]) {
       expect(within(sidebar).getAllByRole("button", { name: nome })[0]).toBeInTheDocument();
     }
 

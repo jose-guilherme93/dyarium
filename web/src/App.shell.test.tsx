@@ -66,7 +66,7 @@ describe("App casca nova", () => {
     }
     // As telas continuam na arvore, nao na barra.
     const sidebar = screen.getByRole("complementary", { name: /Navegação principal/ });
-    for (const nome of ["Mapa", "Estatísticas", "Calendário", "Configurações"]) {
+    for (const nome of ["Mapa", "Números", "Agenda", "Configurações"]) {
       expect(within(sidebar).getAllByRole("button", { name: nome })[0]).toBeInTheDocument();
     }
 
@@ -106,7 +106,7 @@ describe("App casca nova", () => {
     }
   });
 
-  it("o topo do celular nomeia a nota aberta e volta para a lista", async () => {
+  it("o topo do celular mostra o caderno da nota aberta e volta para a lista", async () => {
     await criarNota("Nota móvel");
     const originalWidth = window.innerWidth;
     Object.defineProperty(window, "innerWidth", { configurable: true, value: 700 });
@@ -118,7 +118,11 @@ describe("App casca nova", () => {
       fireEvent.click(await screen.findByRole("button", { name: "Abrir Nota móvel" }));
       await screen.findByLabelText("Título da nota");
 
-      expect(document.querySelector(".mbar-title")).toHaveTextContent("Nota móvel");
+      // A barra nomeia onde a nota mora, nao o titulo (o titulo ja esta no corpo).
+      const barra = document.querySelector(".mbar-title");
+      expect(barra).toBeInTheDocument();
+      expect(barra).not.toHaveTextContent("Nota móvel");
+      expect(barra?.textContent?.trim()).not.toBe("");
       // A barra do app nao repete o rotulo "Painel" da arvore.
       expect(screen.queryByRole("button", { name: "Painel" })).not.toBeInTheDocument();
 
@@ -221,7 +225,9 @@ describe("App casca nova", () => {
       expect(barra.querySelectorAll(".mbar-row")).toHaveLength(2);
       expect(within(barra).getByRole("button", { name: "Cadernos" })).toBeInTheDocument();
       expect(within(barra).getByRole("button", { name: "Filtros" })).toBeInTheDocument();
-      expect(within(barra).getByRole("button", { name: "Configurações" })).toBeInTheDocument();
+      // Nada de menu extra na barra: as telas ficam na folha do avatar.
+      expect(within(barra).queryByRole("button", { name: "Ir para" })).not.toBeInTheDocument();
+      expect(within(barra).queryByRole("button", { name: "Configurações" })).not.toBeInTheDocument();
     } finally {
       Object.defineProperty(window, "innerWidth", { configurable: true, value: original });
     }

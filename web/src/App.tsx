@@ -20,6 +20,8 @@ import { importEpubAsBook } from "./lib/epubImport";
 import { useDeferredUnmount } from "./ui/motion";
 import { Sheet, useNarrowScreen } from "./ui/Sheet";
 import { navigate } from "./ui/navigate";
+import { closeTopOverlay, installBackHandler } from "./ui/back";
+import { applyTheme, readStoredTheme, resolveTheme, storeTheme, SYSTEM_THEME_QUERY, type ThemeChoice } from "./ui/theme";
 
 /**
  * O laboratorio (inferencia no navegador) carrega o onnxruntime, cujo wasm
@@ -86,7 +88,7 @@ import { CalendarView } from "./views/CalendarView";
 import { SettingsView } from "./views/SettingsView";
 import { WritingView } from "./views/WritingView";
 import { BookView } from "./views/BookView";
-import type { ChapterKind, EntityKind, Entry, Notebook, ServerEvent } from "./types";
+import type { ChapterKind, EntityKind, Entry, Notebook, Segment, ServerEvent } from "./types";
 import { WorkspaceTree } from "./components/WorkspaceTree";
 import { RecordScreen } from "./components/RecordScreen";
 import { WorkspacePage, type WorkspaceScope } from "./views/WorkspacePage";
@@ -94,7 +96,7 @@ import { useWorkspaceIndex } from "./lib/useWorkspaceIndex";
 import "./App.css";
 import "./ui/mobile.css";
 
-type ViewId = "notes" | "map" | "calendar" | "writing" | "settings" | "vault" | "lab";
+type ViewId = "notes" | "audios" | "map" | "calendar" | "writing" | "settings" | "vault" | "lab";
 
 const ACTIVE_NOTEBOOK_KEY = "dyarium.notebook";
 
@@ -348,12 +350,13 @@ export function App() {
     view: "lista" | "tabela" | "quadro" | "calendario";
   }>({ count: 0, order: "recent", archived: false, tags: 0, view: "lista" });
   // Tema escolhido no telefone; null segue o sistema, como no desktop.
-  const [themeChoice, setThemeChoice] = useState<"light" | "dark" | "amoled" | null>(() => {
+  const [themeChoice, setThemeChoice] = useState<ThemeChoice | null>(readStoredTheme);
+  // Fosco (acrilico) nos submenus: ligado por padrao, com opcao de desligar.
+  const [acrylic, setAcrylic] = useState(() => {
     try {
-      const saved = localStorage.getItem("dyarium.theme");
-      return saved === "light" || saved === "dark" || saved === "amoled" ? saved : null;
+      return localStorage.getItem("dyarium.acrylic") !== "off";
     } catch {
-      return null;
+      return true;
     }
   });
   // A busca do workspace: um contador foca o campo da arvore sem depender de o
@@ -364,6 +367,14 @@ export function App() {
   const [helpOpen, setHelpOpen] = useState(false);
   const { mounted: helpMounted, closing: helpClosing } = useDeferredUnmount(helpOpen);
   const [captureOpen, setCaptureOpen] = useState(false);
+  /**
+   * Transcricao chegando em pedacos: o servidor publica `transcript.partial` a
+   * cada trecho, e o card da nota mostra as linhas enquanto sao produzidas.
+   */
+  const [liveTranscript, setLiveTranscript] = useState<{
+    entryId: string;
+    segments: Segment[];
+  } | null>(null);
   const [settingsTab, setSettingsTab] = useState<
     "transcricao" | "analise" | "projetos" | "autor" | "cofre" | "dados"
   >("analise");
@@ -393,19 +404,28 @@ export function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, [compact]);
 
-  // Tema explicito do telefone: `data-dy-theme` troca a paleta gerada. Fora do
-  // estreito o atributo sai, para o desktop continuar seguindo o sistema.
+  // Tema: a escolha (Claro, Escuro, Preto) vale em qualquer largura. Sem
+  // escolha, o tema segue o sistema e e re-resolvido quando ele muda.
+  useEffect(() => {
+    storeTheme(themeChoice);
+    const root = document.documentElement;
+    const sync = () => applyTheme(root, resolveTheme(themeChoice));
+    sync();
+    const media = typeof window.matchMedia === "function" ? window.matchMedia(SYSTEM_THEME_QUERY) : null;
+    media?.addEventListener?.("change", sync);
+    return () => media?.removeEventListener?.("change", sync);
+  }, [themeChoice]);
+
+  // Vidro fosco: `data-acrylic` liga/desliga no CSS, sem estilo solto.
   useEffect(() => {
     const root = document.documentElement;
-    if (compact && themeChoice) root.dataset.dyTheme = themeChoice;
-    else delete root.dataset.dyTheme;
+    root.dataset.acrylic = acrylic ? "on" : "off";
     try {
-      if (themeChoice) localStorage.setItem("dyarium.theme", themeChoice);
-      else localStorage.removeItem("dyarium.theme");
+      localStorage.setItem("dyarium.acrylic", acrylic ? "on" : "off");
     } catch {
-      // sem storage: a escolha vale so para esta sessao
+      // sem storage: vale para esta sessao
     }
-  }, [themeChoice, compact]);
+  }, [acrylic]);
 
   // A busca do telefone recebe o foco assim que a linha troca de papel.
   useEffect(() => {
@@ -539,6 +559,26 @@ export function App() {
       switch (event.name) {
         // Revisao por janela: so a nota aberta precisa recarregar. O feed de
         // atividades nao muda aqui (a passada ainda nao terminou).
+        case "transcript.partial": {
+          if (!id) break;
+          setLiveTranscript((current) => {
+            const base = current && current.entryId === id ? current.segments : [];
+            const text = String(event.data.text ?? "").trim();
+            if (text === "") return current;
+            return {
+              entryId: id,
+              segments: [
+                ...base,
+                {
+                  start_ms: Number(event.data.start_ms ?? 0),
+                  end_ms: Number(event.data.end_ms ?? 0),
+                  text,
+                },
+              ],
+            };
+          });
+          break;
+        }
         case "transcript.revised":
           if (id && id === openEntryRef.current) {
             setNoteRefreshKey((key) => key + 1);
@@ -546,6 +586,14 @@ export function App() {
           break;
         case "entry.status":
         case "transcript.ready":
+          if (id) {
+            setLiveTranscript((current) => (current?.entryId === id ? null : current));
+          }
+          bumpRefresh();
+          if (id && id === openEntryRef.current) {
+            setNoteRefreshKey((key) => key + 1);
+          }
+          break;
         case "analysis.ready":
         case "entry.failed":
         case "model.download":
@@ -581,7 +629,7 @@ export function App() {
           delete next[id];
           return next;
         });
-        notify(reason, "error");
+        // A falha nao vira toast: a lista marca a nota e o detalhe abre com ela.
       } else if (event.name === "entry.status") {
         const status = String(event.data.status ?? "");
         if (status === "ready" || status === "transcribed" || status === "failed") {
@@ -1009,6 +1057,13 @@ export function App() {
     };
   }, [atualizarAbas, tabsState.tabs.length, refreshKey]);
 
+  /**
+   * Gancho do voltar do Android, registrado uma vez antes de qualquer retorno
+   * antecipado (regra dos hooks). A funcao que decide e trocada mais abaixo.
+   */
+  const backRef = useRef<() => boolean>(() => false);
+  useEffect(() => installBackHandler(() => backRef.current()), []);
+
   if (setupRequired) {
     return (
       <SetupGate
@@ -1251,9 +1306,11 @@ export function App() {
       setTagPage(null);
       setOpenEntryId(id);
       lastOpenEntryRef.current = id;
-      setView("notes");
+      // Abrir pela lista de audios volta para a lista de audios, nao para as
+      // notas: o escopo de origem manda.
+      setView((atual) => (atual === "audios" ? "audios" : "notes"));
       closeDrawer();
-    });
+    }, `note:${id}`);
   };
 
   /**
@@ -1305,6 +1362,20 @@ export function App() {
     });
   };
 
+
+  // Voltar do Android: fecha o que esta por cima antes de deixar o app sair.
+  backRef.current = () => {
+    if (closeTopOverlay()) return true;
+    if (openEntryRef.current) {
+      closeNoteTab(openEntryRef.current);
+      return true;
+    }
+    if (view !== "notes") {
+      setView("notes");
+      return true;
+    }
+    return false;
+  };
 
   const selectNotebook = (id: string) => {
     navigate("back", () => {
@@ -1694,7 +1765,11 @@ export function App() {
   // laboratorio trazem o proprio voltar.
   const onMobileBack = () => {
     if (openEntryId !== null) {
+      // Voltar da nota fecha a nota e devolve a lista DE ONDE ELA VEIO: o
+      // caderno escolhido, a tag, os audios ou os recentes.
       if (isBook || isMcp) navigate("back", () => setOpenEntryId(null));
+      else if (view === "audios" || tagPage || activeNotebookId !== ALL_NOTEBOOKS)
+        navigate("back", () => setOpenEntryId(null));
       else openRecents();
     } else goBack();
   };
@@ -1751,7 +1826,10 @@ export function App() {
 
   // Escopo da pagina de workspace: tag, recentes ou o caderno aberto. Livro e
   // projetos continuam nas superficies proprias (BookView/ProjectsView).
-  const workspaceScope: WorkspaceScope = tagPage
+  const workspaceScope: WorkspaceScope =
+    view === "audios"
+      ? { kind: "audios" }
+      : tagPage
     ? { kind: "tag", tag: tagPage }
     : activeNotebook && activeNotebook.kind !== "book" && activeNotebook.kind !== "mcp"
       ? { kind: "notebook", notebook: activeNotebook }
@@ -1771,14 +1849,25 @@ export function App() {
     openTab?.title?.trim() ||
     workspaceIndex.entries.find((entry) => entry.id === openEntryId)?.title?.trim() ||
     "Nota";
+  // Caderno da nota aberta: a barra mostra onde a nota mora, nao o titulo.
+  const openNotebookName = (() => {
+    const entry = workspaceIndex.entries.find((item) => item.id === openEntryId);
+    const id = entry?.notebook_id || activeNotebookId;
+    return (
+      notebooks.find((notebook) => notebook.id === id)?.name ??
+      (id === ALL_NOTEBOOKS ? "Recentes" : "Notas ao acaso")
+    );
+  })();
   // A barra do celular nomeia a tela atual: a nota aberta (ou o capitulo), a
   // pagina de tag e, sem nada aberto, o caderno/Recentes. Antes, ler uma nota
   // continuava mostrando "Recentes" no topo.
   const mobileTitle =
-    view === "map"
+    view === "audios"
+      ? "Áudios"
+      : view === "map"
       ? "Mapa"
       : view === "calendar"
-        ? "Calendário"
+        ? "Agenda"
         : view === "writing"
           ? "Números"
           : view === "settings"
@@ -1917,24 +2006,36 @@ export function App() {
       )}
       <PulseBoot />
       {compact &&
-      (view === "notes" || view === "map" || view === "calendar" || view === "writing") ? (
+      (view === "notes" ||
+        view === "audios" ||
+        view === "map" ||
+        view === "calendar" ||
+        view === "writing") ? (
         <header className={notesHome ? "mobile-bar mobile-bar--home" : "mobile-bar"} aria-label="Barra do app">
           <div className="mbar-row">
-            {view !== "notes" ? (
-              <span className="mbar-title">{mobileTitle}</span>
-            ) : openEntryId || isBook || isMcp ? (
+            {openEntryId || isBook || isMcp ? (
               <button
                 type="button"
                 className="mbar-ib"
-                onClick={() => {
-                  if (openEntryId) onMobileBack();
-                  else openRecents();
-                }}
+                onClick={() => onMobileBack()}
                 aria-label="Voltar"
                 title="Voltar"
               >
                 <Icon name="back" size={18} />
               </button>
+            ) : view !== "notes" ? (
+              <>
+                <button
+                  type="button"
+                  className="mbar-ib"
+                  onClick={() => goBack()}
+                  aria-label="Voltar"
+                  title="Voltar"
+                >
+                  <Icon name="back" size={18} />
+                </button>
+                <span className="mbar-title">{mobileTitle}</span>
+              </>
             ) : mobileSearchOpen ? null : (
               <button
                 type="button"
@@ -1973,7 +2074,7 @@ export function App() {
                 </button>
               </div>
             ) : openEntryId ? (
-              <span className="mbar-title">{openTitle}</span>
+              <span className="mbar-title">{openNotebookName}</span>
             ) : isBook || isMcp ? (
               <span className="mbar-title">{mobileTitle}</span>
             ) : null}
@@ -1981,6 +2082,33 @@ export function App() {
           </div>
           {notesHome ? (
             <div className="mbar-row mbar-row--acts">
+              <button
+                type="button"
+                className={view === ("map" as ViewId) ? "mbar-ib mbar-ib--on" : "mbar-ib"}
+                onClick={() => openView("map")}
+                aria-label="Mapa"
+                title="Mapa"
+              >
+                <Icon name="network" size={18} />
+              </button>
+              <button
+                type="button"
+                className={view === ("calendar" as ViewId) ? "mbar-ib mbar-ib--on" : "mbar-ib"}
+                onClick={() => openView("calendar")}
+                aria-label="Agenda"
+                title="Agenda"
+              >
+                <Icon name="calendar" size={18} />
+              </button>
+              <button
+                type="button"
+                className={view === ("writing" as ViewId) ? "mbar-ib mbar-ib--on" : "mbar-ib"}
+                onClick={() => openView("writing")}
+                aria-label="Números"
+                title="Números"
+              >
+                <Icon name="chart" size={18} />
+              </button>
               <button
                 type="button"
                 className={mobileFilterActive ? "mbar-ib mbar-ib--on" : "mbar-ib"}
@@ -2017,15 +2145,6 @@ export function App() {
                   openNote(id);
                 }}
               />
-              <button
-                type="button"
-                className="mbar-ib"
-                onClick={() => openView("settings")}
-                aria-label="Configurações"
-                title="Configurações"
-              >
-                <Icon name="gear" size={16} />
-              </button>
               <span className="mbar-spacer" />
               <button
                 type="button"
@@ -2045,56 +2164,6 @@ export function App() {
             </div>
           ) : null}
         </header>
-      ) : null}
-      {compact && view !== "settings" && view !== "vault" && view !== "lab" && !openEntryId && !isBook && !isMcp ? (
-        <nav className="mobile-tabs" aria-label="Navegação principal">
-          <button
-            type="button"
-            className={view === "notes" ? "mobile-tab mobile-tab--on" : "mobile-tab"}
-            onClick={openRecents}
-            aria-current={view === "notes" ? "page" : undefined}
-          >
-            <Icon name="clock" size={22} />
-            <span>Recentes</span>
-          </button>
-          <button
-            type="button"
-            className={view === "map" ? "mobile-tab mobile-tab--on" : "mobile-tab"}
-            onClick={() => openView("map")}
-            aria-current={view === "map" ? "page" : undefined}
-          >
-            <Icon name="network" size={22} />
-            <span>Mapa</span>
-          </button>
-          <button
-            type="button"
-            className={view === "calendar" ? "mobile-tab mobile-tab--on" : "mobile-tab"}
-            onClick={() => openView("calendar")}
-            aria-current={view === "calendar" ? "page" : undefined}
-          >
-            <Icon name="calendar" size={22} />
-            <span>Agenda</span>
-          </button>
-          <button
-            type="button"
-            className={view === "writing" ? "mobile-tab mobile-tab--on" : "mobile-tab"}
-            onClick={() => openView("writing")}
-            aria-current={view === "writing" ? "page" : undefined}
-          >
-            <Icon name="chart" size={22} />
-            <span>Números</span>
-          </button>
-          <button
-            type="button"
-            className="mobile-tab"
-            onClick={() => setMobileSheet("more")}
-            aria-label="Mais"
-            aria-haspopup="dialog"
-          >
-            <Icon name="more" size={22} />
-            <span>Mais</span>
-          </button>
-        </nav>
       ) : null}
       {compact && notesHome ? (
         <div className="capture-dock" role="group" aria-label="Nova captura">
@@ -2304,7 +2373,7 @@ export function App() {
               onOpenSettings={() => setBookDialog({ notebook: activeNotebook })}
               panelSignal={chapterPanelKey}
             />
-          ) : view === "notes" ? (
+          ) : view === "notes" || view === "audios" ? (
             <div className="notes-shell">
               <div
                 className={
@@ -2356,6 +2425,11 @@ export function App() {
                     refreshKey={noteRefreshKey}
                     failureReason={failures[openEntryId]}
                     progress={entryProgress[openEntryId]}
+                    liveSegments={
+                      liveTranscript?.entryId === openEntryId
+                        ? liveTranscript.segments
+                        : undefined
+                    }
                     onChanged={refresh}
                     onDeleted={() => {
                       // A nota que foi apagada leva a aba dela; a vizinha assume
@@ -2508,6 +2582,19 @@ export function App() {
             <span className="m-sheet-title">Cadernos</span>
             <span className="m-sheet-sub">{workspaceIndex.entries.length}</span>
           </div>
+          <button
+            type="button"
+            className={view === "audios" ? "m-row m-row--on" : "m-row"}
+            onClick={() => {
+              setMobileSheet(null);
+              openView("audios");
+            }}
+          >
+            <Icon name="mic" size={16} />
+            <span className="m-row-label">Áudios</span>
+            <span className="m-row-value">{workspaceIndex.entries.filter((e) => (e.duration_seconds ?? 0) > 0).length}</span>
+            {view === "audios" ? <Icon name="check" size={16} /> : null}
+          </button>
           <button
             type="button"
             className={activeNotebookId === ALL_NOTEBOOKS && !tagPage ? "m-row m-row--on" : "m-row"}
@@ -2761,6 +2848,16 @@ export function App() {
           <button
             type="button"
             className="m-row"
+            onClick={() => setMobileSheet("more")}
+          >
+            <Icon name="tree" size={16} />
+            <span className="m-row-label">Biblioteca</span>
+            <span className="m-row-value">{noteNotebooks.length}</span>
+            <Icon name="chevron" size={14} />
+          </button>
+          <button
+            type="button"
+            className="m-row"
             onClick={() => {
               setMobileSheet(null);
               openView("vault");
@@ -2813,6 +2910,18 @@ export function App() {
                   {label}
                 </button>
               ))}
+            </span>
+          </div>
+          <div className="m-row">
+            <Icon name="theme" size={16} />
+            <span className="m-row-label">Fundo fosco</span>
+            <span className="m-seg" role="group" aria-label="Fundo fosco">
+              <button type="button" aria-pressed={acrylic} onClick={() => setAcrylic(true)}>
+                Sim
+              </button>
+              <button type="button" aria-pressed={!acrylic} onClick={() => setAcrylic(false)}>
+                Não
+              </button>
             </span>
           </div>
           <div className="m-sheet-label">Dados</div>

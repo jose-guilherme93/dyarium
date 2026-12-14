@@ -239,3 +239,39 @@
 .dy-dev.dy-dev {
   color: var(--dy-dev);
 }
+
+/* ==========================================================================
+   Seta de voltar e X de fechar: um desenho so, redondo, sem borda. O traco
+   grosso e o halo de pressao sao o feedback; nada de caixa em volta.
+   ========================================================================== */
+
+.dy-nav {
+  display: inline-grid;
+  place-items: center;
+  width: var(--dy-row-touch);
+  height: var(--dy-row-touch);
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--dy-text);
+  cursor: pointer;
+  transition:
+    background var(--dy-motion-fast) var(--dy-motion-ease),
+    box-shadow var(--dy-motion-fast) var(--dy-motion-ease);
+}
+
+.dy-nav svg {
+  stroke-width: 2.4;
+}
+
+.dy-nav:active {
+  background: color-mix(in srgb, var(--dy-text) 8%, transparent);
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--dy-text) 10%, transparent);
+}
+
+.dy-nav:focus-visible {
+  outline: var(--dy-focus-width) solid var(--dy-primary);
+  outline-offset: var(--dy-focus-offset);
+}

@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { restoreFocus } from "../ui/keyboard";
 
 /**
  * Prende o foco dentro de um dialogo enquanto ele esta aberto: o foco entra no
@@ -50,7 +51,7 @@ export function useDialogFocus<T extends HTMLElement>(onClose: () => void) {
     node.addEventListener("keydown", onKeyDown);
     return () => {
       node.removeEventListener("keydown", onKeyDown);
-      previous?.focus?.();
+      restoreFocus(previous);
     };
   }, []);
 
