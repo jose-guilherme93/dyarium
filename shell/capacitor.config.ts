@@ -1,30 +1,34 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
-// O endereco do servidor NAO fica no repositorio (regra dura: sem dominio/IP
-// real). Ele entra por variavel de ambiente no build: DYARIUM_URL.
-//
-//   DYARIUM_URL=https://<host>.ts.net:8445 pnpm cap sync android
-//
-// Sem a variavel, o app carrega o placeholder local em www/ (nunca deve ir
-// para producao nesse estado).
-const url = process.env.DYARIUM_URL;
+// O bundle web e empacotado nos assets do APK (web/dist) e abre offline.
+// DYARIUM_URL entra no build so para a origem publicada/App Link (login do
+// Google e retorno), nunca como `server.url` remoto: sem internet o WebView
+// precisa carregar o app local, nao uma pagina de erro do navegador.
+const url = (process.env.DYARIUM_URL ?? '').trim();
+let hostname: string | undefined;
+if (url) {
+  try {
+    const parsed = new URL(url);
+    // Sem porta explicita: usa o mesmo host como origem local para preservar
+    // OPFS/localStorage/OAuth da instalacao anterior. Com porta, o WebView
+    // fica no padrao (localhost) e o web usa VITE_APP_ORIGIN para o OAuth.
+    if (!parsed.port) hostname = parsed.hostname;
+  } catch {
+    // DYARIUM_URL invalida: o build.sh ja recusa antes de chegar aqui.
+  }
+}
 
 const config: CapacitorConfig = {
   appId: 'com.dyarium.shell',
   appName: 'dyarium',
-  webDir: 'www',
+  webDir: '../web/dist',
   // Fundo do WebView antes da primeira pintura (claro). No escuro a janela
   // nativa vem de res/values-night (tema AppTheme), nao deste valor unico.
   backgroundColor: '#eceee9',
-  ...(url
-    ? {
-        server: {
-          url,
-          cleartext: url.startsWith('http://'),
-          androidScheme: 'https',
-        },
-      }
-    : {}),
+  server: {
+    androidScheme: 'https',
+    ...(hostname ? { hostname } : {}),
+  },
   android: {
     allowMixedContent: false,
   },

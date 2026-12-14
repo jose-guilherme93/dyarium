@@ -65,10 +65,19 @@ case "$PROFILE" in
   *) die "PROFILE deve ser debug ou release" ;;
 esac
 
-say "perfil $PROFILE, destino $DYARIUM_URL"
+DYARIUM_APP_ORIGIN="$(printf '%s' "$DYARIUM_URL" | sed -E 's#(https?://[^/]+).*#\1#')"
+export VITE_APP_ORIGIN="$DYARIUM_APP_ORIGIN"
+
+say "perfil $PROFILE, origem $DYARIUM_APP_ORIGIN"
 export ROOT TASK
 
-# Grava o server.url no capacitor.config.json dos assets do Android.
+# O bundle web inteiro entra nos assets do APK: o app funciona offline sem
+# carregar o site remoto. O web build le web/.env.production (client id do
+# Google/Worker) e recebe a origem publicada para o redirect do OAuth.
+( cd "$ROOT/../web" && NODE_OPTIONS="--max-old-space-size=1024" pnpm build )
+
+# Copia web/dist para android/app/src/main/assets/public e atualiza o
+# capacitor.config.json sem server.url remoto.
 ( cd "$ROOT" && pnpm exec cap sync android )
 
 build() {

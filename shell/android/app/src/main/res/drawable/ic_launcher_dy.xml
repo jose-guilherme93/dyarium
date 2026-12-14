@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Logo do Dyarium para o icone adaptativo (dentro da zona segura). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="32"
+    android:viewportHeight="32">
+    <group
+        android:translateX="3.52"
+        android:translateY="3.52"
+        android:scaleX="0.78"
+        android:scaleY="0.78">
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M8,3.5 H24 Q27,3.5 27,6.5 V25.5 Q27,28.5 24,28.5 H8 Q5,28.5 5,25.5 V6.5 Q5,3.5 8,3.5 Z"
+            android:strokeColor="@color/dy_primary"
+            android:strokeLineCap="square"
+            android:strokeLineJoin="miter"
+            android:strokeWidth="3" />
+        <group
+            android:translateX="9.337"
+            android:translateY="23"
+            android:scaleX="0.010417"
+            android:scaleY="-0.010417">
+            <path
+                android:fillColor="@color/dy_primary"
+                android:pathData="M151.00 0.00L151.00 1440.00L656.00 1440.00Q1041.00 1440.00 1219.00 1251.00Q1397.00 1062.00 1397.00 727.00Q1397.00 363.00 1202.00 181.50Q1007.00 0.00 647.00 0.00ZM410.00 217.00L620.00 217.00Q1122.00 217.00 1122.00 720.00Q1122.00 955.00 1005.00 1089.00Q888.00 1223.00 629.00 1223.00L410.00 1223.00Z" />
+        </group>
+    </group>
+</vector>

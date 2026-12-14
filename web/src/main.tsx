@@ -8,6 +8,7 @@ import { initTelemetry, reportUnknownRoute } from "./lib/telemetry";
 import { installPreloadRecovery } from "./lib/preload";
 import { trackTextFields } from "./ui/keyboard";
 import { BRAND, iconHref } from "./lib/brand";
+import { isNativeApp } from "./lib/platform";
 import "./index.css";
 import "./ui/tokens.css";
 import "./ui/ui.css";
@@ -59,9 +60,11 @@ createRoot(rootElement).render(
   </ToastProvider>,
 );
 
-// Register the shell service worker in production so the app opens offline.
-if (import.meta.env.PROD && "serviceWorker" in navigator) {
+// Register the shell service worker in production so the site opens offline.
+// No APK os assets ja estao empacotados localmente; registrar SW ali nao
+// acrescenta nada e pode falhar no servidor local do Capacitor.
+if (import.meta.env.PROD && "serviceWorker" in navigator && !isNativeApp()) {
   window.addEventListener("load", () => {
-    void navigator.serviceWorker.register("/sw.js");
+    void navigator.serviceWorker.register("/sw.js").catch(() => undefined);
   });
 }

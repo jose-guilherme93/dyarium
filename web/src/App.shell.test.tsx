@@ -171,6 +171,49 @@ describe("App casca nova", () => {
     expect(within(reaberto).getByText("Caderno")).toBeInTheDocument();
   });
 
+  it("voltar do Android desempilha nota e tela ate a home e so entao sai", async () => {
+    await criarNota("Nota pilha");
+    await abrirApp();
+    fireEvent.click(await screen.findByRole("button", { name: "Abrir Nota pilha" }));
+    await screen.findByLabelText("Título da nota");
+
+    const sidebar = screen.getByRole("complementary", { name: /Navegação principal/ });
+    fireEvent.click(within(sidebar).getAllByRole("button", { name: "Mapa" })[0]);
+    await waitFor(() =>
+      expect(screen.queryByLabelText("Título da nota")).not.toBeInTheDocument(),
+    );
+
+    const voltar = () => (window as unknown as { __dyariumBack?: () => boolean }).__dyariumBack?.();
+
+    // Mapa -> nota -> lista -> home: cada back volta uma sessao anterior.
+    expect(voltar()).toBe(true);
+    await waitFor(() => expect(screen.getByLabelText("Título da nota")).toBeInTheDocument());
+    expect(voltar()).toBe(true);
+    await waitFor(() =>
+      expect(screen.queryByLabelText("Título da nota")).not.toBeInTheDocument(),
+    );
+    expect(voltar()).toBe(false);
+  });
+
+  it("o app nativo abre direto no cofre local com notas e logo de abertura", async () => {
+    const { Capacitor } = await import("@capacitor/core");
+    const nativo = vi.spyOn(Capacitor, "isNativePlatform").mockReturnValue(true);
+    try {
+      await criarNota("Nota offline");
+      localStorage.removeItem("dyarium.token");
+      render(<App />);
+
+      expect(document.querySelector(".boot-splash")).not.toBeNull();
+      expect(await screen.findByRole("button", { name: "Abrir Nota offline" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /Continuar offline/ })).not.toBeInTheDocument();
+      await waitFor(() => expect(document.querySelector(".boot-splash")).toBeNull(), {
+        timeout: 1500,
+      });
+    } finally {
+      nativo.mockRestore();
+    }
+  });
+
   it("Ctrl+K foca a busca da sidebar", async () => {
     await abrirApp();
 

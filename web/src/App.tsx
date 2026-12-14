@@ -21,6 +21,9 @@ import { useDeferredUnmount } from "./ui/motion";
 import { Sheet, useNarrowScreen } from "./ui/Sheet";
 import { navigate } from "./ui/navigate";
 import { closeTopOverlay, installBackHandler } from "./ui/back";
+import { isNativeApp } from "./lib/platform";
+import { requestBackgroundSync, startBackgroundSync } from "./local/syncService";
+import { BootSplash } from "./components/BootSplash";
 import { applyTheme, readStoredTheme, resolveTheme, storeTheme, SYSTEM_THEME_QUERY, type ThemeChoice } from "./ui/theme";
 
 /**
@@ -98,6 +101,31 @@ import "./ui/mobile.css";
 
 type ViewId = "notes" | "audios" | "map" | "calendar" | "writing" | "settings" | "vault" | "lab";
 
+/** Uma tela do historico interno do app (voltar do Android/telefone). */
+interface NavSnapshot {
+  view: ViewId;
+  openEntryId: string | null;
+  activeNotebookId: string;
+  tagPage: string | null;
+  returnView: ViewId | null;
+  tabs: TabsState;
+  pjNode: ProjectsNode;
+}
+
+function sameNav(a: NavSnapshot, b: NavSnapshot): boolean {
+  return (
+    a.view === b.view &&
+    a.openEntryId === b.openEntryId &&
+    a.activeNotebookId === b.activeNotebookId &&
+    a.tagPage === b.tagPage &&
+    a.returnView === b.returnView &&
+    a.pjNode === b.pjNode &&
+    a.tabs.activeId === b.tabs.activeId &&
+    a.tabs.tabs.length === b.tabs.tabs.length &&
+    a.tabs.tabs.every((tab, index) => tab.id === b.tabs.tabs[index]?.id)
+  );
+}
+
 const ACTIVE_NOTEBOOK_KEY = "dyarium.notebook";
 
 /** O "pronto" fica na tela antes de o app entrar, como no prototipo. */
@@ -133,12 +161,18 @@ export function App() {
    * define a variavel.
    */
   const localOnly = import.meta.env.VITE_LOCAL_ONLY === "1";
-  const [token, setTokenState] = useState(() => (localOnly ? "" : getToken()));
+  /** APK Capacitor: cofre local e Drive, sem servidor Go nem token. */
+  const nativeApp = isNativeApp();
+  const skipServer = localOnly || nativeApp;
+  const abasIniciais = nativeApp ? EMPTY_TABS : readTabs();
+  const [token, setTokenState] = useState(() => (skipServer ? "" : getToken()));
   const [authError, setAuthError] = useState("");
   const [checkingToken, setCheckingToken] = useState(false);
   const [setupRequired, setSetupRequired] = useState(false);
   /** A instancia respondeu em /setup/state? Sem servidor, o app usa o cofre local. */
   const [serverChecked, setServerChecked] = useState(false);
+  /** Splash do APK: sai depois que o cofre local respondeu. */
+  const [bootDone, setBootDone] = useState(!nativeApp);
   // Primeira visita ao site: a tela de apresentacao decide onde o cofre mora.
   const [onboarded, setOnboarded] = useState(() => {
     try {
@@ -204,7 +238,7 @@ export function App() {
    */
   const [entered, setEntered] = useState(
     () =>
-      localOnly ||
+      skipServer ||
       driveSessionState() === "connected" ||
       readOfflineMode() ||
       // Conta lembrada com perfil em cache: o app abre no cofre local sem
@@ -213,6 +247,9 @@ export function App() {
   );
   const [accountLocked, setAccountLocked] = useState(
     () =>
+      // No APK o cofre local abre sempre; a conta Google e renovada atras sem
+      // travar a tela. No site, a trava evita mostrar cache como app.
+      !nativeApp &&
       driveMarked() &&
       driveSessionState() !== "connected" &&
       // Perfil em cache = conta lembrada; nao trava, nao abre janela sozinho.
@@ -271,12 +308,14 @@ export function App() {
   // layout de desktop espremido.
   const narrow = useNarrowScreen();
   const compact = narrow;
+  // No APK o boot cai sempre na tela inicial com as notas; no site a aba
+  // restaurada continua reabrindo a ultima nota.
   const [openEntryId, setOpenEntryId] = useState<string | null>(
-    () => readTabs().activeId,
+    () => (nativeApp ? null : abasIniciais.activeId),
   );
   // Abas das notas comuns. O estado vive num ref junto com o React para as
   // acoes encadeadas (abrir, fechar, apagar) verem sempre o valor mais novo.
-  const [tabsState, setTabsState] = useState<TabsState>(() => readTabs());
+  const [tabsState, setTabsState] = useState<TabsState>(() => abasIniciais);
   const tabsRef = useRef<TabsState>(tabsState);
   /** Ids que vieram do localStorage: so eles podem ser descartados na lista. */
   const tabsIniciais = useRef<string[]>(tabsState.tabs.map((tab) => tab.id));
@@ -359,6 +398,12 @@ export function App() {
       return true;
     }
   });
+  useEffect(() => {
+    if (!nativeApp || bootDone || !serverChecked) return undefined;
+    const timer = window.setTimeout(() => setBootDone(true), 450);
+    return () => window.clearTimeout(timer);
+  }, [nativeApp, bootDone, serverChecked]);
+
   // A busca do workspace: um contador foca o campo da arvore sem depender de o
   // menu estar aberto, pelo mesmo atalho de antes (Ctrl/Cmd+K).
   const [focusSearchKey, setFocusSearchKey] = useState(0);
@@ -482,6 +527,60 @@ export function App() {
   useEffect(() => {
     setPjNode({ kind: "all" });
   }, [activeNotebookId]);
+
+  // Historico interno: cada tela/nota aberta empilha a anterior; o voltar do
+  // Android e a seta do telefone desempilham ate a tela inicial. Sem isto o
+  // botao do sistema encerrava o app com uma nota aberta.
+  const navStateRef = useRef<NavSnapshot>({
+    view,
+    openEntryId,
+    activeNotebookId,
+    tagPage,
+    returnView,
+    tabs: tabsState,
+    pjNode,
+  });
+  navStateRef.current = {
+    view,
+    openEntryId,
+    activeNotebookId,
+    tagPage,
+    returnView,
+    tabs: tabsState,
+    pjNode,
+  };
+  const navStackRef = useRef<NavSnapshot[]>([]);
+
+  const recordNav = useCallback(() => {
+    const current = navStateRef.current;
+    const stack = navStackRef.current;
+    const last = stack[stack.length - 1];
+    if (last && sameNav(last, current)) return;
+    stack.push(current);
+    if (stack.length > 50) stack.shift();
+  }, []);
+
+  const applyNavSnapshot = useCallback(
+    (snapshot: NavSnapshot) => {
+      setTagPage(snapshot.tagPage);
+      setReturnView(snapshot.returnView);
+      setActiveNotebookId(snapshot.activeNotebookId);
+      writeActiveNotebook(snapshot.activeNotebookId);
+      setPjNode(snapshot.pjNode);
+      atualizarAbas(() => snapshot.tabs);
+      setOpenEntryId(snapshot.openEntryId);
+      setView(snapshot.view);
+    },
+    [atualizarAbas],
+  );
+
+  /** Pop do historico com animacao de voltar; false quando nao havia nada. */
+  const popNav = useCallback((): boolean => {
+    const previous = navStackRef.current.pop();
+    if (!previous) return false;
+    navigate("back", () => applyNavSnapshot(previous));
+    return true;
+  }, [applyNavSnapshot]);
   // /lab e uma pagina de verdade: recarregar a aba continua no processamento,
   // e o endereco fica estavel para deixar a aba aberta no PC.
   useEffect(() => {
@@ -534,6 +633,36 @@ export function App() {
     setRefreshKey((key) => key + 1);
     setNoteRefreshKey((key) => key + 1);
   };
+
+  // Servico de sincronizacao em segundo plano: empurra mudancas locais e puxa
+  // atualizacoes do Drive/pasta sem travar a tela. O APK chama os ganchos
+  // __dyariumOnResume/__dyariumOnPause pelo MainActivity.
+  useEffect(() => {
+    const parar = startBackgroundSync({
+      onApplied: () => {
+        setRefreshKey((key) => key + 1);
+        setNoteRefreshKey((key) => key + 1);
+      },
+    });
+    const host = window as unknown as {
+      __dyariumOnResume?: () => void;
+      __dyariumOnPause?: () => void;
+    };
+    const onResume = () => {
+      requestBackgroundSync("resume");
+    };
+    const onPause = () => {
+      requestBackgroundSync("local");
+      void runVaultSync().catch(() => undefined);
+    };
+    host.__dyariumOnResume = onResume;
+    host.__dyariumOnPause = onPause;
+    return () => {
+      parar();
+      if (host.__dyariumOnResume === onResume) delete host.__dyariumOnResume;
+      if (host.__dyariumOnPause === onPause) delete host.__dyariumOnPause;
+    };
+  }, []);
 
   // A importacao do servidor roda fora do dialogo. Quando a tarefa termina —
   // com resultado ou com erro, porque notas podem ter entrado antes de falhar —
@@ -659,9 +788,9 @@ export function App() {
   // O primeiro acesso e publico: sem token, a instancia ainda nao foi
   // reivindicada. Falha de rede cai no portao de token normal.
   useEffect(() => {
-    if (localOnly) {
-      // Dev sem servidor: a resposta ja e conhecida e o portao do token nao
-      // pode esconder o cofre do navegador.
+    if (skipServer) {
+      // Dev sem servidor ou APK: a resposta ja e conhecida e o portao do token
+      // nao pode esconder o cofre local.
       setServerChecked(true);
       return;
     }
@@ -682,7 +811,7 @@ export function App() {
     return () => {
       active = false;
     };
-  }, [localOnly]);
+  }, [skipServer]);
 
   // Cofre em pasta: grava o pendente ao abrir e ao fechar a aba. O alvo e o
   // Drive quando ha sessao viva; sem sessao, cai na pasta lembrada. Enquanto a
@@ -871,7 +1000,7 @@ export function App() {
   // wrong; validate it on load and fall back to the gate. A network failure
   // keeps the token so the app can still be used offline with cached data.
   useEffect(() => {
-    if (localOnly) return;
+    if (skipServer) return;
     const stored = getToken();
     if (!stored) {
       return;
@@ -891,7 +1020,7 @@ export function App() {
     return () => {
       active = false;
     };
-  }, [localOnly]);
+  }, [skipServer]);
 
   // Cadernos: espelho do servidor. A selecao fica no navegador; se o caderno
   // sumiu, cai no padrao.
@@ -1081,7 +1210,7 @@ export function App() {
 
   // Servidor sem token pede o token; site estatico abre o cofre local.
   if (!serverChecked) {
-    return null;
+    return nativeApp ? <BootSplash done={false} /> : null;
   }
 
   const finishOnboarding = () => {
@@ -1301,6 +1430,7 @@ export function App() {
    * se havia abas, elas fecham e a nota escolhida fica sozinha no editor.
    */
   const openNote = (id: string) => {
+    recordNav();
     navigate("forward", () => {
       if (tabsRef.current.tabs.length > 0) atualizarAbas(() => EMPTY_TABS);
       setTagPage(null);
@@ -1319,6 +1449,7 @@ export function App() {
    * entra no fim (ou so e ativada, se ja for aba).
    */
   const openNoteInNewTab = (id: string, title = "") => {
+    recordNav();
     navigate("forward", () => {
       atualizarAbas((atual) =>
         openInNewTab(atual, id, title, openEntryRef.current ?? lastOpenEntryRef.current),
@@ -1334,6 +1465,7 @@ export function App() {
   const selectNoteTab = (id: string) => {
     // Trocar de aba e uma navegacao lateral: a nova nota entra da direita,
     // como abrir uma nota; fechar devolve pela esquerda.
+    recordNav();
     navigate("forward", () => {
       atualizarAbas((atual) => activateTab(atual, id));
       setTagPage(null);
@@ -1363,21 +1495,27 @@ export function App() {
   };
 
 
-  // Voltar do Android: fecha o que esta por cima antes de deixar o app sair.
+  // Voltar do Android/telefone: fecha overlay, depois desempilha o historico
+  // ate a tela inicial. Nada de sair do app com nota ou tela aberta.
   backRef.current = () => {
     if (closeTopOverlay()) return true;
-    if (openEntryRef.current) {
-      closeNoteTab(openEntryRef.current);
-      return true;
-    }
-    if (view !== "notes") {
-      setView("notes");
+    if (popNav()) return true;
+    const current = navStateRef.current;
+    if (current.openEntryId || current.view !== "notes" || current.tagPage) {
+      navigate("back", () => {
+        setTagPage(null);
+        setReturnView(null);
+        setOpenEntryId(null);
+        setView("notes");
+        if (current.view === "audios") atualizarAbas(() => EMPTY_TABS);
+      });
       return true;
     }
     return false;
   };
 
   const selectNotebook = (id: string) => {
+    recordNav();
     navigate("back", () => {
       setActiveNotebookId(id);
       writeActiveNotebook(id);
@@ -1390,6 +1528,7 @@ export function App() {
 
   /** Recentes: a biblioteca inteira, sem caderno escolhido. */
   const openRecents = () => {
+    recordNav();
     navigate("back", () => {
       setActiveNotebookId(ALL_NOTEBOOKS);
       writeActiveNotebook(ALL_NOTEBOOKS);
@@ -1402,6 +1541,7 @@ export function App() {
 
   /** Pagina de tag: todas as notas com ela, no mesmo corpo do caderno. */
   const openTag = (name: string) => {
+    recordNav();
     navigate("back", () => {
       setTagPage(name);
       setOpenEntryId(null);
@@ -1412,6 +1552,7 @@ export function App() {
 
   /** Abre um capitulo dentro do livro: o livro vira o escopo do main. */
   const openBookChapter = (bookId: string, chapterId: string) => {
+    recordNav();
     navigate("forward", () => {
       setActiveNotebookId(bookId);
       writeActiveNotebook(bookId);
@@ -1456,6 +1597,7 @@ export function App() {
     try {
       const created = await api.createEntry("Sem título", null, activeNotebook.id, kind);
       setBookChapters((current) => orderedChapters([...current, created]));
+      recordNav();
       navigate("forward", () => {
         setOpenEntryId(created.id);
         setView("notes");
@@ -1733,6 +1875,7 @@ export function App() {
   const openView = (id: ViewId) => {
     // Entrar pelo menu abre a tela no estado padrao; um foco vindo de uma nota
     // so vale para a abertura imediata do mapa.
+    recordNav();
     navigate("forward", () => {
       setEntityFocus(null);
       setReturnView(view === id ? null : view);
@@ -1744,6 +1887,7 @@ export function App() {
 
   /** Configuracoes ja na secao da lixeira (a antiga entrada "Lixeira"). */
   const openTrash = () => {
+    recordNav();
     navigate("forward", () => {
       setEntityFocus(null);
       setReturnView(view === "settings" ? returnView : view);
@@ -1753,6 +1897,7 @@ export function App() {
     });
   };
   const goBack = () => {
+    if (popNav()) return;
     navigate("back", () => {
       const target = returnView ?? "notes";
       setReturnView(null);
@@ -1760,18 +1905,9 @@ export function App() {
     });
   };
 
-  // Voltar no telefone: nota comum volta para a lista; capitulo volta para o
-  // livro/projeto; uma tela empurrada volta para a anterior. Config, cofre e
-  // laboratorio trazem o proprio voltar.
+  // Voltar no telefone: mesmo caminho do botao do Android.
   const onMobileBack = () => {
-    if (openEntryId !== null) {
-      // Voltar da nota fecha a nota e devolve a lista DE ONDE ELA VEIO: o
-      // caderno escolhido, a tag, os audios ou os recentes.
-      if (isBook || isMcp) navigate("back", () => setOpenEntryId(null));
-      else if (view === "audios" || tagPage || activeNotebookId !== ALL_NOTEBOOKS)
-        navigate("back", () => setOpenEntryId(null));
-      else openRecents();
-    } else goBack();
+    backRef.current();
   };
 
   // A barra de abas so vale com duas ou mais, e so na superficie de notas
@@ -1998,7 +2134,8 @@ export function App() {
   );
 
   return (
-    <div className={`app app--workspace${navOpen ? "" : " app--collapsed"}`}>
+    <div className={`app app--workspace${navOpen ? "" : " app--collapsed"}`} data-nav-pane>
+      {nativeApp && <BootSplash done={bootDone} />}
       {WorkerKeepAlive && (
         <Suspense fallback={null}>
           <WorkerKeepAlive />
@@ -2364,7 +2501,9 @@ export function App() {
               loading={bookChaptersLoading}
               activeChapterId={openEntryId}
               onOpenChapter={(id) => openBookChapter(activeNotebook.id, id)}
-              onCloseChapter={() => navigate("back", () => setOpenEntryId(null))}
+              onCloseChapter={() => {
+                if (!popNav()) navigate("back", () => setOpenEntryId(null));
+              }}
               onCloseBook={() => selectNotebook(ALL_NOTEBOOKS)}
               onCreateChapter={(kind) => void createBookChapter(kind)}
               onCreateChapterAfter={(id) => void createBookChapterAfter(id)}
@@ -2399,7 +2538,9 @@ export function App() {
                     <button
                       type="button"
                       className="pjx-back dy-label"
-                      onClick={() => navigate("back", () => setOpenEntryId(null))}
+                      onClick={() => {
+                        if (!popNav()) navigate("back", () => setOpenEntryId(null));
+                      }}
                       aria-label="Voltar para projetos"
                       title="Projetos"
                     >
@@ -2439,8 +2580,12 @@ export function App() {
                       refresh();
                     }}
                     onOpenEntity={(kind, name, edit) => {
-                      setEntityFocus({ kind, name, edit });
-                      setView("map");
+                      recordNav();
+                      navigate("forward", () => {
+                        setEntityFocus({ kind, name, edit });
+                        setReturnView(view);
+                        setView("map");
+                      });
                     }}
                     onOpenEntry={(id) => openNote(id)}
                     onOpenMap={() => openView("map")}
@@ -2459,6 +2604,7 @@ export function App() {
                       node={pjNode}
                       onSelectNode={setPjNode}
                       onOpenEntry={(id) => {
+                        recordNav();
                         navigate("forward", () => {
                           setView("notes");
                           setOpenEntryId(id);
@@ -2930,6 +3076,7 @@ export function App() {
             className="m-row"
             onClick={() => {
               setMobileSheet(null);
+              recordNav();
               navigate("forward", () => {
                 setEntityFocus(null);
                 setReturnView(view === "settings" ? returnView : view);

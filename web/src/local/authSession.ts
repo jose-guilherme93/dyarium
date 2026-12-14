@@ -82,7 +82,13 @@ async function desafio(verifier: string): Promise<string> {
 }
 
 function redirectUri(): string {
-  return `${window.location.origin}/`;
+  // No APK o bundle roda na origem local, mas o Google devolve para a origem
+  // publicada do site (App Link confere e entrega de volta ao app). O build do
+  // shell injeta VITE_APP_ORIGIN com o endereco do site; no navegador comum e
+  // a propria origem da pagina.
+  const configurada = (import.meta.env.VITE_APP_ORIGIN as string | undefined)?.trim();
+  const origem = (configurada || window.location.origin).replace(/\/+$/, "");
+  return `${origem}/`;
 }
 
 /** Ha um retorno do Google nesta URL? Usado para nao sincronizar antes da troca. */
