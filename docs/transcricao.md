@@ -115,12 +115,18 @@ O cliente Android atual (`shell/`) e um WebView do dashboard. Ali o Whisper roda
 propria aba, com `@huggingface/transformers` em WebAssembly e o runtime do ONNX servido
 pelo binario Go em `/ort`.
 
-- **Build**: o runtime so entra no build self-hosted. `deploy/Dockerfile` define
-  `VITE_ORT=1`, que emite `dist/ort` e mantem o `onnxruntime-web` no bundle do worker. O
-  build publicado no Cloudflare continua sem ele, porque o wasm passa do limite de 25 MiB
-  por asset; nesse site a transcricao segue pelo provedor.
-- **Capacidade**: `deviceTranscriptionAvailable()` so e verdadeiro com `VITE_ORT=1`,
-  `WebAssembly` e `Worker`. Sem isso o botao nao promete um motor que nao existe.
+- **Build**: o `onnxruntime-web` vai empacotado nos dois builds (o glue JS e pequeno). No
+  build self-hosted, `deploy/Dockerfile` define `VITE_ORT=1` e emite os wasm em `dist/ort`,
+  servidos pelo binario Go. No Cloudflare o wasm nao cabe como asset (26 MiB contra o limite
+  de 25 MiB): o Worker do site serve `/ort/*` a partir de um release do runtime
+  (`ort-1.31.0-dev-20260914`), com `Content-Type` correto (`application/wasm` e
+  `text/javascript`), `Cache-Control` de um ano e Cache API na borda. O service worker do
+  site guarda `/ort` no aparelho, entao depois do primeiro download a transcricao funciona
+  offline.
+- **Capacidade**: `deviceTranscriptionAvailable()` depende de `WebAssembly` e `Worker`, nao
+  de `VITE_ORT`: o runtime chega de `/ort` no servidor Go ou no Worker. O modelo continua
+  sendo baixado no aparelho (Hugging Face para o cache do transformers.js), como o dono
+  pediu; nada de transcricao roda no servidor por causa disso.
 - **Modelo**: o WebView do Android nao entrega `crossOriginIsolated`, e o wasm do ONNX
   sem isolamento recusa a sessao do modelo maior ("failed to allocate a buffer"). Nesse
   ambiente o perfil desce para o `whisper-tiny`; no navegador com isolamento (dashboard

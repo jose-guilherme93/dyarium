@@ -10,15 +10,21 @@
   //   Build command:  corepack enable && cd web && pnpm install --frozen-lockfile && pnpm build
   //   Deploy command: npx wrangler deploy
   "name": "dyarium",
+  "main": "./worker/site.ts",
   "compatibility_date": "2026-11-13",
   "observability": {
     "enabled": true
   },
   "assets": {
     "directory": "./web/dist",
-    // Qualquer rota que nao seja arquivo cai no shell do SPA.
+    // O Worker chama `env.ASSETS.fetch`; o fallback do SPA e feito por ele.
+    "binding": "ASSETS",
     "not_found_handling": "single-page-application"
   },
+  // A API continua no Worker separado; o site encaminha /api e /healthz.
+  "services": [
+    { "binding": "API", "service": "dyarium-api" }
+  ],
   // Habilita `npx wrangler preview`, usado pelo build da branch `develop` para
   // publicar a previa em develop.preview.josetilabs.com. O bloco pode ficar
   // vazio: assets e compatibilidade continuam no topo.

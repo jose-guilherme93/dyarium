@@ -180,14 +180,11 @@ afterEach(() => {
 });
 
 describe("disponibilidade do motor no aparelho", () => {
-  it("so existe com o runtime do ONNX no build, wasm e Worker", () => {
+  it("independe do build: o runtime vem de /ort no servidor", () => {
     vi.stubEnv("VITE_ORT", "");
-    expect(deviceTranscriptionAvailable()).toBe(false);
+    expect(deviceTranscriptionAvailable()).toBe(true);
 
     vi.stubEnv("VITE_ORT", "0");
-    expect(deviceTranscriptionAvailable()).toBe(false);
-
-    vi.stubEnv("VITE_ORT", "1");
     expect(deviceTranscriptionAvailable()).toBe(true);
   });
 
