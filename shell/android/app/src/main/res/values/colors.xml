@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Paleta clara oficial de docs/design/tokens.json. O tema escuro vive em
+     values-night/colors.xml (mesmos nomes). -->
+<resources>
+    <color name="dy_surface">#eceee9</color>
+    <color name="dy_surface_alt">#e3e6e0</color>
+    <color name="dy_line">#d2d6cf</color>
+    <color name="dy_text">#232622</color>
+    <color name="dy_primary">#3f5a4e</color>
+    <color name="dy_on_primary">#fbfaf7</color>
+</resources>

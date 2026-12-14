@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Paleta escura oficial de docs/design/tokens.json. O amoled (#000000) nao e
+     expressavel por recurso de tema; o escuro e o fallback. -->
+<resources>
+    <color name="dy_surface">#171a18</color>
+    <color name="dy_surface_alt">#1f2320</color>
+    <color name="dy_line">#2f3431</color>
+    <color name="dy_text">#e4e8e3</color>
+    <color name="dy_primary">#7fd3a8</color>
+    <color name="dy_on_primary">#07120c</color>
+</resources>

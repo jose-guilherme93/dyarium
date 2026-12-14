@@ -215,7 +215,7 @@ public class RecordingService extends Service {
         Notification notification = new Notification.Builder(this, CHANNEL_ID)
                 .setContentTitle("Gravando")
                 .setContentText("dyarium esta gravando o audio")
-                .setSmallIcon(getApplicationInfo().icon)
+                .setSmallIcon(R.drawable.ic_stat_dyarium)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .build();

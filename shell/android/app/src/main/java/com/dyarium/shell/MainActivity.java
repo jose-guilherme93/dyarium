@@ -75,6 +75,28 @@ public class MainActivity extends BridgeActivity {
         webView.loadUrl(url);
     }
 
+    /**
+     * Voltar do Android: o web decide antes de a atividade fechar. Com folha,
+     * menu ou nota abertos, `window.__dyariumBack()` fecha o que esta por cima
+     * e responde true; sem nada para fechar, responde false e o app sai.
+     */
+    @Override
+    public void onBackPressed() {
+        WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+        if (webView == null) {
+            super.onBackPressed();
+            return;
+        }
+        webView.evaluateJavascript(
+            "(function(){try{return window.__dyariumBack ? window.__dyariumBack() : false}catch(e){return false}})()",
+            value -> {
+                if (!"true".equals(value)) {
+                    // Super qualificado: dentro da lambda, `super` e o da lambda.
+                    MainActivity.super.onBackPressed();
+                }
+            });
+    }
+
     @Override
     public void onResume() {
         super.onResume();
