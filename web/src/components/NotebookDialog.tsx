@@ -53,7 +53,6 @@ export function NotebookDialog({
           <span>Nome</span>
           <input
             value={name}
-            autoFocus
             maxLength={80}
             onChange={(event) => setName(event.target.value)}
             onKeyDown={(event) => {

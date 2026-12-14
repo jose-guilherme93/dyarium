@@ -238,7 +238,6 @@ export function AdminView() {
               onKeyDown={(e) => {
                 if (e.key === "Enter") entrar();
               }}
-              autoFocus
             />
             <button type="button" className="cfg-btn cfg-btn--solid" onClick={entrar}>
               Entrar

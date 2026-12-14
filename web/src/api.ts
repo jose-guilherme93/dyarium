@@ -12,6 +12,7 @@ import * as localProvider from "./local/providerTranscribe";
 import * as localAnalyze from "./local/analyze";
 import { shrinkImage } from "./lib/image";
 import { setOffline } from "./lib/offline";
+import { isNativeApp } from "./lib/platform";
 import { buildWebSnapshot, recordingFromEntry, webDeviceId, type EntryWithText } from "./lib/metrics";
 import { listRecordings } from "../../mobile/src/core/repo";
 import type {
@@ -974,6 +975,9 @@ const remoteApi = {
  */
 export function isLocalMode(): boolean {
   if (import.meta.env.VITE_LOCAL_ONLY === "1") return true;
+  // O APK e local-first sempre, mesmo que um token de servidor de um build
+  // antigo tenha ficado no armazenamento da mesma origem.
+  if (isNativeApp()) return true;
   return !getToken();
 }
 

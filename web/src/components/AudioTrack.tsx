@@ -552,7 +552,6 @@ export function AudioTrack({
                       {editing !== null && editing.index === index && (
                         <div className="transcript-edit-box">
                           <textarea
-                            autoFocus
                             value={editing.value}
                             aria-label="Editar trecho da transcrição"
                             onChange={(event) =>

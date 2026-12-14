@@ -1200,3 +1200,21 @@ Livro e caderno de projetos abrem na própria superfície, sem aba.
 **App.** O cabecalho da home tem duas linhas: o caderno (nome inteiro) e, abaixo, as seis
 acoes mais o avatar no canto. O FAB de nova nota e o circulo de 44 previsto no sistema; o
 perfil segue a mesma linguagem do menu do web e a linha destrutiva so aparece quando ha conta.
+
+**Shell Capacitor offline-first (14/12).** O APK (`shell/`) empacota o build web
+(`web/dist`) nos assets e carrega o app localmente; nao existe `server.url` remoto.
+`DYARIUM_URL` entra no build so para a origem do OAuth/App Link, e o retorno do login
+reaplica a query na URL local do WebView. No APK o cofre e sempre local-first (sem token de
+servidor Go), a abertura mostra o logo do Dyarium sobre a superficie do tema e cai direto na
+tela inicial com as notas; a conta Google e renovada e sincronizada atras, sem travar a
+tela. O historico interno de telas (pilha de snapshots de view/nota/caderno/abas) e o mesmo
+para o botao/seta de voltar e para o back do Android: cada toque volta a sessao anterior ate
+a home; overlay fecha antes, teclado aberto fecha antes de navegar, e so a home libera a
+saida do app. A navegacao usa View Transitions (com fallback por transformacao no painel):
+abrir empurra a tela atual para a esquerda e a nova entra da direita; voltar faz o inverso.
+O teclado virtual so abre em campo de texto tocado pela pessoa: fechar folha/dialogo devolve
+foco ao gatilho (botao), nunca a um campo usado antes, e inputs nao recebem `autoFocus`.
+`syncService.ts` roda em segundo plano (online/visivel/resume/periodico local, 5 min) com
+fila unica e backoff, empurra mudancas locais e puxa o Drive por assinatura de metadados
+(`key.txt`/`state.enc`/`backup.enc`/`manifest.json`), atualizando a lista quando aplica
+retrato remoto; `folderSync` nao martela a rede offline e espera o evento `online`.

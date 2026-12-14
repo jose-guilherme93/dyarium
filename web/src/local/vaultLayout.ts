@@ -50,6 +50,8 @@ export interface VaultFolderLike extends FolderLike {
    * ler a pasta sem depender do `manifest.json`.
    */
   entries?(): Promise<string[]>;
+  /** Metadados leves de um arquivo direto (modifiedTime/size), sem baixar bytes. */
+  stat?(name: string): Promise<{ modifiedTime: string; size: number } | null>;
 }
 
 export interface VaultFileEntry {

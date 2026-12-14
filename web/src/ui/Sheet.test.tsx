@@ -73,6 +73,25 @@ describe("Sheet", () => {
     trigger.remove();
   });
 
+  it("nao foca campo de texto ao abrir: teclado so com gesto no input", () => {
+    const trigger = document.createElement("button");
+    trigger.textContent = "abrir";
+    document.body.appendChild(trigger);
+    trigger.focus();
+
+    render(
+      <Sheet open label="Busca" onClose={() => undefined}>
+        <input aria-label="Buscar" />
+        <button type="button">Confirmar</button>
+      </Sheet>,
+    );
+
+    expect(screen.getByLabelText("Buscar")).not.toHaveFocus();
+    expect(screen.getByRole("button", { name: "Confirmar" })).toHaveFocus();
+
+    trigger.remove();
+  });
+
   it("Escape e toque no veu fecham; toque dentro nao", () => {
     const onClose = vi.fn();
     render(

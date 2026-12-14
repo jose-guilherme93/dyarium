@@ -42,4 +42,33 @@ describe("navegacao", () => {
     navigate("forward", update, "view:calendar");
     expect(update).toHaveBeenCalledTimes(1);
   });
+
+  it("usa View Transitions quando existe e limpa a direcao no fim", async () => {
+    const update = vi.fn();
+    const fim: { resolver: (() => void) | null } = { resolver: null };
+    Object.defineProperty(document, "startViewTransition", {
+      configurable: true,
+      value: (cb: () => void) => {
+        cb();
+        return {
+          finished: new Promise<void>((resolve) => {
+            fim.resolver = resolve;
+          }),
+        };
+      },
+    });
+    try {
+      navigate("forward", update, "view:map");
+      expect(update).toHaveBeenCalledTimes(1);
+      expect(document.documentElement.dataset.dyNav).toBe("forward");
+      // Fallback nao roda junto com o View Transition.
+      expect(pane.dataset.navIn).toBeUndefined();
+      fim.resolver?.();
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(document.documentElement.dataset.dyNav).toBeUndefined();
+    } finally {
+      Reflect.deleteProperty(document, "startViewTransition");
+    }
+  });
 });

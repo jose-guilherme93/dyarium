@@ -3,10 +3,13 @@ package com.dyarium.shell;
 import android.Manifest;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.view.inputmethod.InputMethodManager;
 import android.webkit.WebView;
 
+import androidx.activity.OnBackPressedCallback;
 import androidx.core.app.ActivityCompat;
 
 import com.getcapacitor.BridgeActivity;
@@ -41,6 +44,14 @@ public class MainActivity extends BridgeActivity {
             }
         }
 
+        // O dispatcher cobre o back classico e o preditivo do Android 13+.
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                voltarNativo();
+            }
+        });
+
         // Retorno do login que chegou antes do bridge existir (app fechado).
         handleAuthReturn(getIntent());
     }
@@ -72,29 +83,88 @@ public class MainActivity extends BridgeActivity {
         if (webView == null) return;
         // O intent-filter so deixa entrar link do host do servidor (regra 3 do
         // manifesto); nao precisamos revalidar aqui.
-        webView.loadUrl(url);
+        //
+        // O app carrega o bundle LOCAL. Carregar a URL remota aqui traria o
+        // site (ou uma pagina de erro offline); em vez disso, reaplicamos o
+        // codigo/estado do retorno na origem local, que le e troca no Worker.
+        String local = null;
+        if (getBridge() != null && getBridge().getAppUrl() != null) {
+            Uri base = Uri.parse(getBridge().getAppUrl());
+            Uri.Builder builder = base.buildUpon().clearQuery();
+            Uri recebida = Uri.parse(url);
+            if (recebida.getEncodedQuery() != null) {
+                builder.encodedQuery(recebida.getEncodedQuery());
+            }
+            if (recebida.getEncodedFragment() != null) {
+                builder.encodedFragment(recebida.getEncodedFragment());
+            }
+            local = builder.build().toString();
+        }
+        webView.loadUrl(local != null ? local : url);
+    }
+
+    /** Teclado virtual visivel? */
+    private boolean tecladoAberto() {
+        WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+        if (webView == null) return false;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            try {
+                android.view.WindowInsets insets = webView.getRootWindowInsets();
+                // O insets e a fonte confiavel do IME: `isAcceptingText` continua
+                // true depois que o teclado fecha enquanto o campo segue focado.
+                return insets != null && insets.isVisible(android.view.WindowInsets.Type.ime());
+            } catch (Exception ignored) {
+                return false;
+            }
+        }
+        InputMethodManager imm =
+            (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+        return imm != null && imm.isAcceptingText();
+    }
+
+    private void fecharTeclado() {
+        WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+        InputMethodManager imm =
+            (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+        if (webView != null && imm != null) {
+            imm.hideSoftInputFromWindow(webView.getWindowToken(), 0);
+            webView.clearFocus();
+            webView.evaluateJavascript(
+                "(function(){try{if(document.activeElement&&document.activeElement.blur)document.activeElement.blur()}catch(e){}})()",
+                null);
+        }
     }
 
     /**
-     * Voltar do Android: o web decide antes de a atividade fechar. Com folha,
-     * menu ou nota abertos, `window.__dyariumBack()` fecha o que esta por cima
-     * e responde true; sem nada para fechar, responde false e o app sai.
+     * Voltar do Android: com teclado aberto, fecha o teclado primeiro. Depois
+     * o web decide: folha, menu, nota ou tela anterior fecham e respondem true;
+     * so na tela inicial responde false e o app sai.
      */
-    @Override
-    public void onBackPressed() {
+    private void voltarNativo() {
+        if (tecladoAberto()) {
+            fecharTeclado();
+            return;
+        }
         WebView webView = getBridge() != null ? getBridge().getWebView() : null;
         if (webView == null) {
-            super.onBackPressed();
+            finish();
             return;
         }
         webView.evaluateJavascript(
             "(function(){try{return window.__dyariumBack ? window.__dyariumBack() : false}catch(e){return false}})()",
             value -> {
                 if (!"true".equals(value)) {
-                    // Super qualificado: dentro da lambda, `super` e o da lambda.
-                    MainActivity.super.onBackPressed();
+                    finish();
                 }
             });
+    }
+
+    private void avisarWeb(String funcao) {
+        WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+        if (webView == null) return;
+        webView.evaluateJavascript(
+            "(function(){try{window." + funcao + "&&window." + funcao + "()}catch(e){}})()",
+            null);
     }
 
     @Override
@@ -103,5 +173,12 @@ public class MainActivity extends BridgeActivity {
         // Check de auto-update ao retomar: 15 min de throttle; a primeira
         // execucao passa. O usuario instala uma vez, depois so notifica no app.
         DyariumUpdater.onResumeCheck(this);
+        avisarWeb("__dyariumOnResume");
+    }
+
+    @Override
+    public void onPause() {
+        super.onPause();
+        avisarWeb("__dyariumOnPause");
     }
 }

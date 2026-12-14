@@ -1,10 +1,10 @@
 /**
  * Teclado virtual do aparelho.
  *
- * Abrir uma folha ou um menu tira o foco do campo em edicao, e no telefone o
- * teclado fecha junto. Quando a folha fecha, o foco voltava para o gatilho (um
- * botao), entao o teclado nao voltava: a pessoa tinha de tocar o texto de novo.
- * Aqui lembramos o ultimo campo em edicao e devolvemos o cursor a ele.
+ * Regra do app: o teclado so aparece quando a pessoa toca num campo de texto.
+ * Fechar folha, menu ou dialogo nao pode devolver o cursor a um campo usado
+ * antes — isso abria o teclado sem gesto no input. Aqui fica apenas o
+ * reconhecimento de campo de texto e a devolucao de foco ao proprio gatilho.
  */
 
 /** Tipos de `input` que aceitam texto (e abrem teclado). */
@@ -33,47 +33,26 @@ export function isTextField(element: Element | null): boolean {
   return false;
 }
 
-let lastField: HTMLElement | null = null;
-let lastFieldAt = 0;
-
-/** Janela em que o campo conta como "a pessoa estava digitando agora". */
-const RECENT_MS = 30_000;
-
 /**
- * Registra o ultimo campo em edicao. Uma vez no boot do app; devolve a funcao
- * de limpeza.
+ * Mantida para compatibilidade de boot; nao guarda mais o ultimo campo, porque
+ * devolver foco a ele ao fechar um menu abria o teclado sem gesto no input.
  */
 export function trackTextFields(): () => void {
-  const onFocusIn = (event: FocusEvent) => {
-    const target = event.target;
-    if (!isTextField(target as Element | null)) return;
-    lastField = target as HTMLElement;
-    lastFieldAt = Date.now();
-  };
-  document.addEventListener("focusin", onFocusIn);
-  return () => document.removeEventListener("focusin", onFocusIn);
+  return () => undefined;
 }
 
 /**
- * Devolve o foco ao sair de uma folha ou dialogo: o gatilho quando ele e o que
- * faz sentido, ou o campo que estava em edicao — esse reabre o teclado.
+ * Devolve o foco ao gatilho que abriu a folha/dialogo. Se o gatilho for um
+ * campo de texto (a pessoa estava digitando ali), ele continua focado; se for
+ * um botao, o foco fica no botao, que nao abre teclado.
  */
 export function restoreFocus(trigger: HTMLElement | null): void {
-  if (isTextField(trigger)) {
-    trigger?.focus({ preventScroll: true });
-    return;
+  if (trigger && trigger.isConnected) {
+    trigger.focus({ preventScroll: true });
   }
-  // Janela curta: um menu aberto no meio da leitura nao pode pular o cursor
-  // para um campo usado minutos antes.
-  if (lastField && lastField.isConnected && Date.now() - lastFieldAt < RECENT_MS) {
-    lastField.focus({ preventScroll: true });
-    return;
-  }
-  trigger?.focus?.({ preventScroll: true });
 }
 
-/** Esquece o campo: usado depois de desmontar a nota, para nao focar o nada. */
+/** Esquece estado de campo (compatibilidade; nada e lembrado). */
 export function forgetTextField(): void {
-  lastField = null;
-  lastFieldAt = 0;
+  // intencionalmente vazio
 }

@@ -10,9 +10,16 @@ quando atingir paridade; `mobile/` fica legacy no caminho.
   O shell usa a interface web dentro de um WebView; a unica camada nativa que
   sobrevive e a que o WebView nao cobre (gravacao com tela apagada, share
   target, notificacoes, auto-update).
-- **Origem remota, mesma origem.** `DYARIUM_URL` aponta para o servidor Go;
-  todas as chamadas `/api/v1` do dashboard continuam relativas e funcionam sem
-  mudanca. Nao ha dominio/IP no repositorio (regra de seguranca).
+- **Bundle local, offline de verdade.** O build do dashboard web
+  (`web/dist`) entra nos assets do APK (`webDir: '../web/dist'`) e o WebView
+  carrega o app localmente; nao existe `server.url` remoto. Sem internet o app
+  abre no cofre local (IndexedDB/OPFS) e a sincronizacao com o Google Drive
+  acontece em segundo plano quando a rede volta.
+- **Origem publicada.** `DYARIUM_URL` entra no build apenas para derivar a
+  origem do site (`VITE_APP_ORIGIN`, `redirect_uri` do OAuth) e o host do App
+  Link de retorno. Quando o host nao tem porta, o capacitor usa o mesmo host
+  como origem local para preservar o armazenamento/OAuth; nao ha dominio/IP no
+  repositorio (regra de seguranca).
 - **Capacitor 8**, porque o SDK instalado na VPS e o android-36 (o Capacitor 9
   exige android-37).
 
@@ -24,7 +31,8 @@ O Google recusa OAuth dentro de WebView. O fluxo no app:
    a tela do Google num **Custom Tab** (`@capacitor/browser`), com o MESMO
    `redirect_uri` do site (`https://<host>/`): nada muda no Worker.
 2. O Google redireciona para `https://<host>/?code=...`; o **App Link** entrega a
-   URL ao `MainActivity` (`onNewIntent`), que faz `loadUrl` no proprio WebView.
+   URL ao `MainActivity` (`onNewIntent`), que reaplica a query na URL local do
+   bundle no WebView (nao carrega o site remoto).
 3. O web le `code`/`state`, confere o `state` guardado e troca no Worker.
 
 Pre-requisitos (fora do codigo):
@@ -39,12 +47,15 @@ Pre-requisitos (fora do codigo):
 
 ## Build
 
+O script compila o web (`pnpm -C ../web build`) com `VITE_APP_ORIGIN`,
+depois roda `cap sync android` e o Gradle.
+
 ```bash
-# release (keystore de debug; so para smoke)
-DYARIUM_URL=https://<host> scripts/build.sh --profile debug
+# debug (keystore de debug; so para smoke)
+DYARIUM_URL=https://<host> PROFILE=debug scripts/build.sh
 
 # release assinado (mesmas variaveis de keystore do scripts/android-build.sh)
-DYARIUM_URL=https://<host> ANDROID_VERSION_CODE=1 scripts/build.sh --profile release
+DYARIUM_URL=https://<host> PROFILE=release scripts/build.sh
 ```
 
 O build respeita os tetos de RAM da VPS (mesmo padrao do

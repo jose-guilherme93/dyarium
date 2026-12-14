@@ -26,7 +26,7 @@
         <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
         <item name="windowSplashScreenBackground">@color/dy_surface</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/dy_splash_icon</item>
-        <item name="android:background">@drawable/splash</item>
+        <item name="android:background">@drawable/splash_bg</item>
     </style>
 
     <!-- Dialogo de auto-update: segue dia/noite e usa a primaria oficial. -->

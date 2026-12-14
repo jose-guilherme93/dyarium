@@ -1,15 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Glifo de splash: uma forma de onda monocromatica na primaria clara. -->
+<!-- Logo do Dyarium (documento com D), o mesmo de web/public/favicon.svg.
+     A cor vem do tema (clara/escura em values/values-night). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
+    android:viewportWidth="32"
+    android:viewportHeight="32">
     <path
         android:fillColor="#00000000"
-        android:pathData="M24,54 C31,36 38,72 45,54 C52,36 59,72 66,54 C73,36 80,72 87,54"
-        android:strokeColor="#3f5a4e"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:strokeWidth="5" />
+        android:pathData="M8,3.5 H24 Q27,3.5 27,6.5 V25.5 Q27,28.5 24,28.5 H8 Q5,28.5 5,25.5 V6.5 Q5,3.5 8,3.5 Z"
+        android:strokeColor="@color/dy_primary"
+        android:strokeLineCap="square"
+        android:strokeLineJoin="miter"
+        android:strokeWidth="3" />
+    <group
+        android:translateX="9.337"
+        android:translateY="23"
+        android:scaleX="0.010417"
+        android:scaleY="-0.010417">
+        <path
+            android:fillColor="@color/dy_primary"
+            android:pathData="M151.00 0.00L151.00 1440.00L656.00 1440.00Q1041.00 1440.00 1219.00 1251.00Q1397.00 1062.00 1397.00 727.00Q1397.00 363.00 1202.00 181.50Q1007.00 0.00 647.00 0.00ZM410.00 217.00L620.00 217.00Q1122.00 217.00 1122.00 720.00Q1122.00 955.00 1005.00 1089.00Q888.00 1223.00 629.00 1223.00L410.00 1223.00Z" />
+    </group>
 </vector>

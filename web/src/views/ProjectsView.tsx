@@ -686,7 +686,6 @@ export function ProjectsView({
                   <label className="pjx-search">
                     <SearchGlyph />
                     <input
-                      autoFocus
                       value={search}
                       onChange={(event) => setSearch(event.target.value)}
                       onKeyDown={(event) => {

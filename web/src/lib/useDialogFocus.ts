@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { restoreFocus } from "../ui/keyboard";
+import { isTextField, restoreFocus } from "../ui/keyboard";
 
 /**
  * Prende o foco dentro de um dialogo enquanto ele esta aberto: o foco entra no
@@ -24,7 +24,9 @@ export function useDialogFocus<T extends HTMLElement>(onClose: () => void) {
         ),
       );
 
-    const first = focusables()[0];
+    // O primeiro controle que nao e campo de texto evita abrir o teclado so
+    // por o dialogo montar; o usuario toca no input quando quiser digitar.
+    const first = focusables().find((element) => !isTextField(element));
     (first ?? node).focus();
 
     const onKeyDown = (event: KeyboardEvent) => {
