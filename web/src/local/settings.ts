@@ -9,7 +9,6 @@
 import { STORE_SETTINGS, storeGet, storeSet } from "../lib/idb";
 import { FALLBACK_MODELS, providerFromSettings } from "../lib/modelCatalog";
 import { WHISPER_MODELS } from "../lib/browserModels";
-import { constrainedWasm } from "../lib/deviceEnv";
 import { readDeviceWhisperMark } from "../lib/deviceWhisperStore";
 
 import type { ModelInfo, Settings } from "../types";
@@ -145,12 +144,9 @@ export async function localAnalyzeModels(): Promise<string[]> {
 
 /** Modelos de transcricao que rodam no proprio navegador. */
 export function localWhisperModels(): ModelInfo[] {
-  // No WebView sem isolamento so o tiny aloca; oferecer os maiores seria um
-  // botao que baixa e nao carrega. No navegador com isolamento o catalogo todo
-  // vale, e o download e o mesmo motor local.
-  const modelos = constrainedWasm()
-    ? WHISPER_MODELS.filter((modelo) => modelo.id === "whisper-tiny")
-    : WHISPER_MODELS;
+  // O catalogo inteiro fica disponivel no aparelho; o modelo escolhido e
+  // baixado e carregado pelo mesmo motor local.
+  const modelos = WHISPER_MODELS;
   const mark = readDeviceWhisperMark();
   return modelos.map((modelo) => ({
     name: modelo.id,

@@ -41,7 +41,8 @@ export const AudioPlayer = forwardRef<AudioPlayerHandle, AudioPlayerProps>(funct
     setCurrent(0);
     setDuration(0);
     setRate(1);
-    setMenuOpen(false);
+    // O menu nao fecha quando a URL do mesmo audio chega depois (anexo do
+    // cofre); ele pertence ao track, nao ao byte.
   }, [src]);
 
   const toggle = () => {
