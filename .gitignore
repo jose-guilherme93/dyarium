@@ -8,6 +8,9 @@
 web/node_modules/
 web/dist/
 
+# Estado local do `wrangler dev` (cache, D1 local).
+.wrangler/
+
 # Banco SQLite
 *.db
 *.db-wal
