@@ -14,8 +14,8 @@
  */
 
 import { DriveClient, DRIVE_SCOPE } from "./drive";
+import { DriveFolder, esquecerPastasDoCliente } from "./driveFolder";
 import { pulseConnect } from "../lib/pulse";
-import { DriveFolder } from "./driveFolder";
 import {
   DRIVE_SCOPE_DENIED_KEY,
   googleClientId,
@@ -361,10 +361,15 @@ async function resolveVaultFolderId(client: DriveClient): Promise<string> {
   return pastas[0].id;
 }
 
-/** Pasta `Dyarium` na raiz do Drive, pronta para o layout do cofre. */
-export async function driveVaultRoot(): Promise<DriveFolder> {
+/**
+ * Pasta `Dyarium` na raiz do Drive, pronta para o layout do cofre.
+ * `fresh: true` descarta o cache de subpastas para o sync enxergar mudancas
+ * feitas por outro aparelho.
+ */
+export async function driveVaultRoot(options: { fresh?: boolean } = {}): Promise<DriveFolder> {
   const atual = driveClient();
   if (!atual) throw new Error("Drive nao conectado");
+  if (options.fresh) esquecerPastasDoCliente(atual);
   const id = await resolveVaultFolderId(atual);
   return new DriveFolder(atual, id, VAULT_FOLDER);
 }

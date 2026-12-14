@@ -155,6 +155,17 @@ export class DriveFolder implements VaultFolderLike {
     return [...(await this.#cache()).keys()];
   }
 
+  /** Metadados do arquivo no cache da listagem, sem baixar o conteudo. */
+  async stat(name: string): Promise<{ modifiedTime: string; size: number } | null> {
+    const entrada = (await this.#cache()).get(name);
+    if (!entrada || entrada.mimeType === FOLDER_MIME) return null;
+    const tamanho = Number(entrada.size ?? 0);
+    return {
+      modifiedTime: typeof entrada.modifiedTime === "string" ? entrada.modifiedTime : "",
+      size: Number.isFinite(tamanho) ? tamanho : 0,
+    };
+  }
+
   async getDirectoryHandle(
     name: string,
     options: { create?: boolean } = {},
@@ -243,4 +254,9 @@ function pastaDoCliente(client: DriveClient, id: string, name: string): DriveFol
   const pasta = new DriveFolder(client, id, name);
   pastas.set(id, pasta);
   return pasta;
+}
+
+/** Descarta as pastas em cache para o proximo sync enxergar mudancas remotas. */
+export function esquecerPastasDoCliente(client: DriveClient): void {
+  pastasDoCliente.delete(client);
 }

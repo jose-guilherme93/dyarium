@@ -70,7 +70,52 @@ let targetProvider: (() => Promise<VaultFolderLike | null>) | null = null;
 let targetKind: VaultTargetKind = "none";
 
 const syncOuvintes = new Set<() => void>();
+const dirtyOuvintes = new Set<() => void>();
 let syncEstado: VaultSyncState = instantaneo();
+
+/** Avisa quando ha alteracao local para o servico de sincronizacao. */
+export function subscribeVaultDirty(ouvinte: () => void): () => void {
+  dirtyOuvintes.add(ouvinte);
+  return () => {
+    dirtyOuvintes.delete(ouvinte);
+  };
+}
+
+function notificarSujeira(): void {
+  for (const ouvinte of [...dirtyOuvintes]) {
+    try {
+      ouvinte();
+    } catch {
+      // Um ouvinte quebrado nao pode impedir os outros.
+    }
+  }
+}
+
+function estaOffline(): boolean {
+  return typeof navigator !== "undefined" && navigator.onLine === false;
+}
+
+let esperandoOnline = false;
+function agendarAoVoltarOnline(): void {
+  if (esperandoOnline || typeof window === "undefined") return;
+  esperandoOnline = true;
+  window.addEventListener(
+    "online",
+    () => {
+      esperandoOnline = false;
+      if (dirty) void runVaultSync().catch(() => undefined);
+    },
+    { once: true },
+  );
+}
+
+function agendarSync(ms: number): void {
+  if (timer !== null) return;
+  timer = window.setTimeout(() => {
+    timer = null;
+    void runVaultSync().catch(() => undefined);
+  }, ms);
+}
 
 function instantaneo(): VaultSyncState {
   return { dirty, running: emAndamento !== null, error: erro, last: ultimo, target: targetKind };
@@ -176,18 +221,19 @@ export function markVaultDirty(): void {
   erro = "";
   if (!jaEstava) primeiraSujeira = Date.now();
   publicarSync();
+  notificarSujeira();
+  if (estaOffline()) {
+    agendarAoVoltarOnline();
+    return;
+  }
   // Mudanca esperando ha muito tempo nao pode ficar para tras por causa de
   // refresh continuo: nesse caso grava agora.
   if (Date.now() - primeiraSujeira >= MAX_WAIT_MS) {
     limparTimer();
-    void runVaultSync();
+    void runVaultSync().catch(() => undefined);
     return;
   }
-  if (timer !== null) return;
-  timer = window.setTimeout(() => {
-    timer = null;
-    void runVaultSync();
-  }, SILENCE_MS);
+  agendarSync(SILENCE_MS);
 }
 
 /** Ha escrita local esperando o proximo backup. */
@@ -209,6 +255,13 @@ export async function flushVaultSync(): Promise<SyncResult | null> {
 /** Grava o cofre agora, se houver pasta lembrada e algo pendente. */
 export function runVaultSync(folder?: VaultFolderLike | null): Promise<SyncResult | null> {
   if (emAndamento) return emAndamento;
+
+  // Sem rede, o Drive nao pode ser tocado: mantem a sujeira e espera o evento
+  // online, sem martelar a API nem apagar o pendente.
+  if (!folder && targetKind === "drive" && estaOffline()) {
+    agendarAoVoltarOnline();
+    return Promise.resolve(null);
+  }
 
   // A fila e reservada antes de qualquer `await`: dois chamadores no mesmo
   // tique (um flush e um timer, por exemplo) veem a mesma escrita.
@@ -280,12 +333,7 @@ export function runVaultSync(folder?: VaultFolderLike | null): Promise<SyncResul
           snapshotDirty = true;
           erro = "não foi possível enviar";
           publicarSync();
-          if (timer === null) {
-            timer = window.setTimeout(() => {
-              timer = null;
-              void runVaultSync();
-            }, SILENCE_MS);
-          }
+          agendarSync(SILENCE_MS);
           throw error;
         }
       }
@@ -318,12 +366,8 @@ export function runVaultSync(folder?: VaultFolderLike | null): Promise<SyncResul
       dirty = true;
       erro = "não foi possível enviar";
       publicarSync();
-      if (timer === null) {
-        timer = window.setTimeout(() => {
-          timer = null;
-          void runVaultSync();
-        }, SILENCE_MS);
-      }
+      if (estaOffline()) agendarAoVoltarOnline();
+      else agendarSync(SILENCE_MS);
       throw error;
     }
   })();

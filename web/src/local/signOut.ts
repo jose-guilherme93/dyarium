@@ -54,6 +54,11 @@ export async function leaveAccount(options: SignOutOptions = {}): Promise<void> 
 
   disconnectDrive();
   clearDriveMark();
+  try {
+    localStorage.removeItem("dyarium.drive.signature");
+  } catch {
+    // sem storage, nada a limpar
+  }
   manterModoLocal();
 
   try {
