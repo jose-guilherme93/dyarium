@@ -449,11 +449,16 @@ export interface Link {
   created_at: string;
 }
 
+/** Estilo do mapa de relacoes: o plano de sempre ou a esfera 3D. */
+export type MapMode = "plane" | "sphere";
+
 export interface Settings {
   /** Nome do dono do diario; vazio mostra "Voce". */
   owner_name: string;
   /** Todas as notas sao do dono por padrao. Desligado, nota sem escolha nao tem autor. */
   all_notes_mine: boolean;
+  /** Como o mapa desenha: "plane" (forca 2D) ou "sphere" (bola 3D). */
+  map_mode: MapMode;
   trim_silence: boolean;
   max_whisper_rss_mb: number;
   whisper_model: string;

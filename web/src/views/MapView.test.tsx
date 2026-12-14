@@ -33,6 +33,7 @@ vi.mock("../api", () => ({
     getGraph: vi.fn(),
     listNotebooks: vi.fn(),
     getSettings: vi.fn(),
+    putSettings: vi.fn(async () => ({ status: "ok" })),
     getEntity: vi.fn(),
     getEntityMentions: vi.fn(),
     getAnalysis: vi.fn(),
@@ -53,6 +54,7 @@ vi.mock("../api", () => ({
 const settings: Settings = {
   owner_name: "José",
   all_notes_mine: true,
+  map_mode: "plane",
   trim_silence: false,
   max_whisper_rss_mb: 0,
   whisper_model: "",
@@ -636,5 +638,60 @@ describe("MapView no telefone", () => {
     // A pilula Memoria nao existe no desktop; "Ajustar a tela" e o zoom pequeno.
     expect(screen.queryByRole("button", { name: "Memória" })).toBeNull();
     expect(screen.getByRole("button", { name: "Ajustar à tela" })).toBeInTheDocument();
+  });
+});
+
+describe("MapView estilo do mapa", () => {
+  it("abre no plano e a config mostra os dois estilos", async () => {
+    render(<MapView refreshKey={0} onOpen={() => undefined} />);
+
+    const group = await screen.findByRole("group", { name: "Estilo do mapa" });
+    expect(within(group).getByRole("button", { name: "Plano" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(within(group).getByRole("button", { name: "Esfera" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    expect(screen.getByLabelText("Mapa de relações das notas")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Mapa de relacoes em esfera")).toBeNull();
+  });
+
+  it("escolher esfera grava o ajuste e troca o desenho", async () => {
+    render(<MapView refreshKey={0} onOpen={() => undefined} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Esfera" }));
+
+    await waitFor(() =>
+      expect(api.putSettings).toHaveBeenCalledWith({ map_mode: "sphere" }),
+    );
+    expect(await screen.findByLabelText("Mapa de relacoes em esfera")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Mapa de relações das notas")).toBeNull();
+  });
+
+  it("map_mode sphere vindo das configs abre direto na esfera", async () => {
+    vi.mocked(api.getSettings).mockResolvedValue({ ...settings, map_mode: "sphere" });
+    render(<MapView refreshKey={0} onOpen={() => undefined} />);
+
+    expect(await screen.findByLabelText("Mapa de relacoes em esfera")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Esfera" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
+
+  it("falha ao gravar o estilo avisa sem desfazer a troca", async () => {
+    vi.mocked(api.putSettings).mockRejectedValueOnce(new Error("fora"));
+    render(
+      <ToastProvider>
+        <MapView refreshKey={0} onOpen={() => undefined} />
+      </ToastProvider>,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "Esfera" }));
+
+    expect(await screen.findByLabelText("Mapa de relacoes em esfera")).toBeInTheDocument();
+    expect(await screen.findByText("Não foi possível guardar o estilo do mapa.")).toBeInTheDocument();
   });
 });

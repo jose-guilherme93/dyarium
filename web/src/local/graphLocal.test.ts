@@ -35,6 +35,7 @@ import type { Analysis, Settings } from "../types";
 const SETTINGS: Settings = {
   owner_name: "José",
   all_notes_mine: true,
+  map_mode: "plane",
   trim_silence: false,
   max_whisper_rss_mb: 0,
   whisper_model: "",

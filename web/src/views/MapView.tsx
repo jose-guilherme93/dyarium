@@ -11,6 +11,7 @@ import {
   kindLabel,
   relativeRadius,
 } from "../lib/graph";
+import { kindColor, readColors, type Colors } from "../lib/mapColors";
 import { drawGraphIcon, iconKeyFor, GRAPH_ICONS } from "../lib/graphIcons";
 import { rippleWaves, RIPPLE_INTERVAL_MS, RIPPLE_TOTAL_MS } from "../lib/ripple";
 import type {
@@ -23,12 +24,14 @@ import type {
   GraphEdge,
   GraphNode,
   GraphResponse,
+  MapMode,
   Notebook,
   Settings,
 } from "../types";
 import { Sheet, useNarrowScreen } from "../ui/Sheet";
 import "./map.mobile.css";
 import { MoodView } from "./MoodView";
+import { SphereMapView, type SphereMapHandle } from "./SphereMapView";
 
 interface MapViewProps {
   refreshKey: number;
@@ -78,20 +81,6 @@ interface View {
   panY: number;
 }
 
-interface Colors {
-  paper: string;
-  ink: string;
-  line: string;
-  accent: string;
-  person: string;
-  place: string;
-  theme: string;
-  decision: string;
-  note: string;
-  muted: string;
-  font: string;
-}
-
 const KINDS: { id: GraphNode["kind"]; label: string }[] = [
   { id: "person", label: "Pessoas" },
   { id: "place", label: "Lugares" },
@@ -104,6 +93,11 @@ const PERIODS: { id: Period; label: string }[] = [
   { id: "all", label: "Tudo" },
   { id: "12m", label: "12 meses" },
   { id: "30d", label: "30 dias" },
+];
+
+const MAP_MODES: { id: MapMode; label: string }[] = [
+  { id: "plane", label: "Plano" },
+  { id: "sphere", label: "Esfera" },
 ];
 
 const INSIGHT_TABS: { id: InsightTab; label: string }[] = [
@@ -127,56 +121,6 @@ function periodFrom(period: Period): string | undefined {
     date.setDate(date.getDate() - 30);
   }
   return date.toISOString();
-}
-
-function readColors(): Colors {
-  if (typeof window === "undefined") {
-    return {
-      paper: "#f6f4ef",
-      ink: "#211e1a",
-      line: "#ded8cc",
-      accent: "#2c4a63",
-      person: "#858c93",
-      place: "#88918a",
-      theme: "#96918a",
-      decision: "#918b92",
-      note: "#948f8a",
-      muted: "#6b655c",
-      font: "sans-serif",
-    };
-  }
-  const styles = getComputedStyle(document.documentElement);
-  const value = (name: string, fallback: string) => styles.getPropertyValue(name).trim() || fallback;
-  return {
-    paper: value("--paper", "#f6f4ef"),
-    ink: value("--ink", "#211e1a"),
-    line: value("--line", "#ded8cc"),
-    accent: value("--accent", "#2c4a63"),
-    person: value("--graph-person", "#858c93"),
-    place: value("--graph-place", "#88918a"),
-    theme: value("--graph-theme", "#96918a"),
-    decision: value("--graph-decision", "#918b92"),
-    note: value("--graph-note", "#948f8a"),
-    muted: value("--ink-soft", "#6b655c"),
-    font: value("--font-sans", "sans-serif"),
-  };
-}
-
-function kindColor(kind: GraphNode["kind"], colors: Colors): string {
-  switch (kind) {
-    case "person":
-      return colors.person;
-    case "place":
-      return colors.place;
-    case "theme":
-      return colors.theme;
-    case "decision":
-      return colors.decision;
-    case "note":
-      return colors.note;
-    default:
-      return colors.ink;
-  }
 }
 
 /** Interrogacao num circulo: o "nao e isso?" da folha do mapa. */
@@ -413,8 +357,28 @@ export function MapView({ refreshKey, onOpen, focus, onFocusApplied }: MapViewPr
   const [iconOverrides, setIconOverrides] = useState<Record<string, string>>({});
   const [memoryVersion, setMemoryVersion] = useState(0);
   const [settings, setSettings] = useState<Settings | null>(null);
+  const mapMode: MapMode = settings?.map_mode ?? "plane";
+  const mapModeRef = useRef<MapMode>(mapMode);
+
+  useEffect(() => {
+    mapModeRef.current = mapMode;
+  }, [mapMode]);
+
+  // O estilo do mapa e um ajuste do diario como os outros: grava no servidor
+  // (ou no cofre, no modo local), volta na proxima abertura e vale para os
+  // dois clientes. Falhou a grava, o aviso e curto; o desenho ja trocou.
+  const setMapMode = useCallback(
+    (mode: MapMode) => {
+      setSettings((current) => (current ? { ...current, map_mode: mode } : current));
+      api
+        .putSettings({ map_mode: mode })
+        .catch(() => notify("Não foi possível guardar o estilo do mapa.", "error"));
+    },
+    [notify],
+  );
 
   const pencilRef = useRef<HTMLButtonElement | null>(null);
+  const sphereRef = useRef<SphereMapHandle | null>(null);
   const nameInputRef = useRef<HTMLInputElement | null>(null);
   const kindGroupRef = useRef<HTMLDivElement | null>(null);
   const labelInputRef = useRef<HTMLInputElement | null>(null);
@@ -570,8 +534,9 @@ export function MapView({ refreshKey, onOpen, focus, onFocusApplied }: MapViewPr
     queryRef.current = query;
   }, [query]);
 
-  // Load notebooks and the owner settings once. Settings only resolve the
-  // author chip on note nodes; the map works without them.
+  // Load notebooks and the owner settings once. Settings resolve the author
+  // chip on note nodes and the map style (plane or sphere); the map works
+  // without them.
   useEffect(() => {
     void api
       .listNotebooks()
@@ -1129,6 +1094,10 @@ export function MapView({ refreshKey, onOpen, focus, onFocusApplied }: MapViewPr
   // fitView frames the whole visible graph. The first layout fits itself; after
   // the user zooms or pans, the map stays where they put it.
   const fitView = useCallback(() => {
+    if (mapModeRef.current === "sphere") {
+      sphereRef.current?.fit();
+      return;
+    }
     cancelViewAnim();
     const sim = simRef.current;
     const { w, h } = sizeRef.current;
@@ -1606,7 +1575,9 @@ export function MapView({ refreshKey, onOpen, focus, onFocusApplied }: MapViewPr
       fitView();
     }
     draw();
-  }, [filtered, data, focusId, simStep, draw, fitView, animateView]);
+    // mapMode entra na deps: ao voltar do modo esfera o canvas e outro no
+    // DOM, entao o mapa plano precisa reenquadrar e redesenhar nele.
+  }, [filtered, data, focusId, mapMode, simStep, draw, fitView, animateView]);
 
   // Uma entidade aberta numa nota chega aqui: o mapa acende e centraliza a
   // bola correspondente. O foco vale uma vez e e devolvido ao App.
@@ -1661,7 +1632,9 @@ export function MapView({ refreshKey, onOpen, focus, onFocusApplied }: MapViewPr
     const observer = new ResizeObserver(resize);
     observer.observe(wrap);
     return () => observer.disconnect();
-  }, [draw, fitView]);
+    // mapMode: ao voltar do modo esfera o canvas e outro no DOM; o tamanho e
+    // os ouvintes precisam ser anexados ao novo.
+  }, [draw, fitView, mapMode]);
 
   useEffect(() => {
     return () => {
@@ -1701,7 +1674,7 @@ export function MapView({ refreshKey, onOpen, focus, onFocusApplied }: MapViewPr
     };
     canvas.addEventListener("wheel", onWheel, { passive: false });
     return () => canvas.removeEventListener("wheel", onWheel);
-  }, [cancelViewAnim, draw]);
+  }, [cancelViewAnim, draw, mapMode]);
 
   const graphPoint = (event: React.PointerEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
@@ -1901,14 +1874,26 @@ export function MapView({ refreshKey, onOpen, focus, onFocusApplied }: MapViewPr
     const point = graphPoint(event as unknown as React.PointerEvent<HTMLCanvasElement>);
     const node = pickNode(point.x, point.y);
     if (!node) return;
-    if (node.kind === "note") {
-      onOpen(node.id.replace(/^note:/, ""));
-    } else if (node.kind !== "user") {
-      setFocusId(node.id);
-    }
+    activateNode(node);
   };
 
+  // Toque duplo no modo esfera: os mesmos destinos do mapa plano.
+  const activateNode = useCallback(
+    (node: GraphNode) => {
+      if (node.kind === "note") {
+        onOpen(node.id.replace(/^note:/, ""));
+      } else if (node.kind !== "user") {
+        setFocusId(node.id);
+      }
+    },
+    [onOpen],
+  );
+
   const zoomBy = (factor: number) => {
+    if (mapModeRef.current === "sphere") {
+      sphereRef.current?.zoomBy(factor);
+      return;
+    }
     cancelViewAnim();
     fitRef.current = false;
     manualViewRef.current = true;
@@ -2642,6 +2627,19 @@ export function MapView({ refreshKey, onOpen, focus, onFocusApplied }: MapViewPr
   // mesmos controles.
   const filterControls = (
     <>
+      <div className="map-modes" role="group" aria-label="Estilo do mapa">
+        {MAP_MODES.map((mode) => (
+          <button
+            key={mode.id}
+            type="button"
+            className={mapMode === mode.id ? "map-chip map-chip--on" : "map-chip"}
+            aria-pressed={mapMode === mode.id}
+            onClick={() => setMapMode(mode.id)}
+          >
+            {mode.label}
+          </button>
+        ))}
+      </div>
       <div className="map-kinds" role="group" aria-label="Tipos no mapa">
         {KINDS.filter((kind) => kind.id !== "note" || hasNotes).map((kind) => (
           <button
@@ -2738,20 +2736,35 @@ export function MapView({ refreshKey, onOpen, focus, onFocusApplied }: MapViewPr
               !loading && !error && data && data.nodes.length === 0 ? " map-layers--empty" : ""
             }`}
           >
-            <canvas
-              ref={canvasRef}
-              className="map-canvas"
-              aria-label="Mapa de relações das notas"
-              onPointerDown={handlePointerDown}
-              onPointerMove={handlePointerMove}
-              onPointerUp={handlePointerUp}
-              onPointerCancel={handlePointerUp}
-              onClick={handleClick}
-              onPointerLeave={() => setHovered(null)}
-              onDoubleClick={handleDoubleClick}
-            />
-            <canvas className="map-hover-canvas" ref={hoverCanvasRef} aria-hidden="true" />
-            <canvas className="map-ripple-canvas" ref={rippleCanvasRef} aria-hidden="true" />
+            {mapMode === "sphere" ? (
+              <SphereMapView
+                ref={sphereRef}
+                nodes={filtered?.nodes ?? []}
+                edges={filtered?.edges ?? []}
+                centerId={data?.center.id ?? "user"}
+                selectedId={selectedId}
+                query={query}
+                onSelectNode={selectNode}
+                onActivateNode={activateNode}
+              />
+            ) : (
+              <>
+                <canvas
+                  ref={canvasRef}
+                  className="map-canvas"
+                  aria-label="Mapa de relações das notas"
+                  onPointerDown={handlePointerDown}
+                  onPointerMove={handlePointerMove}
+                  onPointerUp={handlePointerUp}
+                  onPointerCancel={handlePointerUp}
+                  onClick={handleClick}
+                  onPointerLeave={() => setHovered(null)}
+                  onDoubleClick={handleDoubleClick}
+                />
+                <canvas className="map-hover-canvas" ref={hoverCanvasRef} aria-hidden="true" />
+                <canvas className="map-ripple-canvas" ref={rippleCanvasRef} aria-hidden="true" />
+              </>
+            )}
           </div>
           {loading && (
             <div className="map-overlay">
