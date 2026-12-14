@@ -172,7 +172,7 @@ async function baixar(id: string, existente: StoredAttachment | undefined): Prom
   definir(id, INICIAL);
 }
 
-async function buscar(id: string): Promise<void> {
+async function buscar(id: string, tentativa = 0): Promise<void> {
   try {
     const existente = await localAttachment(id);
     if (existente?.blob) {
@@ -191,9 +191,13 @@ async function buscar(id: string): Promise<void> {
     definir(id, { status: "loading", reason: "" });
     await baixar(id, existente);
   } catch (causa) {
-    // Pasta/manifest podem ter mudado (sync de outro aparelho): a proxima
-    // tentativa rele em vez de repetir um caminho velho. Anexo que o manifest
-    // simplesmente nao lista nao justifica reler o cofre a cada id.
+    // Pasta/manifest podem ter mudado (sync de outro aparelho). Na primeira
+    // falha de "nao esta no manifest", reler o cofre uma vez resolve o caso
+    // comum: o arquivo chegou depois de o retrato ser lido. So entao vira erro.
+    if (causa instanceof AttachmentMissing && tentativa === 0) {
+      cofre = null;
+      return buscar(id, 1);
+    }
     if (!(causa instanceof AttachmentMissing)) cofre = null;
     console.warn("[drive] anexo sob demanda falhou", causa);
     definir(id, { status: "error", reason: "anexo indisponível agora" });
