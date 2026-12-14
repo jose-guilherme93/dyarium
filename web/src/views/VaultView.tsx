@@ -6,6 +6,7 @@ import { describeDriveError } from "../components/FirstRun";
 import { VaultBoot } from "../components/VaultBoot";
 import { VaultBackup } from "../components/VaultBackup";
 import { Icon } from "../ui";
+import { BackButton } from "../ui/navButtons";
 import { formatBytes, formatRelativeTime } from "../lib/format";
 import type { StepProgress } from "../local/backup";
 import {
@@ -257,9 +258,7 @@ export function VaultView({
     <section className="vault-page">
       <div className="vault-column">
         <header className="vault-head">
-          <button type="button" className="cfg-back" onClick={onBack} aria-label="Voltar">
-            <Icon name="back" size={14} />
-          </button>
+          <BackButton onClick={onBack} />
           <h1 className="vault-title">Google Drive</h1>
           <span className="vault-state">
             <span className="cfg-mark" data-state={driveMarkState} aria-hidden="true" />

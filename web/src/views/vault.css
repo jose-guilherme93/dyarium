@@ -276,6 +276,32 @@
   white-space: nowrap;
 }
 
+/* Telefone com viewport-fit=cover: o cofre rola ate a borda, entao o topo da
+   barra e o fim da pagina precisam da area segura do sistema. No desktop
+   env() vale 0 e nada muda. */
 @media (max-width: 900px) {
+  /* Sem a coluna centrada de 420: a tela toda, com o voltar colado na esquerda.
+     Antes o padding de 24 e a coluna central jogavam o voltar para o meio. */
+  .vault-page {
+    padding: calc(env(safe-area-inset-top) + var(--dy-space-4)) var(--dy-space-12)
+      calc(env(safe-area-inset-bottom) + var(--dy-space-24));
+    justify-content: flex-start;
+  }
+
+  .vault-column {
+    max-width: none;
+    gap: var(--dy-space-16);
+  }
+
+  .vault-head {
+    padding: var(--dy-space-4) 0;
+  }
+
+  /* Cabecalho fixo: o inset fica nele para o fundo cobrir a barra de status
+     quando a pagina rola por baixo. */
+  .vault-head {
+    padding-top: calc(env(safe-area-inset-top) + var(--dy-space-8));
+  }
+
   .vault-title { display: none; }
 }

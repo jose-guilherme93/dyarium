@@ -11,12 +11,13 @@
 }
 
 .br-bar {
-  height: 44px;
-  flex: 0 0 44px;
+  height: calc(44px + env(safe-area-inset-top));
+  flex: 0 0 calc(44px + env(safe-area-inset-top));
   display: flex;
   align-items: center;
   gap: var(--dy-space-6, 6px);
   padding: 0 var(--dy-space-8, 8px) 0 var(--dy-space-6, 6px);
+  padding-top: env(safe-area-inset-top);
   border-bottom: 1px solid var(--dy-line, #d2d6cf);
   background: var(--dy-surface-alt, #e3e6e0);
 }
@@ -250,7 +251,7 @@
 
 .br-scrim {
   position: absolute;
-  inset: 44px 0 0;
+  inset: calc(44px + env(safe-area-inset-top)) 0 0;
   z-index: 1;
   border: 0;
   background: var(--dy-overlay, rgba(0, 0, 0, 0.18));
@@ -259,7 +260,7 @@
 
 .br-panel {
   position: absolute;
-  top: 44px;
+  top: calc(44px + env(safe-area-inset-top));
   bottom: 0;
   width: 300px;
   z-index: 2;
@@ -409,7 +410,7 @@
 
 .br-font {
   position: absolute;
-  top: 44px;
+  top: calc(44px + env(safe-area-inset-top));
   right: 44px;
   bottom: auto;
   width: 224px;
@@ -465,7 +466,7 @@
 
 .br-ribbon {
   position: absolute;
-  top: 44px;
+  top: calc(44px + env(safe-area-inset-top));
   right: 20px;
   z-index: 1;
   width: 10px;
@@ -548,12 +549,13 @@
 
 @media (max-width: 760px) {
   .br-bar {
-    height: 44px;
-    min-height: 44px;
-    flex: 0 0 44px;
+    height: calc(44px + env(safe-area-inset-top));
+    min-height: calc(44px + env(safe-area-inset-top));
+    flex: 0 0 calc(44px + env(safe-area-inset-top));
     flex-wrap: nowrap;
     gap: 2px;
     padding: 0 4px;
+    padding-top: env(safe-area-inset-top);
   }
 
   .br-head {
@@ -579,14 +581,23 @@
   }
 
   .br-button {
-    height: 30px;
+    height: var(--dy-row-touch);
+    min-height: var(--dy-row-touch);
     padding: 0 5px;
     font-size: 9px;
   }
 
+  /* Alvo de toque de 44: a caixa e o desenho, nao o icone de 24. */
   .br-icon {
-    width: 24px;
-    height: 30px;
+    width: var(--dy-row-touch);
+    height: var(--dy-row-touch);
+    flex: 0 0 var(--dy-row-touch);
+    min-width: var(--dy-row-touch);
+    min-height: var(--dy-row-touch);
+  }
+
+  .br-scroll {
+    padding-bottom: env(safe-area-inset-bottom);
   }
 
   .br-paper {
@@ -610,13 +621,17 @@
   }
 
   .br-font {
-    top: 44px;
+    top: calc(44px + env(safe-area-inset-top));
     right: 6px;
     width: calc(100% - 12px);
   }
 
   .br-ribbon {
-    top: 44px;
+    top: calc(44px + env(safe-area-inset-top));
     right: 8px;
+  }
+
+  .br-zoom {
+    bottom: calc(70px + env(safe-area-inset-bottom));
   }
 }
