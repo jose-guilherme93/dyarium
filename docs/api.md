@@ -1481,6 +1481,11 @@ com "sou eu" no mapa resolvem para esse nome na leitura, mesmo depois de trocar 
 ligado) resolve o autor das notas sem escolha manual: ligado, o autor efetivo e o dono;
 desligado, a nota fica sem autor. A escolha da nota (`author`) sempre vence.
 
+`map_mode` escolhe como o mapa de relacoes desenha: `plane` (padrao; forca 2D com rotulos
+por colisao) ou `sphere` (bola 3D com espacamento uniforme; abre inteira sem rotulos e o
+zoom expande a distancia entre os nos, revelando os rotulos por importancia). E um ajuste
+comum dos dois clientes: marcado em um, vale no outro apos sincronizar.
+
 **Segredo nunca volta por aqui.** As chaves aparecem apenas como booleanos
 (`deepgram_api_key_set`, `analyze_api_key_set`). O app importa provedor, modelo, idioma e
 preferencias de revisao do servidor; a chave fica onde foi digitada. Para a mesma chave
@@ -1525,7 +1530,8 @@ precisa alcancar a URL informada (o OpenCode escuta em `127.0.0.1` por padrao).
 ### PUT /api/v1/settings
 Atualiza configuracoes. Alterar `trim_silence` invalida o artefato derivado em cache
 (regenerado na proxima transcricao). `analyze_concurrency` aceita inteiro de 0 a 16; fora
-desse intervalo a requisicao responde 400 e nenhuma configuracao e gravada.
+desse intervalo a requisicao responde 400 e nenhuma configuracao e gravada. `map_mode`
+aceita apenas `plane` ou `sphere`; qualquer outro valor responde 400.
 
 As chaves `mcp_*` configuram o servidor MCP; os padroes e os limites vivem em
 `internal/mcpserver`, entao a tela e as ferramentas leem os mesmos numeros:
