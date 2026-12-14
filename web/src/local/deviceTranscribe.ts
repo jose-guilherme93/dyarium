@@ -7,9 +7,11 @@
  * modo local e, no remoto, o servidor nao precisa enfileirar transcricao (o
  * upload ja vai com `local_transcribe`).
  *
- * O motor depende do runtime do ONNX em `/ort`, que so existe no build
- * self-hosted (`VITE_ORT=1`). Sem ele, `deviceTranscriptionAvailable()` e falso
- * e a interface segue pelo provedor, sem prometer o que nao tem.
+ * O motor depende do runtime do ONNX em `/ort`. No build self-hosted o binario
+ * Go serve esses arquivos; no site do Cloudflare o Worker do site os entrega
+ * (proxy do release do runtime, com MIME correto e cache). Por isso a
+ * disponibilidade nao depende mais de `VITE_ORT`: qualquer aparelho que rode o
+ * site consegue baixar o runtime e o modelo e guardar os dois.
  *
  * O estado de cada nota vive num mapa minúsculo aqui, sem React: a tela assina
  * para mostrar "transcrevendo" e para aparecer o texto quando a gravacao
@@ -61,11 +63,7 @@ export type DeviceTranscribeState =
  * o navegador entrega wasm e Worker. E a mesma checagem que libera o botao.
  */
 export function deviceTranscriptionAvailable(): boolean {
-  return (
-    import.meta.env.VITE_ORT === "1" &&
-    typeof WebAssembly !== "undefined" &&
-    typeof Worker !== "undefined"
-  );
+  return typeof WebAssembly !== "undefined" && typeof Worker !== "undefined";
 }
 
 const IDLE: DeviceTranscribeState = { status: "idle" };

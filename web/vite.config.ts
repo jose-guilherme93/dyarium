@@ -20,15 +20,16 @@ const ORT_ASSETS = [
 ];
 
 /**
- * O Worker recusa asset acima de 25 MiB. O wasm do ONNX (variante asyncify,
- * 25,6 MiB) entra no bundle pelo worker de inferencia, que no site hospedado
- * esta desligado — a transcricao vai pelo provedor do usuario. O arquivo fica
- * de fora do pacote: nenhuma rota do site o carrega.
+ * O Cloudflare recusa asset acima de 25 MiB. No site hospedado o runtime do
+ * ONNX nao entra como asset: o Worker do site serve `/ort` a partir do release
+ * do runtime. So o build self-hosted (VITE_ORT=1) leva os wasm no pacote, e
+ * ali o binario Go nao tem esse limite — por isso o corte vale so no hospedado.
  */
 function dropOversizedAssets(): Plugin {
   return {
     name: "drop-oversized-assets",
     generateBundle(_options, bundle) {
+      if (process.env.VITE_ORT === "1") return;
       const limite = 25 * 1024 * 1024;
       for (const [name, item] of Object.entries(bundle)) {
         if (item.type !== "asset") continue;
@@ -181,11 +182,11 @@ export default defineConfig({
     // O plugin do Sentry gera os mapas no build e os apaga depois de enviar.
     sourcemap: process.env.SENTRY_AUTH_TOKEN ? "hidden" : false,
     rollupOptions: {
-      // O worker do /lab carrega o onnxruntime, cujo wasm passa de 25 MiB — o
-      // limite por arquivo do Cloudflare. No build hospedado o /lab nao existe
-      // (nao ha servidor), entao o runtime fica de fora. O build self-hosted
-      // usa VITE_ORT=1 e leva tudo.
-      external: process.env.VITE_ORT === "1" ? [] : [/^onnxruntime-web/],
+      // O onnxruntime vai empacotado nos dois builds: o glue JS e pequeno e o
+      // wasm que ele pede em runtime vem de `/ort` (Worker do Cloudflare ou
+      // binario Go). Externalizar aqui deixava o worker de transcricao sem
+      // resolvedor no site.
+      external: [],
     },
   },
   test: {
