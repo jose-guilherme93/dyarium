@@ -38,14 +38,28 @@
   place-items: center;
   width: var(--dy-control-md);
   height: var(--dy-control-md);
-  border: 1px solid var(--dy-line);
-  border-radius: var(--dy-radius-control);
+  border: 0;
+  border-radius: 50%;
   background: transparent;
-  color: var(--dy-text-muted);
+  color: var(--dy-text);
   cursor: pointer;
+  transition: box-shadow var(--dy-motion-fast) var(--dy-motion-ease),
+    background var(--dy-motion-fast) var(--dy-motion-ease);
+}
+
+/* Feedback de pressao: um halo branco bem sutil, como no app. */
+.cfg-back:active {
+  background: color-mix(in srgb, var(--dy-text) 8%, transparent);
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--dy-text) 10%, transparent);
 }
 
 .cfg-back:hover { color: var(--dy-text); }
+
+.cfg-back svg {
+  width: 22px;
+  height: 22px;
+  stroke-width: 2.4;
+}
 
 .cfg-title {
   margin: 0;
@@ -493,9 +507,12 @@
 .cfg-why p {
   position: absolute;
   top: 20px;
-  left: -8px;
+  /* Ancora pela direita: o "?" costuma ficar no fim da linha, e assim a caixa
+     cresce para dentro da tela em vez de sair pela borda. */
+  left: auto;
+  right: 0;
   z-index: 30;
-  width: 260px;
+  width: min(300px, 46vw);
   margin: 0;
   padding: var(--dy-space-8);
   background: var(--dy-surface-raised);
@@ -923,6 +940,11 @@
   .cfg-tabs {
     padding: 0;
     scroll-padding-inline: var(--dy-space-16);
+    /* Sete areas nao cabem numa linha: quebram em duas, todas visiveis. Rolar
+       na horizontal escondia metade delas sem nenhuma pista. */
+    flex-wrap: wrap;
+    overflow-x: visible;
+    gap: var(--dy-space-4);
   }
 
   /* "?" com desenho de 14 dentro de um alvo de 44. */
@@ -951,12 +973,18 @@
     border-color: var(--dy-primary);
   }
 
-  /* A explicacao abre para a esquerda da tela, sem sair do viewport. */
+  /* No telefone a explicacao vira um painel preso acima da barra de abas: com
+     a caixa ancorada ao "?" ela saia pela esquerda da tela. */
   .cfg-why p {
-    top: 44px;
-    left: auto;
-    right: 0;
-    width: min(260px, calc(100vw - 32px));
+    position: fixed;
+    top: auto;
+    left: var(--dy-space-12);
+    right: var(--dy-space-12);
+    bottom: calc(env(safe-area-inset-bottom) + 68px);
+    width: auto;
+    max-height: 40vh;
+    overflow: auto;
+    z-index: 40;
   }
 }
 
@@ -991,3 +1019,35 @@
     opacity: 1;
   }
 }
+
+/* ---------- bloco avancado (dobrado por padrao) ---------- */
+
+.cfg-advanced > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--dy-space-8);
+  cursor: pointer;
+  list-style: none;
+  padding: var(--dy-space-6) 0;
+  color: var(--dy-text-muted);
+}
+
+.cfg-advanced > summary::-webkit-details-marker { display: none; }
+
+.cfg-advanced > summary::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  margin-left: var(--dy-space-4);
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg) translateY(-2px);
+  transition: transform var(--dy-motion-fast) var(--dy-motion-ease);
+}
+
+.cfg-advanced[open] > summary::after {
+  transform: rotate(225deg) translateY(-2px);
+}
+
+.cfg-advanced[open] > summary { color: var(--dy-text); }

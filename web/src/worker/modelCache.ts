@@ -8,6 +8,7 @@
  */
 
 import { modelStoreDelete, modelStoreGet, modelStoreSet } from "../lib/modelStore";
+import { recordModelFile } from "../lib/modelManifest";
 
 interface CachedResponse {
   blob: Blob;
@@ -35,6 +36,7 @@ export interface HttpCache {
 async function storeResponse(
   key: string,
   response: Response,
+  scope: string,
   progress?: (data: { progress: number; loaded: number; total: number }) => void,
 ): Promise<void> {
   if (!response.ok) return;
@@ -65,12 +67,15 @@ async function storeResponse(
       statusText: response.statusText,
     };
     await modelStoreSet(key, record);
+    // Prova durável: o arquivo entrou. A tela deriva "no aparelho" daqui, e nao
+    // da marca em localStorage, que sobrevive ao despejo dos pesos.
+    await recordModelFile(scope, record.blob.size);
   } catch {
     // Sem quota ou sem IndexedDB: o modelo vale para esta sessao.
   }
 }
 
-export function createIndexedDbHttpCache(): HttpCache {
+export function createIndexedDbHttpCache(scope = "shared"): HttpCache {
   return {
     async match(request) {
       const record = await modelStoreGet<CachedResponse>(request);
@@ -82,7 +87,7 @@ export function createIndexedDbHttpCache(): HttpCache {
       });
     },
     put(request, response, progress) {
-      return storeResponse(request, response, progress);
+      return storeResponse(request, response, scope, progress);
     },
     async delete(request) {
       await modelStoreDelete(request);

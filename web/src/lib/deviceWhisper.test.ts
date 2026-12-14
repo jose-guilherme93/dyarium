@@ -1,9 +1,24 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const store = vi.hoisted(() => ({ data: new Map<string, unknown>() }));
+
+// IndexedDB nao existe no jsdom: o mapa faz o papel do cache dos pesos, que e
+// o que prova "o modelo esta no aparelho".
+vi.mock("./modelStore", () => ({
+  modelStoreGet: async (key: string) => store.data.get(key),
+  modelStoreSet: async (key: string, value: unknown) => {
+    store.data.set(key, value);
+  },
+  modelStoreDelete: async (key: string) => {
+    store.data.delete(key);
+  },
+}));
 
 import type { BrowserPlan } from "./browserModels";
 import { WHISPER_MODELS } from "./browserModels";
 import { constrainedWasm } from "./deviceEnv";
 import { deviceWhisperReady, deviceWhisperPlan, prepareDeviceWhisper } from "./deviceWhisper";
+import { recordModelFile, whisperScope } from "./modelManifest";
 import { localWhisperModels } from "../local/settings";
 import type { WhisperEngine } from "./whisperRun";
 
@@ -30,7 +45,12 @@ const plan: BrowserPlan = {
 };
 
 function engineMock() {
-  const prepareWhisper = vi.fn(async () => ({ ready: true }));
+  // O transformers grava cada arquivo no cache antes de devolver o modelo; o
+  // mock faz a mesma gravacao, para a marca depender de byte guardado.
+  const prepareWhisper = vi.fn(async (p: BrowserPlan) => {
+    await recordModelFile(whisperScope(p.whisper.repo, p.whisper.revision), 4096);
+    return { ready: true };
+  });
   const engine: WhisperEngine = {
     configure: vi.fn(),
     transcribe: vi.fn(async () => ({ text: "", language: "pt", segments: [], wallMs: 0 })),
@@ -51,6 +71,10 @@ function setIsolated(value: boolean | undefined) {
     value,
   });
 }
+
+beforeEach(() => {
+  store.data.clear();
+});
 
 afterEach(() => {
   // @ts-expect-error a global e opcional no ambiente de teste
