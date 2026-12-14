@@ -509,7 +509,6 @@ export const NotesEditor = forwardRef<NotesEditorHandle, NotesEditorProps>(funct
             </button>
           </div>
           <input
-            autoFocus
             type="search"
             value={term}
             onChange={(event) => setTerm(event.target.value)}

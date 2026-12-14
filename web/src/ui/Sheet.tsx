@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import type { ReactNode } from "react";
 import { useEscape } from "../lib/useEscape";
 import { useDeferredUnmount } from "./motion";
-import { restoreFocus } from "./keyboard";
+import { isTextField, restoreFocus } from "./keyboard";
 
 /**
  * Folha inferior do telefone. Um menu ancorado no desktop continua ancorado;
@@ -90,9 +90,14 @@ export function Sheet({
     if (!mounted || initialFocus === "none") return;
     previous.current =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const first = panel.current?.querySelector<HTMLElement>(
-      'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+    // Foca o primeiro controle que nao seja campo de texto: abrir uma folha
+    // com busca/dialogo nao pode subir o teclado sem a pessoa tocar no input.
+    const focaveis = Array.from(
+      panel.current?.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      ) ?? [],
     );
+    const first = focaveis.find((element) => !isTextField(element));
     (first ?? panel.current)?.focus();
     return () => {
       const active = document.activeElement;
@@ -101,8 +106,6 @@ export function Sheet({
         active !== document.body &&
         active.isConnected &&
         !panel.current?.contains(active);
-      // Volta ao campo que estava em edicao quando houver: e isso que reabre o
-      // teclado do aparelho ao fechar a folha.
       if (!claimed) restoreFocus(previous.current);
     };
   }, [mounted, initialFocus]);

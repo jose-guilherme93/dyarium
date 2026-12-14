@@ -37,6 +37,44 @@ function prefersReducedMotion(): boolean {
   );
 }
 
+function clearDirection(): void {
+  if (typeof document !== "undefined") {
+    delete document.documentElement.dataset.dyNav;
+  }
+}
+
+interface ViewTransitionLike {
+  finished: Promise<void>;
+}
+
+function startViewTransition(
+  direction: NavDirection,
+  update: () => void,
+): ViewTransitionLike | null {
+  if (typeof document === "undefined") return null;
+  const host = document as Document & {
+    startViewTransition?: (cb: () => void) => ViewTransitionLike;
+  };
+  if (typeof host.startViewTransition !== "function") return null;
+
+  const root = document.documentElement;
+  root.dataset.dyNav = direction;
+  try {
+    const transition = host.startViewTransition(() => {
+      flushSync(update);
+    });
+    void transition.finished
+      .catch(() => undefined)
+      .finally(() => {
+        if (root.dataset.dyNav === direction) clearDirection();
+      });
+    return transition;
+  } catch {
+    clearDirection();
+    return null;
+  }
+}
+
 export function navigate(direction: NavDirection, update: () => void, key?: string): void {
   if (key !== undefined && key === lastKey) {
     // Mesma tela: o clique repetido nao reanima nada.
@@ -52,6 +90,13 @@ export function navigate(direction: NavDirection, update: () => void, key?: stri
 
   if (typeof document === "undefined" || !pane || prefersReducedMotion()) {
     update();
+    return;
+  }
+
+  // View Transitions quando existe (WebView/Chromium moderno): captura a tela
+  // antiga e a nova e desliza uma sobre a outra, como o app do WhatsApp. O
+  // fallback abaixo anima so o painel novo, sem bloquear.
+  if (startViewTransition(direction, update)) {
     return;
   }
 

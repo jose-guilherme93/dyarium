@@ -15531,23 +15531,90 @@ html[data-dy-theme="amoled"] .book-preview-overline { color: var(--dy-text-muted
 
 @keyframes pane-in-right {
   from {
-    transform: translateX(26%);
-    opacity: 0.6;
+    transform: translate3d(100%, 0, 0);
   }
   to {
-    transform: none;
-    opacity: 1;
+    transform: translate3d(0, 0, 0);
   }
 }
 
 @keyframes pane-in-left {
   from {
-    transform: translateX(-26%);
-    opacity: 0.6;
+    transform: translate3d(-100%, 0, 0);
   }
   to {
-    transform: none;
-    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+/* View Transitions: a tela antiga e a nova deslizam juntas, como no WhatsApp.
+   Abrir empurra a atual para a esquerda; voltar empurra a atual para a direita. */
+[data-nav-pane] {
+  view-transition-name: dy-nav;
+}
+
+::view-transition-group(dy-nav) {
+  animation-duration: 240ms;
+  animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
+}
+
+::view-transition-old(dy-nav),
+::view-transition-new(dy-nav) {
+  mix-blend-mode: normal;
+  animation-duration: 240ms;
+  animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
+  animation-fill-mode: both;
+}
+
+html[data-dy-nav="forward"]::view-transition-old(dy-nav) {
+  animation-name: dy-vt-out-left;
+}
+
+html[data-dy-nav="forward"]::view-transition-new(dy-nav) {
+  animation-name: dy-vt-in-right;
+}
+
+html[data-dy-nav="back"]::view-transition-old(dy-nav) {
+  animation-name: dy-vt-out-right;
+}
+
+html[data-dy-nav="back"]::view-transition-new(dy-nav) {
+  animation-name: dy-vt-in-left;
+}
+
+@keyframes dy-vt-out-left {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-100%, 0, 0);
+  }
+}
+
+@keyframes dy-vt-in-right {
+  from {
+    transform: translate3d(100%, 0, 0);
+  }
+  to {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes dy-vt-out-right {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(100%, 0, 0);
+  }
+}
+
+@keyframes dy-vt-in-left {
+  from {
+    transform: translate3d(-100%, 0, 0);
+  }
+  to {
+    transform: translate3d(0, 0, 0);
   }
 }
 
@@ -15555,9 +15622,43 @@ html[data-dy-theme="amoled"] .book-preview-overline { color: var(--dy-text-muted
   [data-nav-pane][data-nav-in] {
     animation: none;
   }
+
+  ::view-transition-group(dy-nav),
+  ::view-transition-old(dy-nav),
+  ::view-transition-new(dy-nav) {
+    animation: none;
+  }
 }
 
 
+
+/* Abertura do APK: logo do Dyarium sobre a superficie do tema. */
+.boot-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  background: var(--dy-surface);
+  color: var(--dy-primary);
+  pointer-events: auto;
+  transition: opacity 200ms var(--dy-motion-ease);
+}
+
+.boot-splash--done {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.boot-splash-name {
+  color: var(--dy-text);
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
 
 /* Acoes no fim da ficha da nota. Fora do `.menu`, que e um popover ancorado:
    dentro da folha ele flutuava e virava uma coluna solta. */

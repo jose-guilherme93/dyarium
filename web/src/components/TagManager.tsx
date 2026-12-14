@@ -122,7 +122,6 @@ export function TagManager({ open, onClose, onChanged }: TagManagerProps) {
                 <input
                   className="tag-manager-input"
                   value={name}
-                  autoFocus
                   onChange={(event) => setName(event.target.value)}
                   onKeyDown={(event) => {
                     if (event.key === "Enter") requestSave();

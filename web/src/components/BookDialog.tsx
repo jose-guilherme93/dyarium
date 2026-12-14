@@ -231,7 +231,6 @@ export function BookDialog({
               <span>Título</span>
               <input
                 value={form.name}
-                autoFocus
                 maxLength={80}
                 placeholder="Sobre o que é o livro?"
                 onChange={(event) => patch({ name: event.target.value })}
@@ -299,7 +298,6 @@ export function BookDialog({
             <span>Título</span>
             <input
               value={form.name}
-              autoFocus
               maxLength={80}
               onChange={(event) => patch({ name: event.target.value })}
               onKeyDown={(event) => {
