@@ -31,7 +31,7 @@ import {
   saveTitleDraft,
 } from "../lib/noteDraft";
 import { useEscape } from "../lib/useEscape";
-import type { Analysis, Attachment, Audio, AuthorRole, EntityKind, Entry, Note, Notebook, Revision } from "../types";
+import type { Analysis, Attachment, Audio, AuthorRole, EntityKind, Entry, Note, Notebook, Revision, Segment } from "../types";
 import { Spinner, isBusy, statusLabel } from "./Status";
 import { TagEditor } from "./TagEditor";
 import { ListSkeleton } from "./Skeleton";
@@ -51,11 +51,11 @@ import {
 } from "../lib/browserWorker";
 import { useToast } from "./Toasts";
 import { Sheet, useNarrowScreen } from "../ui/Sheet";
+import { CloseButton } from "../ui/navButtons";
 import {
   ArchiveIcon,
   CheckIcon,
   ChevronIcon,
-  CloseIcon,
   CodeIcon,
   ImageIcon,
   LinkIcon,
@@ -70,6 +70,8 @@ interface NoteEditorProps {
   refreshKey: number;
   failureReason?: string;
   progress?: { stage: string; done: number; total: number };
+  /** Trechos chegando em streaming da transcricao (via `transcript.partial`). */
+  liveSegments?: Segment[];
   onChanged: () => void;
   onDeleted: () => void;
   onOpenEntity: (kind: EntityKind, name: string, edit?: "kind") => void;
@@ -283,6 +285,7 @@ export function NoteEditor({
   refreshKey,
   failureReason,
   progress,
+  liveSegments,
   onChanged,
   onDeleted,
   onOpenEntity,
@@ -332,6 +335,11 @@ export function NoteEditor({
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [historyAll, setHistoryAll] = useState(false);
   const [organizePicker, setOrganizePicker] = useState<"notebook" | "author" | null>(null);
+  // Modelo de analise escolhido na propria nota: trocar de modelo nao deve
+  // exigir sair para as Configuracoes no meio da leitura.
+  const [modelSheetOpen, setModelSheetOpen] = useState(false);
+  const [modelOptions, setModelOptions] = useState<string[]>([]);
+  const [modelChoice, setModelChoice] = useState("");
   // Mantem a coluna montada durante a animacao de saida; sem isso ela some
   // de uma vez e a transicao nunca aparece.
   const [asideMounted, setAsideMounted] = useState(asideOpen);
@@ -1211,22 +1219,82 @@ export function NoteEditor({
       ? "não enviado"
       : "";
 
-  // Mesmos itens no cartao ancorado (desktop) e na folha (telefone).
-  const noteOptions = (
+  // Insercoes do corpo. No telefone a barra de baixo sai de cena: estes itens
+  // vivem no menu de tres pontinhos, junto com o resto.
+  const insertOptions = (
     <>
+      <div className="menu-label">Inserir</div>
+      <button
+        type="button"
+        className="menu-item"
+        role="menuitem"
+        onClick={() => {
+          setOptionsOpen(false);
+          notesRef.current?.addImage();
+        }}
+      >
+        <span>Imagem</span>
+        <ImageIcon size={14} />
+      </button>
+      <button
+        type="button"
+        className="menu-item"
+        role="menuitem"
+        onClick={() => {
+          setOptionsOpen(false);
+          notesRef.current?.openLink();
+        }}
+      >
+        <span>Link para nota</span>
+        <LinkIcon size={14} />
+      </button>
+      <button
+        type="button"
+        className="menu-item"
+        role="menuitem"
+        onClick={() => {
+          setOptionsOpen(false);
+          notesRef.current?.addAudio();
+        }}
+      >
+        <span>Enviar áudio</span>
+        <MicIcon size={14} />
+      </button>
       <button
         type="button"
         className="menu-item"
         role="menuitemcheckbox"
-        aria-checked={asideOpen}
+        aria-checked={rawOpen}
         onClick={() => {
-          setAsideOpen((value) => !value);
           setOptionsOpen(false);
+          toggleRaw();
         }}
       >
-        <span>Propriedades e insights</span>
-        {asideOpen && <CheckIcon size={14} />}
+        <span>{rawOpen ? "Ver nota formatada" : "Ver markdown"}</span>
+        <CodeIcon size={14} />
       </button>
+      <div className="menu-divider" />
+    </>
+  );
+
+  // Mesmos itens no cartao ancorado (desktop) e na folha (telefone).
+  const noteOptions = (
+    <>
+      {!narrow && (
+        <button
+          type="button"
+          className="menu-item"
+          role="menuitemcheckbox"
+          aria-checked={asideOpen}
+          onClick={() => {
+            setAsideOpen((value) => !value);
+            setOptionsOpen(false);
+          }}
+        >
+          <span>Propriedades e insights</span>
+          {asideOpen && <CheckIcon size={14} />}
+        </button>
+      )}
       <button
         type="button"
         className="menu-item"
@@ -1255,25 +1323,6 @@ export function NoteEditor({
         </button>
       ))}
       <div className="menu-label">Nota</div>
-      {audios.length > 0 && (
-        <button
-          type="button"
-          className="menu-item"
-          role="menuitem"
-          disabled={busy === "retranscribe" || running || deviceState.status === "running"}
-          onClick={() => {
-            setOptionsOpen(false);
-            void retranscribe();
-          }}
-        >
-          <span>
-            {entry?.audios?.some((audio) => audio.transcript)
-              ? "Transcrever novamente"
-              : "Transcrever"}
-          </span>
-          {busy === "retranscribe" ? <Spinner /> : <MicIcon size={14} />}
-        </button>
-      )}
       <button
         type="button"
         className="menu-item"
@@ -1298,19 +1347,34 @@ export function NoteEditor({
     </>
   );
 
+  const openModelSheet = async () => {
+    setModelSheetOpen(true);
+    try {
+      const [catalog, settings] = await Promise.all([api.listAnalyzeModels(), api.getSettings()]);
+      setModelOptions(catalog.models ?? []);
+      setModelChoice(settings.analyze_model ?? "");
+    } catch {
+      // Sem catalogo o provedor cai no modelo atual; a folha so o mostra.
+      setModelOptions([]);
+    }
+  };
+
+  const chooseModel = async (name: string) => {
+    try {
+      await api.putSettings({ analyze_model: name });
+      setModelChoice(name);
+      setModelSheetOpen(false);
+      notify("Modelo de análise atualizado", "success");
+    } catch (error) {
+      notify(error instanceof Error ? error.message : "não foi possível trocar o modelo", "error");
+    }
+  };
+
   const asideContent = (
     <>
           <header className="aside-head">
             <h2 className="aside-head-title">Propriedades</h2>
-            <button
-              type="button"
-              className="icon-button"
-              onClick={() => setAsideOpen(false)}
-              aria-label="Fechar propriedades"
-              title="Fechar propriedades"
-            >
-              <CloseIcon size={15} />
-            </button>
+            <CloseButton onClick={() => setAsideOpen(false)} label="Fechar propriedades" />
           </header>
 
           <p className="aside-meta">
@@ -1478,6 +1542,15 @@ export function NoteEditor({
                 >
                   {busy === "analyze" || workerPreparing ? <Spinner /> : <SparkIcon size={14} />}{" "}
                   Analisar
+                </button>
+                <button
+                  type="button"
+                  className="aside-model"
+                  onClick={() => void openModelSheet()}
+                  aria-haspopup="dialog"
+                  title="Trocar o modelo de análise"
+                >
+                  {modelChoice ? `modelo · ${modelChoice}` : "trocar modelo"}
                 </button>
               </div>
             )}
@@ -1697,6 +1770,23 @@ export function NoteEditor({
               </button>
             )}
           </section>
+
+        {narrow && (
+          <button
+            type="button"
+            className="aside-row aside-row--actions"
+            onClick={() => {
+              setAsideOpen(false);
+              setOptionsOpen(true);
+            }}
+          >
+            <span className="aside-row-label">Ações da nota</span>
+            <span className="aside-row-value">inserir · fonte · apagar</span>
+            <span className="aside-row-more" aria-hidden="true">
+              <MoreIcon size={14} />
+            </span>
+          </button>
+        )}
     </>
   );
 
@@ -1715,10 +1805,12 @@ export function NoteEditor({
             </span>
           ) : null}
           <div className="note-head-actions">
-            <button
-              type="button"
-              className="icon-button editbar-btn"
-              onClick={() => notesRef.current?.addImage()}
+            {!narrow && (
+              <>
+                <button
+                  type="button"
+                  className="icon-button editbar-btn"
+                  onClick={() => notesRef.current?.addImage()}
               aria-label="Anexar imagem"
               title="Anexar imagem"
             >
@@ -1765,15 +1857,22 @@ export function NoteEditor({
               aria-label={asideOpen ? "Fechar propriedades" : "Abrir propriedades"}
               title="Propriedades e insights"
             >
-              <SparkIcon size={14} />
-              <span className="editbar-label">Propriedades</span>
-            </button>
+                  <SparkIcon size={14} />
+                  <span className="editbar-label">Propriedades</span>
+                </button>
+              </>
+            )}
             <div className="note-options">
               <button
                 type="button"
                 className="icon-button"
-                onClick={() => setOptionsOpen((value) => !value)}
-                aria-label="Mais opções da nota"
+                onClick={() => {
+                  // No telefone o 3 pontinhos abre a ficha da nota direto; o
+                  // menu de acoes vive dentro dela, na mesma folha.
+                  if (narrow) setAsideOpen(true);
+                  else setOptionsOpen((value) => !value);
+                }}
+                aria-label={narrow ? "Propriedades da nota" : "Mais opções da nota"}
                 aria-expanded={optionsOpen}
                 title="Mais opções"
               >
@@ -1786,6 +1885,7 @@ export function NoteEditor({
                   onClose={() => setOptionsOpen(false)}
                 >
                   <div className="menu note-menu" role="menu">
+                    {insertOptions}
                     {noteOptions}
                   </div>
                 </Sheet>
@@ -1854,7 +1954,9 @@ export function NoteEditor({
           {entry.duration_seconds > 0 && <span>{formatDuration(entry.duration_seconds)}</span>}
         </p>
 
-        {failureReason && <div className="banner banner--error">Falha: {failureReason}</div>}
+        {/* A falha nao ocupa a nota: a lista marca com um ponto vermelho e o
+            menu do audio tem "Transcrever novamente". */}
+
         {error && <p className="error">{error}</p>}
 
         {/* Audios sem marcador no corpo (notas antigas e os enviados por aqui)
@@ -1866,6 +1968,7 @@ export function NoteEditor({
                 key={audio.id}
                 audio={audio}
                 entryId={entry.id}
+                liveSegments={liveSegments}
                 initialExpanded={expandedAudios.includes(audio.id)}
                 initialTime={viewStateRef.current.audioTimes[audio.id] ?? 0}
                 onExpandedChange={(expanded) => {
@@ -1876,6 +1979,8 @@ export function NoteEditor({
                   );
                 }}
                 onDelete={() => void deleteAudio(audio.id)}
+                onTranscribe={() => void retranscribe()}
+                transcribing={busy === "retranscribe" || deviceState.status === "running" || running}
               />
             ))}
           </div>
@@ -1900,6 +2005,7 @@ export function NoteEditor({
                 entryId={entry.id}
                 initialContent={initialBody}
                 audios={audioMap}
+                liveSegments={liveSegments}
                 onChange={handleBodyChange}
                 onMediaAdded={() => {
                   void loadLight();
@@ -1907,6 +2013,8 @@ export function NoteEditor({
                 }}
                 onOpenEntry={onOpenEntry}
                 onDeleteAudio={(id) => void deleteAudio(id)}
+                onTranscribeAudio={() => void retranscribe()}
+                transcribing={busy === "retranscribe" || deviceState.status === "running" || running}
               />
             )
           ) : bodyError ? (
@@ -1916,10 +2024,44 @@ export function NoteEditor({
                 Tentar novamente
               </button>
             </div>
-          ) : null}
+          ) : (
+            // O corpo carrega no lugar, centralizado: a nota abre na hora com o
+            // titulo e o texto entra quando estiver pronto.
+            <div className="note-loading" role="status" aria-label="Carregando nota">
+              <Spinner />
+            </div>
+          )}
         </div>
         </div>
       </div>
+
+      <Sheet
+        open={modelSheetOpen}
+        label="Modelo de análise"
+        onClose={() => setModelSheetOpen(false)}
+      >
+        <div className="m-sheet" role="menu">
+          <div className="m-sheet-head">
+            <span className="m-sheet-title">Modelo de análise</span>
+          </div>
+          {modelOptions.length === 0 ? (
+            <p className="m-sheet-empty">Nenhum modelo disponível no provedor.</p>
+          ) : null}
+          {modelOptions.map((name) => (
+            <button
+              key={name}
+              type="button"
+              role="menuitemradio"
+              aria-checked={name === modelChoice}
+              className="m-row"
+              onClick={() => void chooseModel(name)}
+            >
+              <span className="m-row-label">{name}</span>
+              {name === modelChoice ? <CheckIcon size={14} /> : null}
+            </button>
+          ))}
+        </div>
+      </Sheet>
 
       {asideMounted &&
         (narrow ? (

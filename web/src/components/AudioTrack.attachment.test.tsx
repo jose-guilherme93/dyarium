@@ -41,7 +41,7 @@ describe("AudioTrack com o anexo sob demanda", () => {
 
     expect(screen.getByLabelText("Carregando áudio")).toBeInTheDocument();
     // O byte ausente nao esconde o texto que ja esta no retrato.
-    expect(container.querySelector(".transcript--clamped")).not.toBeNull();
+    expect(container.querySelector(".audio-quote")).not.toBeNull();
     expect(screen.queryByLabelText("Reproduzir")).not.toBeInTheDocument();
   });
 

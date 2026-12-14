@@ -263,16 +263,58 @@
 }
 
 .banner {
-  padding: calc(var(--space) * 3);
-  border-radius: var(--radius-sm);
-  margin: calc(var(--space) * 3) 0;
-  font-size: 14px;
+  padding: var(--dy-space-6) var(--dy-space-8);
+  border-radius: var(--dy-radius-control);
+  margin: var(--dy-space-8) 0;
+  font-size: 12px;
+  line-height: 1.35;
 }
 
 .banner--error {
-  background: color-mix(in srgb, var(--color-danger) 14%, transparent);
-  color: var(--color-danger);
-  border: 1px solid color-mix(in srgb, var(--color-danger) 35%, transparent);
+  background: color-mix(in srgb, var(--dy-danger) 12%, transparent);
+  color: var(--dy-danger);
+  border: 1px solid color-mix(in srgb, var(--dy-danger) 30%, transparent);
+}
+
+/* Falha de trabalho da nota: uma linha com a barra de estado a esquerda. Sem
+   caixa cheia, sem rosa de alerta ocupando meia tela. */
+.note-fail {
+  display: flex;
+  align-items: center;
+  gap: var(--dy-space-8);
+  margin: var(--dy-space-8) 0 0;
+  padding: 0 0 0 var(--dy-space-8);
+  border-left: var(--dy-state-bar) solid var(--dy-danger);
+  font-size: 12px;
+  line-height: 1.4;
+  color: color-mix(in srgb, var(--dy-danger) 78%, var(--dy-text));
+}
+
+.note-fail > span {
+  min-width: 0;
+}
+
+/* Tentar de novo: o icone basta, com alvo de toque e sem texto. */
+.note-fail-retry {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.note-fail-retry:hover {
+  background: color-mix(in srgb, var(--dy-danger) 16%, transparent);
+}
+
+.note-fail-retry:active {
+  transform: scale(0.92);
 }
 
 .empty-editor {
@@ -323,14 +365,6 @@
   gap: var(--space);
 }
 
-/* Preview compacto: cerca de quatro linhas, para o audio nao esticar a nota. */
-.transcript--clamped p {
-  display: -webkit-box;
-  -webkit-line-clamp: 4;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  margin: 0;
-}
 
 .transcript-toggle {
   font-size: 13px;
@@ -387,8 +421,13 @@
   margin: 0;
   padding-left: calc(var(--space) * 2);
   border-left: 3px solid var(--color-border);
-  font-style: italic;
-  color: var(--color-muted);
+  /* Fonte padrao do app, em corpo de leitura: serifa fina em italico ficava
+     ruim no telefone. */
+  font-family: var(--font-sans);
+  font-size: 15px;
+  font-style: normal;
+  line-height: 1.55;
+  color: var(--dy-text-muted);
   /* A transcricao e um texto corrido: paragrafos com a mesma entrelinha,
      sem um buraco entre cada trecho. */
   line-height: 1.4;
@@ -635,17 +674,159 @@
   gap: calc(var(--space) * 2);
 }
 
-/* ---------- player ---------- */
+/* ---------- card de audio ---------- */
 
-.player {
+/* Um audio por card: transporte, linha de progresso e um menu com tudo o que
+   age sobre ele (velocidade, transcricao, apagar). A borda separa do papel da
+   nota; sem sombra e sem gradiente. */
+.audio-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--dy-space-12);
+  padding: var(--dy-space-8) var(--dy-space-8) var(--dy-space-8) var(--dy-space-8);
+  border: 1px solid var(--dy-line);
+  border-radius: var(--dy-radius-surface);
+  background: var(--dy-surface-alt);
+}
+
+.audio-card-play {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--dy-row-touch);
+  height: var(--dy-row-touch);
+  border-radius: 50%;
+  background: var(--dy-primary);
+  color: var(--dy-on-primary);
+}
+
+.audio-card-play:hover {
+  background: var(--dy-primary-soft);
+  color: var(--dy-primary);
+}
+
+.audio-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+/* Area de busca: a linha fina e o ponto mostram a posicao; o range invisivel
+   por cima e o alvo de toque (a area inteira da linha). */
+.audio-card-track {
+  position: relative;
+  height: 34px;
+}
+
+/* A onda: cada barra e um trecho do audio; o range invisivel por cima e o alvo
+   de toque e arrasto. */
+.audio-card-wave {
+  display: block;
+  width: 100%;
+  height: 30px;
+  margin-top: 2px;
+}
+
+.audio-card-range {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
+  cursor: pointer;
+  opacity: 0;
+}
+
+.audio-card-track:focus-within {
+  outline: var(--dy-focus-width) solid var(--dy-primary);
+  outline-offset: var(--dy-focus-offset);
+  border-radius: var(--dy-radius-control);
+}
+
+.audio-card-times {
   display: flex;
   align-items: center;
-  gap: calc(var(--space) * 3);
-  padding: calc(var(--space) * 2) calc(var(--space) * 3);
-  border: 1px solid var(--color-border);
-  border-radius: 999px;
-  background: var(--color-surface);
+  gap: var(--dy-space-6);
+  font-family: var(--dy-font-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  color: var(--dy-text-muted);
 }
+
+.audio-card-now {
+  color: var(--dy-text);
+}
+
+.audio-card-busy {
+  display: inline-flex;
+  align-items: center;
+  margin-left: auto;
+  color: var(--dy-primary);
+}
+
+.audio-card-menu {
+  position: relative;
+}
+
+.audio-card-more {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--dy-radius-control);
+  color: var(--dy-text-muted);
+}
+
+.audio-card-more:hover,
+.audio-card-more[aria-expanded="true"] {
+  background: var(--dy-surface-raised);
+  color: var(--dy-text);
+}
+
+/* Transcricao recolhida: duas linhas da citacao. Tocar abre o texto inteiro;
+   o mesmo item existe no menu do audio. */
+.audio-quote {
+  display: block;
+  width: 100%;
+  padding: 0;
+  text-align: left;
+  color: var(--dy-text-muted);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.audio-quote:hover {
+  color: var(--dy-text);
+}
+
+.audio-quote-text {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+@media (max-width: 900px) {
+  .audio-card {
+    gap: var(--dy-space-8);
+    padding: var(--dy-space-6) var(--dy-space-6) var(--dy-space-6) var(--dy-space-6);
+  }
+
+  .audio-card-more {
+    width: var(--dy-row-touch);
+    height: var(--dy-row-touch);
+  }
+}
+
+
 
 /* Anexo sob demanda: o byte vem do cofre quando a nota abre. A linha ocupa o
    lugar do player para a transcricao nao pular quando ele entra. */
@@ -653,12 +834,12 @@
   display: flex;
   align-items: center;
   gap: calc(var(--space) * 2);
-  min-height: 46px;
-  padding: calc(var(--space) * 2) calc(var(--space) * 3);
-  border: 1px solid var(--color-border);
-  border-radius: 999px;
-  background: var(--color-surface);
-  color: var(--color-muted);
+  min-height: var(--dy-row-touch);
+  padding: var(--dy-space-8) var(--dy-space-12);
+  border: 1px solid var(--dy-line);
+  border-radius: var(--dy-radius-surface);
+  background: var(--dy-surface-alt);
+  color: var(--dy-text-muted);
   font-size: 13px;
 }
 
@@ -710,9 +891,8 @@
   width: 42px;
   height: 42px;
   border-radius: 50%;
-  background: var(--color-accent);
-  color: var(--color-bg);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
+  background: var(--dy-primary);
+  color: var(--dy-on-primary);
 }
 
 .audio-play-float:hover {
@@ -723,52 +903,6 @@
   .audio-play-float {
     left: calc(var(--space) * -6);
   }
-}
-
-.player-toggle {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  background: var(--color-accent);
-  color: var(--color-bg);
-}
-
-.player-time {
-  font-variant-numeric: tabular-nums;
-  font-size: 12px;
-  color: var(--color-muted);
-  min-width: 40px;
-  text-align: center;
-}
-
-.player-seek {
-  flex: 1;
-  appearance: none;
-  height: 6px;
-  border-radius: 999px;
-  background: var(--color-border);
-  outline: none;
-}
-
-.player-seek::-webkit-slider-thumb {
-  appearance: none;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: var(--color-accent);
-  cursor: pointer;
-}
-
-.player-seek::-moz-range-thumb {
-  width: 14px;
-  height: 14px;
-  border: none;
-  border-radius: 50%;
-  background: var(--color-accent);
-  cursor: pointer;
 }
 
 /* ---------- gallery ---------- */
@@ -1801,13 +1935,14 @@
 .note-tab-close {
   display: grid;
   place-items: center;
-  width: var(--dy-row-dense);
-  height: var(--dy-row-dense);
+  width: 22px;
+  height: 22px;
   margin-right: var(--dy-space-2);
   flex: none;
   padding: 0;
   border: 0;
-  border-radius: var(--dy-radius-control);
+  /* Redondo: o X de fechar aba le como botao redondo, nao como quadradinho. */
+  border-radius: 50%;
   background: transparent;
   color: var(--dy-text-muted);
   cursor: pointer;
@@ -1969,6 +2104,25 @@
   gap: calc(var(--space) * 7);
   z-index: 30;
   box-shadow: -20px 0 44px rgba(0, 0, 0, 0.24);
+}
+
+/* O nome do modelo de analise fica discreto, embaixo do botao de analisar. */
+.aside-model {
+  display: block;
+  margin-top: var(--dy-space-4);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: 11px;
+  color: var(--dy-text-muted);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.aside-row--actions {
+  margin-top: var(--dy-space-8);
+  animation: fade-in var(--dy-motion-base) var(--dy-motion-ease);
 }
 
 .aside-actions {
@@ -4331,8 +4485,9 @@
     white-space: nowrap;
   }
 
+  /* A barra do app esta no fluxo: ela mesma reserva a area segura. */
   .workspace {
-    padding-top: 52px;
+    padding-top: 0;
   }
 
   .sidebar {
@@ -9502,14 +9657,14 @@ button.save-glyph:focus-visible {
   color: #2a2621;
   box-shadow: 0 18px 40px color-mix(in srgb, #211e1a 14%, transparent);
 }
-@media (prefers-color-scheme: dark) {
-  .chapter-sheet {
-    --sheet-paper: #1a1d22;
-    border-color: #2b313a;
-    background: var(--sheet-paper);
-    color: var(--color-text);
-    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.32);
-  }
+/* O tema escolhido manda no papel da folha: `data-dy-theme` e sempre gravado
+   por `applyTheme`, entao o antigo `prefers-color-scheme` nao e mais a fonte. */
+html[data-dy-theme="dark"] .chapter-sheet,
+html[data-dy-theme="amoled"] .chapter-sheet {
+  --sheet-paper: var(--dy-surface-raised);
+  border-color: var(--dy-line);
+  background: var(--sheet-paper);
+  color: var(--dy-text);
 }
 .chapter-overline {
   margin: 0;
@@ -10347,15 +10502,17 @@ button.save-glyph:focus-visible {
 .book-page-preview p { margin: 0; text-indent: 1.2em; }
 .book-page-preview p:first-of-type { text-indent: 0; }
 
-@media (prefers-color-scheme: dark) {
-  .book-format-sheet,
-  .book-page-preview {
-    --preview-paper: #1a1d22;
-    border-color: #2b313a;
-    color: var(--color-text);
-  }
-  .book-preview-overline { color: var(--color-muted); }
+html[data-dy-theme="dark"] .book-format-sheet,
+html[data-dy-theme="dark"] .book-page-preview,
+html[data-dy-theme="amoled"] .book-format-sheet,
+html[data-dy-theme="amoled"] .book-page-preview {
+  --preview-paper: var(--dy-surface-raised);
+  border-color: var(--dy-line);
+  color: var(--dy-text);
 }
+
+html[data-dy-theme="dark"] .book-preview-overline,
+html[data-dy-theme="amoled"] .book-preview-overline { color: var(--dy-text-muted); }
 
 @media (max-width: 640px) {
   .book-press { grid-template-columns: 1fr; }
@@ -13360,8 +13517,9 @@ button.save-glyph:focus-visible {
     display: none;
   }
 
+  /* A barra do app esta no fluxo: ela mesma reserva a area segura. */
   .workspace {
-    padding-top: 52px;
+    padding-top: 0;
   }
 
   .sidebar {
@@ -15106,7 +15264,7 @@ button.save-glyph:focus-visible {
   .app--collapsed .workspace {
     grid-column: 1;
     grid-template-rows: minmax(0, 1fr);
-    padding-top: 52px;
+    padding-top: 0;
   }
 
   /* Alvos de toque de 44 na gaveta. */
@@ -15243,7 +15401,7 @@ button.save-glyph:focus-visible {
 .confirm-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 140;
+  z-index: 50;
   display: grid;
   place-items: center;
   padding: var(--dy-space-24);
@@ -15340,66 +15498,34 @@ button.save-glyph:focus-visible {
 }
 
 /* ==========================================================================
-   Navegacao no ritmo de app (WhatsApp): abrir empurra a tela para a esquerda e
-   a nova entra da direita; voltar faz o inverso. A View Transitions API anima
-   so o corpo da tela (main-pane), entao barra superior, abas e dock ficam
-   parados. Sem a API, `ui/navigate.ts` troca direto.
+   Navegacao no ritmo de app (WhatsApp): a tela nova entra da direita e a
+   antiga sai para a esquerda; voltar faz o inverso. Roda no painel, com
+   transformacao (compositor), sem fotografia da tela inteira.
    ========================================================================== */
 
-.workspace-stack {
-  view-transition-name: main-pane;
-  background: var(--color-bg);
+[data-nav-pane][data-nav-in="forward"] {
+  animation: pane-in-right 240ms cubic-bezier(0.2, 0, 0, 1) both;
 }
 
-::view-transition-old(main-pane),
-::view-transition-new(main-pane) {
-  animation-duration: 240ms;
-  animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
-  mix-blend-mode: normal;
+[data-nav-pane][data-nav-in="back"] {
+  animation: pane-in-left 240ms cubic-bezier(0.2, 0, 0, 1) both;
 }
 
-html[data-nav="forward"]::view-transition-old(main-pane) {
-  animation-name: nav-out-left;
-}
-
-html[data-nav="forward"]::view-transition-new(main-pane) {
-  animation-name: nav-in-right;
-}
-
-html[data-nav="back"]::view-transition-old(main-pane) {
-  animation-name: nav-out-right;
-}
-
-html[data-nav="back"]::view-transition-new(main-pane) {
-  animation-name: nav-in-left;
-}
-
-@keyframes nav-out-left {
-  to {
-    transform: translateX(-28%);
-    opacity: 0.72;
-  }
-}
-
-@keyframes nav-in-right {
+@keyframes pane-in-right {
   from {
-    transform: translateX(100%);
+    transform: translateX(26%);
+    opacity: 0.6;
   }
   to {
     transform: none;
+    opacity: 1;
   }
 }
 
-@keyframes nav-out-right {
-  to {
-    transform: translateX(100%);
-  }
-}
-
-@keyframes nav-in-left {
+@keyframes pane-in-left {
   from {
-    transform: translateX(-28%);
-    opacity: 0.72;
+    transform: translateX(-26%);
+    opacity: 0.6;
   }
   to {
     transform: none;
@@ -15408,8 +15534,22 @@ html[data-nav="back"]::view-transition-new(main-pane) {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  ::view-transition-old(main-pane),
-  ::view-transition-new(main-pane) {
-    animation-duration: 0.01ms;
+  [data-nav-pane][data-nav-in] {
+    animation: none;
   }
+}
+
+
+
+/* Acoes no fim da ficha da nota. Fora do `.menu`, que e um popover ancorado:
+   dentro da folha ele flutuava e virava uma coluna solta. */
+
+/* Corpo da nota carregando: um giro centralizado (um pouco acima do meio).
+   Abrir a nota nunca espera o texto: o titulo aparece na hora. */
+.note-loading {
+  display: grid;
+  place-items: center;
+  min-height: 46vh;
+  padding-bottom: 14vh;
+  color: var(--dy-text-muted);
 }

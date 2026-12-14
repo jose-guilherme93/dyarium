@@ -48,7 +48,7 @@ describe("AudioTrack revisão em streaming", () => {
     const { container, rerender } = render(
       <AudioTrack audio={audio("um dois tres quatro")} entryId="e1" />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Mostrar transcrição" }));
+    fireEvent.click(screen.getByRole("button", { name: "Abrir transcrição" }));
 
     await waitFor(() => {
       expect(container.querySelectorAll(".transcript-line")).toHaveLength(2);

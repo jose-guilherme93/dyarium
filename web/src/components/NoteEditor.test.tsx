@@ -736,9 +736,13 @@ describe("NoteEditor transcricao no aparelho", () => {
     };
   }
 
-  /** Abre o menu da nota e clica em Transcrever (ou Transcrever novamente). */
+  /**
+   * A transcricao agora mora no menu do card de audio (o botao de tres
+   * pontinhos do proprio audio), nao no menu da nota.
+   */
   async function pedirTranscricao() {
-    fireEvent.click(screen.getByLabelText("Mais opções da nota"));
+    await screen.findByLabelText("Opções do áudio");
+    fireEvent.click(screen.getByLabelText("Opções do áudio"));
     fireEvent.click(screen.getByRole("menuitem", { name: /Transcrever/ }));
   }
 
@@ -854,7 +858,8 @@ describe("NoteEditor no telefone", () => {
       // deixado a ficha aberta. Fecha antes de abrir pela folha.
       const fecharAntes = screen.queryAllByLabelText("Fechar propriedades")[0];
       if (fecharAntes) fireEvent.click(fecharAntes);
-      fireEvent.click(await screen.findByLabelText("Abrir propriedades"));
+      // No telefone o tres pontinhos abre a ficha da nota direto.
+      fireEvent.click(await screen.findByLabelText("Propriedades da nota"));
 
       const folha = await screen.findByRole("dialog", { name: "Propriedades" });
       expect(within(folha).getByRole("heading", { name: "Propriedades" })).toBeInTheDocument();

@@ -14,15 +14,18 @@ import {
   type CaptureKind,
 } from "../lib/transcriptCapture";
 import type { Audio, Segment } from "../types";
-import { AudioPlayer, type AudioPlayerHandle } from "./AudioPlayer";
+import { AudioPlayer, PLAYBACK_RATES, type AudioPlayerHandle, type AudioMenuApi } from "./AudioPlayer";
 import {
   CheckIcon,
   CommentIcon,
+  MicIcon,
+  MoreIcon,
   PauseIcon,
   PencilIcon,
   PlayIcon,
   RefreshIcon,
   SparkIcon,
+  TrashIcon,
 } from "./icons";
 import { Spinner } from "./Status";
 import { useToast } from "./Toasts";
@@ -49,12 +52,19 @@ interface AudioTrackProps {
   initialTime?: number;
   /** Removes this audio from the note and from the server. */
   onDelete?: () => void;
+  /** Pede a transcricao (ou a nova transcricao) deste audio. */
+  onTranscribe?: () => void;
+  /** Transcricao deste audio em andamento. */
+  transcribing?: boolean;
+  /** Trechos chegando em streaming antes de a transcricao final existir. */
+  liveSegments?: Segment[];
 }
 
-// AudioTrack renders one audio of a note with its own player and a compact
-// transcript preview (about four lines) that can be expanded on demand, so a
-// long transcription does not stretch the note. The entry payload only carries
-// the transcript text; segments are fetched page by page when expanded.
+// AudioTrack renders one audio of a note as a single card: the transport, the
+// transcript preview and one menu with everything that acts on the audio
+// (speed, transcribe, show/hide the transcript, delete). The entry payload only
+// carries the transcript text; segments are fetched page by page when the
+// transcript expands.
 export function AudioTrack({
   audio,
   playerRef,
@@ -63,6 +73,9 @@ export function AudioTrack({
   onExpandedChange,
   initialTime = 0,
   onDelete,
+  onTranscribe,
+  transcribing = false,
+  liveSegments,
 }: AudioTrackProps) {
   const {
     url: src,
@@ -122,7 +135,11 @@ export function AudioTrack({
 
   const transcript = audio.transcript ?? null;
   const text = transcript?.text.trim() ?? "";
-  const hasTranscript = text !== "" || segments.length > 0;
+  // Streaming: os trechos chegam antes da transcricao final; enquanto isso eles
+  // sao a transcricao visivel.
+  const streaming = segments.length === 0 && (liveSegments?.length ?? 0) > 0;
+  const shownSegments = streaming ? (liveSegments ?? []) : segments;
+  const hasTranscript = text !== "" || shownSegments.length > 0;
 
   let activeSegment = -1;
   if (currentTime > 0) {
@@ -220,7 +237,7 @@ export function AudioTrack({
   };
 
   const startEdit = (index: number) => {
-    const segment = segments[index];
+    const segment = shownSegments[index];
     if (!segment) return;
     setMenuAt(null);
     setOriginalAt(null);
@@ -229,7 +246,7 @@ export function AudioTrack({
 
   const saveEdit = async () => {
     if (!editing || !entryId || savingEdit) return;
-    const segment = segments[editing.index];
+    const segment = shownSegments[editing.index];
     const value = editing.value.trim();
     if (!segment || value === "") return;
     setSavingEdit(true);
@@ -253,7 +270,7 @@ export function AudioTrack({
 
   const capture = async (kind: CaptureKind) => {
     if (menuAt === null || !entryId || capturing) return;
-    const segment = segments[menuAt];
+    const segment = shownSegments[menuAt];
     if (!segment) return;
     setCapturing(true);
     try {
@@ -275,6 +292,82 @@ export function AudioTrack({
       setCapturing(false);
     }
   };
+
+  const toggleTranscript = () => {
+    setShowFull((value) => {
+      onExpandedChange?.(!value);
+      return !value;
+    });
+  };
+
+  // Tudo o que age sobre o audio mora neste menu: velocidade, transcricao,
+  // mostrar/ocultar o texto e apagar. A nota nao ganha botoes soltos por audio.
+  const audioMenu = ({ close, rate, changeRate }: AudioMenuApi) => (
+    <>
+      <div className="menu-label">Velocidade</div>
+      {PLAYBACK_RATES.map((value) => (
+        <button
+          key={value}
+          type="button"
+          role="menuitemradio"
+          aria-checked={value === rate}
+          className={value === rate ? "menu-item menu-item--active" : "menu-item"}
+          onClick={() => changeRate(value)}
+        >
+          <span>{value}x</span>
+          {value === rate && <CheckIcon size={14} />}
+        </button>
+      ))}
+      <div className="menu-divider" />
+      {onTranscribe && (
+        <button
+          type="button"
+          role="menuitem"
+          className="menu-item"
+          disabled={transcribing || !entryId}
+          onClick={() => {
+            close();
+            onTranscribe();
+          }}
+        >
+          <span>{hasTranscript ? "Transcrever novamente" : "Transcrever"}</span>
+          {transcribing ? <Spinner /> : <MicIcon size={14} />}
+        </button>
+      )}
+      {hasTranscript && (
+        <button
+          type="button"
+          role="menuitemcheckbox"
+          aria-checked={showFull}
+          className="menu-item"
+          onClick={() => {
+            close();
+            toggleTranscript();
+          }}
+        >
+          <span>{showFull ? "Ocultar transcrição" : "Ver transcrição"}</span>
+          {showFull && <CheckIcon size={14} />}
+        </button>
+      )}
+      {onDelete && (
+        <>
+          <div className="menu-divider" />
+          <button
+            type="button"
+            role="menuitem"
+            className="menu-item menu-item--danger"
+            onClick={() => {
+              close();
+              onDelete();
+            }}
+          >
+            <span>Apagar áudio</span>
+            <TrashIcon size={14} />
+          </button>
+        </>
+      )}
+    </>
+  );
 
   return (
     <div className="audio-block">
@@ -304,7 +397,8 @@ export function AudioTrack({
             ref={ref}
             src={src}
             initialTime={initialTime}
-            onDelete={onDelete}
+            busy={transcribing}
+            renderMenu={audioMenu}
             onTime={(seconds) => {
               setCurrentTime(seconds);
               if (entryId) {
@@ -328,12 +422,12 @@ export function AudioTrack({
           </button>
         </span>
       )}
-      {hasTranscript && transcript && (
+      {hasTranscript && (transcript || streaming) && (
         <div className="audio-transcript">
-          {showFull ? (
+          {(showFull || streaming) && (
             <blockquote className="transcript">
-              {segments.length > 0 ? (
-                segments.map((segment, index) => {
+              {shownSegments.length > 0 ? (
+                shownSegments.map((segment, index) => {
                   const revised = segment.revised;
                   const open = originalAt === index;
                   const captureKind = captures[String(segment.start_ms)];
@@ -423,7 +517,7 @@ export function AudioTrack({
                           title="Editar ou transformar este trecho"
                           onClick={() => openMenu(index)}
                         >
-                          <PencilIcon size={13} />
+                          <MoreIcon size={14} />
                         </button>
                       </span>
 
@@ -516,26 +610,18 @@ export function AudioTrack({
                 </button>
               )}
             </blockquote>
-          ) : (
-            <blockquote className="transcript transcript--clamped">
-              <p>{`\u201c${text}\u201d`}</p>
-            </blockquote>
-          )}
-          {(text !== "" || segments.length > 0) && (
-            <button
-              type="button"
-              className="transcript-toggle"
-              onClick={() => {
-                setShowFull((value) => {
-                  onExpandedChange?.(!value);
-                  return !value;
-                });
-              }}
-            >
-              {showFull ? "Ocultar transcrição" : "Mostrar transcrição"}
-            </button>
           )}
         </div>
+      )}
+      {hasTranscript && transcript && !showFull && !streaming && (
+        <button
+          type="button"
+          className="audio-quote"
+          aria-label="Abrir transcrição"
+          onClick={toggleTranscript}
+        >
+          <span className="audio-quote-text">{`\u201c${text}\u201d`}</span>
+        </button>
       )}
     </div>
   );
