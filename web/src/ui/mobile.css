@@ -768,10 +768,10 @@
     height: auto;
     gap: 0;
     /* A barra antiga centralizava os filhos; na casca nova a linha ocupa a
-       largura toda para o avatar ficar no canto. Z abaixo da barra da nota
-       (62) para os "..." do canto, que vivem la, nao sumirem atras. */
+       largura toda para o avatar ficar no canto. Sem z-index proprio: o
+       workspace-stack e um stacking context (view-transition-name) e os "..."
+       fixos da nota precisam pintar por cima desta barra. */
     align-items: stretch;
-    z-index: 60;
     padding: calc(env(safe-area-inset-top) + var(--dy-space-6)) var(--dy-space-12)
       var(--dy-space-4);
     background: var(--dy-surface-alt);
