@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.24.2](https://github.com/jose-guilherme93/dyarium/compare/v0.24.1...v0.24.2) (2026-12-14)
+
+
+### Bug Fixes
+
+* opcoes da nota visiveis na barra do app ([4c1ff3b](https://github.com/jose-guilherme93/dyarium/commit/4c1ff3b3e7de11c74d9fb98c2ff641260fa4de02))
+* **web:** opcoes da nota acima da casca ([dd03675](https://github.com/jose-guilherme93/dyarium/commit/dd03675434bca671061afb4884487f3262da7feb))
+
 ## [0.24.1](https://github.com/jose-guilherme93/dyarium/compare/v0.24.0...v0.24.1) (2026-12-13)
 
 
