@@ -127,6 +127,10 @@ func (s *Store) Graph(ctx context.Context, opts GraphOptions) (GraphData, error)
 	return s.egoGraph(ctx, opts)
 }
 
+// userHubs e quantos nos o autor toca direto. Os demais alcancam o centro
+// atravas dos vizinhos.
+const userHubs = 8
+
 func (s *Store) egoGraph(ctx context.Context, opts GraphOptions) (GraphData, error) {
 	where, args := opts.entryFilter()
 	nodeQuery := `
@@ -173,9 +177,15 @@ func (s *Store) egoGraph(ctx context.Context, opts GraphOptions) (GraphData, err
 		return GraphData{}, err
 	}
 
-	// Direct edges from the center. Weight is the number of notes that mention
-	// the entity; the node carries the mentions for the radius.
-	for _, node := range data.Nodes {
+	// O autor se liga so aos nos mais proximos (os mais fortes): uma linha para
+	// cada bola transformava o mapa numa estrela, cortava a leitura e custava
+	// desenho. O resto chega ao centro por co-ocorrencia, pendurado nos nos
+	// vizinhos.
+	hubs := data.Nodes
+	if len(hubs) > userHubs {
+		hubs = hubs[:userHubs]
+	}
+	for _, node := range hubs {
 		data.Edges = append(data.Edges, GraphEdge{
 			Source: GraphUser, Target: node.ID, Kind: "relation", Weight: node.Notes,
 		})
@@ -191,6 +201,24 @@ func (s *Store) egoGraph(ctx context.Context, opts GraphOptions) (GraphData, err
 		data.Edges = append(data.Edges, co...)
 		data.TotalEdges = len(data.Nodes) + total
 		truncated = truncated || coTruncated
+	}
+
+	// Nenhuma bola flutua: entidade que nao co-ocorreu com ninguem pendura no
+	// hub mais forte, entao o mapa continua ligado de ponta a ponta.
+	if len(hubs) > 0 {
+		linked := make(map[string]bool, len(data.Nodes))
+		for _, edge := range data.Edges {
+			linked[edge.Source] = true
+			linked[edge.Target] = true
+		}
+		for _, node := range data.Nodes {
+			if linked[node.ID] {
+				continue
+			}
+			data.Edges = append(data.Edges, GraphEdge{
+				Source: hubs[0].ID, Target: node.ID, Kind: "cooccurrence", Weight: node.Notes,
+			})
+		}
 	}
 
 	// Total nodes is the count of entities in the filtered scope, not just the

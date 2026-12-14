@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 )
@@ -74,6 +75,50 @@ func TestGraphEgoHasNodesEdgesAndCooccurrence(t *testing.T) {
 	}
 	if !cooccurrence {
 		t.Fatalf("co-ocorrencia ausente: %+v", graph.Edges)
+	}
+}
+
+// O mapa nao pode ser uma estrela: o autor toca so os nos mais fortes e o
+// resto chega ao centro pelos vizinhos. Nenhuma bola pode flutuar.
+func TestGraphEgoConnectsUserToNearestHubsOnly(t *testing.T) {
+	ctx := context.Background()
+	s := openStore(t)
+	now := time.Now().UTC()
+	// Uma entidade por nota: sem co-ocorrencia, entao quem nao for hub precisa
+	// ser pendurado explicitamente.
+	total := userHubs + 4
+	for i := 0; i < total; i++ {
+		id := fmt.Sprintf("e%d", i)
+		seedEntry(t, s, id, now)
+		saveEntities(t, s, id,
+			EntityLink{Kind: EntityPerson, Name: fmt.Sprintf("pessoa %02d", i), Count: 1},
+		)
+	}
+
+	graph, err := s.Graph(ctx, GraphOptions{NodeLimit: 100})
+	if err != nil {
+		t.Fatalf("graph: %v", err)
+	}
+	if len(graph.Nodes) != total {
+		t.Fatalf("nos = %d, queria %d", len(graph.Nodes), total)
+	}
+
+	userEdges := 0
+	linked := map[string]bool{}
+	for _, edge := range graph.Edges {
+		if edge.Source == GraphUser {
+			userEdges++
+		}
+		linked[edge.Source] = true
+		linked[edge.Target] = true
+	}
+	if userEdges != userHubs {
+		t.Fatalf("arestas do autor = %d, queria %d", userEdges, userHubs)
+	}
+	for _, node := range graph.Nodes {
+		if !linked[node.ID] {
+			t.Fatalf("no %s ficou sem aresta", node.Label)
+		}
 	}
 }
 
