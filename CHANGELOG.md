@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.28.0](https://github.com/jose-guilherme93/dyarium/compare/v0.27.0...v0.28.0) (2026-12-14)
+
+
+### Features
+
+* **shell:** bundle web offline, splash e voltar nativo no APK ([f68e1fb](https://github.com/jose-guilherme93/dyarium/commit/f68e1fb0f13759f8b57281fafafd2efce8a32d91))
+* **web:** servico de sincronizacao em segundo plano do cofre ([22f361a](https://github.com/jose-guilherme93/dyarium/commit/22f361aa35f1950ef175d11569f024d4fce08237))
+
+
+### Bug Fixes
+
+* **web:** teclado so em campo tocado e transicao de tela estilo app ([18e1a0b](https://github.com/jose-guilherme93/dyarium/commit/18e1a0b971d523342af43d6a085ba9af8567772d))
+
 ## [0.27.0](https://github.com/jose-guilherme93/dyarium/compare/v0.26.1...v0.27.0) (2026-12-14)
 
 
