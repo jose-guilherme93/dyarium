@@ -39,39 +39,6 @@ const RUNTIME_TYPES: Record<string, string> = {
 
 const CACHE_SECONDS = 31536000;
 
-/**
- * Isolamento de origem: o ONNX Runtime usa SharedArrayBuffer para rodar com
- * mais de um fio e alocar os modelos maiores. `allow-popups` mantem a janela
- * do Google funcionando; os recursos do Google (GIS e avatares) mandam
- * `Cross-Origin-Resource-Policy: cross-origin`, entao passam pelo COEP.
- */
-const ISOLATION_HEADERS: Record<string, string> = {
-  "Cross-Origin-Opener-Policy": "same-origin-allow-popups",
-  "Cross-Origin-Embedder-Policy": "require-corp",
-};
-
-function isolated(response: Response): Response {
-  const headers = new Headers(response.headers);
-  for (const [name, value] of Object.entries(ISOLATION_HEADERS)) {
-    headers.set(name, value);
-  }
-  return new Response(response.body, {
-    status: response.status,
-    statusText: response.statusText,
-    headers,
-  });
-}
-
-function runtimeHeaders(name: string, upstream: Headers): Headers {
-  const headers = new Headers();
-  headers.set("Content-Type", RUNTIME_TYPES[name] ?? "application/octet-stream");
-  const length = upstream.get("content-length");
-  if (length) headers.set("Content-Length", length);
-  headers.set("Cache-Control", `public, max-age=${CACHE_SECONDS}, immutable`);
-  headers.set("X-Content-Type-Options", "nosniff");
-  return headers;
-}
-
 async function serveRuntime(
   request: Request,
   name: string,
@@ -85,7 +52,7 @@ async function serveRuntime(
   const cacheKey = new Request(`${url.origin}/ort/${name}`, { method: "GET" });
 
   const cached = await cache.match(cacheKey);
-  if (cached) return isolated(cached);
+  if (cached) return cached;
 
   const upstream = await fetch(`${RUNTIME_BASE}/${name}`, {
     method: request.method === "HEAD" ? "HEAD" : "GET",
@@ -102,7 +69,7 @@ async function serveRuntime(
   if (request.method !== "HEAD") {
     ctx.waitUntil(cache.put(cacheKey, response.clone()));
   }
-  return isolated(response);
+  return response;
 }
 
 export default {
@@ -125,12 +92,12 @@ export default {
     }
 
     const asset = await env.ASSETS.fetch(request);
-    if (asset.status !== 404) return isolated(asset);
+    if (asset.status !== 404) return asset;
 
     // Rota do SPA (ex.: /admin, /privacidade, /lab): entrega o shell.
     if (request.method === "GET" && request.headers.get("accept")?.includes("text/html")) {
-      return isolated(await env.ASSETS.fetch(new Request(new URL("/index.html", url), request)));
+      return env.ASSETS.fetch(new Request(new URL("/index.html", url), request));
     }
-    return isolated(asset);
+    return asset;
   },
 };

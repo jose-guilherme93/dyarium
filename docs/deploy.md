@@ -39,12 +39,10 @@ service worker guardar no aparelho. Ao subir uma versao nova do
 `RUNTIME_TAG` em `worker/site.ts`. `/api` e `/healthz` sao encaminhados ao
 Worker `dyarium-api` pelo binding `API`; o resto cai no shell do SPA.
 
-O Worker manda `Cross-Origin-Opener-Policy: same-origin-allow-popups` e
-`Cross-Origin-Embedder-Policy: require-corp` nas respostas do site. Isso deixa a
-pagina `crossOriginIsolated`, o que o ONNX Runtime usa para `SharedArrayBuffer`,
-mais fios e modelos maiores. O `allow-popups` preserva a janela do Google; o
-script do GIS e os avatares mandam `Cross-Origin-Resource-Policy: cross-origin`.
-Se algum recurso externo novo nao carregar, e o COEP: ele precisa de CORS/CORP.
+O site **nao** manda COOP `same-origin`/COEP: `same-origin` corta a janela do
+Google e `same-origin-allow-popups` nao conta como `crossOriginIsolated`. Sem
+isolamento o ONNX roda em um fio, sem GPU; `base` e `small` ainda carregam no
+Chrome do PC (medido), mas no WebView dependem da memoria do aparelho.
 
 O `release.yml` cuida do binario Go: o release-please abre o PR de versao,
 cria a tag e publica a imagem no GHCR com o smoke do container. O site nao e
