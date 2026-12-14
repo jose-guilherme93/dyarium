@@ -134,7 +134,7 @@ export const designSpace = {
 } as const;
 
 export const designRadius = {
-  control: 3,
+  control: 6,
   surface: 7,
 } as const;
 
