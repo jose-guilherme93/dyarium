@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.26.0](https://github.com/jose-guilherme93/dyarium/compare/v0.25.0...v0.26.0) (2026-12-14)
+
+
+### Features
+
+* modelos base/small e isolamento de origem no site ([005294e](https://github.com/jose-guilherme93/dyarium/commit/005294ec7bd6d0b8ad456b128b15df578dec24fd))
+* **web:** catalogo inteiro do Whisper e isolamento no site ([cd770ef](https://github.com/jose-guilherme93/dyarium/commit/cd770eff1ebe4b7422e438a06c26217437ade5c2))
+
+
+### Bug Fixes
+
+* **web:** menu do audio nao fecha quando o anexo chega ([fa5dc30](https://github.com/jose-guilherme93/dyarium/commit/fa5dc30938c9d05dfb1a2cc470c90989ea61f2a8))
+
 ## [0.25.0](https://github.com/jose-guilherme93/dyarium/compare/v0.24.4...v0.25.0) (2026-12-14)
 
 
