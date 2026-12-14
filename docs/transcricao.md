@@ -130,10 +130,13 @@ pelo binario Go em `/ort`.
 - **Modelo**: o catalogo inteiro (tiny, base, small, large-v3-turbo) fica disponivel na
   tela de modelos e cada aparelho baixa o escolhido. Sem `crossOriginIsolated` o runtime
   roda com um fio, sem GPU; o perfil padrao cai no `whisper-tiny`, o unico que sempre
-  aloca, e modelos maiores podem falhar por memoria. O Worker do site manda COOP/COEP
-  (`same-origin-allow-popups` + `require-corp`), entao o site e o app ficam isolados e
-  usam o perfil do hardware, com mais fios. A escolha do usuario vence nos dois casos;
-  se o modelo nao alocar, o erro do motor aparece e ela pode trocar.
+  aloca, e modelos maiores dependem da memoria do aparelho. O site nao manda
+  `COOP: same-origin` porque isso corta a janela do Google; `same-origin-allow-popups`
+  nao conta como isolamento, entao o runtime segue em um fio e sem GPU. Medido no
+  Chrome do PC (sem isolamento): `base` (80 MB) e `small` (252 MB) baixaram e
+  carregaram; no WebView o `base`/`small` pode falhar por memoria e o tiny continua
+  sendo o padrao. A escolha do usuario vence nos dois casos; se o modelo nao alocar,
+  o erro do motor aparece e ela pode trocar.
 - **Falha visivel**: no cofre local, se o motor do aparelho falhar, a nota mostra o erro
   real (modelo, memoria, rede) e **nao** troca para a Deepgram em silencio. So no modo
   remoto a nota volta para a fila do servidor.
