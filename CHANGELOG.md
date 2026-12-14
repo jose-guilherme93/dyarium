@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.24.3](https://github.com/jose-guilherme93/dyarium/compare/v0.24.2...v0.24.3) (2026-12-14)
+
+
+### Bug Fixes
+
+* barra do app sem z-index para nao cobrir as opcoes da nota ([8528eb8](https://github.com/jose-guilherme93/dyarium/commit/8528eb8fc25e07b5c3d5a7cca252b30f9a78b43a))
+* **web:** retry do anexo rele o cofre e acha arquivo fora do manifest ([a110991](https://github.com/jose-guilherme93/dyarium/commit/a110991dbdfa8831b541589b0710237a33b990b4))
+* **web:** z auto na barra do app e teste do menu de audio ([370445c](https://github.com/jose-guilherme93/dyarium/commit/370445cfe390b8e3f6ba629f97f36ebfac05d3be))
+
 ## [0.24.2](https://github.com/jose-guilherme93/dyarium/compare/v0.24.1...v0.24.2) (2026-12-14)
 
 
