@@ -16,6 +16,7 @@ import { browserCacheAvailable, modelCacheAvailable } from "../lib/browserCache"
 import { cpuWhisper, llmModelUrl } from "../lib/browserModels";
 import { modelStoreGet, modelStoreSet } from "../lib/modelStore";
 import { createIndexedDbHttpCache } from "./modelCache";
+import { whisperScope } from "../lib/modelManifest";
 import { createWllamaCacheManager, persistentModelStorageAvailable } from "./wllamaStorage";
 import type { LlmGeneration, LlmMessage } from "./analysis";
 
@@ -164,7 +165,11 @@ export class BrowserEngine {
     this.gpuForWhisper = useGpu;
     configureOnnx();
     // Cache API so existe em contexto seguro; o IndexedDB cobre HTTP por IP.
-    const customCache = modelCacheAvailable() ? createIndexedDbHttpCache() : null;
+    // O escopo separa os pesos deste modelo de qualquer outro arquivo em
+    // cache: o manifesto responde "este modelo esta no aparelho" com prova.
+    const customCache = modelCacheAvailable()
+      ? createIndexedDbHttpCache(whisperScope(plan.whisper.repo, plan.whisper.revision))
+      : null;
     env.allowLocalModels = false;
     env.useBrowserCache = browserCacheAvailable();
     env.useCustomCache = customCache !== null;

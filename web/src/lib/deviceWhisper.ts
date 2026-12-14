@@ -8,8 +8,7 @@
 
 import type { WhisperModel } from "./browserModels";
 import { WHISPER_MODELS } from "./browserModels";
-import { modelCacheAvailable } from "./browserCache";
-import { modelStoreGet, modelStoreSet } from "./modelStore";
+import { readModelManifest, whisperScope } from "./modelManifest";
 import { EngineClient } from "./engineClient";
 import { readDeviceWhisperMark, markDeviceWhisperReady } from "./deviceWhisperStore";
 import type { EngineProgress } from "../worker/engine";
@@ -31,6 +30,10 @@ export interface DeviceWhisperProgress {
   stage: string;
   /** 0..1 quando o motor informa; ausente quando nao ha fracao. */
   fraction?: number;
+  /** Bytes ja baixados do arquivo atual, quando o motor informa. */
+  loadedBytes?: number;
+  /** Tamanho do arquivo atual, quando o motor informa. */
+  totalBytes?: number;
 }
 
 export interface PrepareDeviceWhisperOptions {
@@ -86,20 +89,33 @@ function report(progress: EngineProgress): DeviceWhisperProgress {
       : progress.stage === "downloading-transcriber" && progress.progress >= 0
         ? progress.progress
         : undefined;
-  return { stage: progress.stage, ...(fraction === undefined ? {} : { fraction }) };
+  return {
+    stage: progress.stage,
+    ...(fraction === undefined ? {} : { fraction }),
+    ...(progress.loadedBytes === undefined ? {} : { loadedBytes: progress.loadedBytes }),
+    ...(progress.totalBytes === undefined ? {} : { totalBytes: progress.totalBytes }),
+  };
 }
 
 /**
- * A marca "baixado" so vale quando o cache guardou alguma coisa. Com a quota
- * do IndexedDB estourada o download funciona na sessao, mas some na recarga;
- * gravar a marca ali faria a tela mentir. O teste e uma gravacao minúscula e a
- * leitura de volta: se o navegador recusou, ninguem promete o modelo.
+ * Bytes deste modelo que o navegador guardou de verdade.
+ *
+ * Com a quota do IndexedDB estourada o download funciona na sessao, mas some na
+ * recarga; gravar a marca sem esta medida faria a tela mentir. O manifesto e
+ * escrito pelo cache a cada arquivo guardado, entao ele e a unica prova.
  */
-async function cachePersists(model: WhisperModel): Promise<boolean> {
-  if (!modelCacheAvailable()) return true;
-  const key = `whisper-ready|${model.id}|${model.revision}`;
-  await modelStoreSet(key, true);
-  return (await modelStoreGet<boolean>(key)) === true;
+export async function whisperBytesOnDevice(model: WhisperModel): Promise<number> {
+  // Sem IndexedDB o manifesto nao existe e a leitura devolve null: nada e
+  // prometido, e o download continua valendo para a sessao.
+  const manifest = await readModelManifest(whisperScope(model.repo, model.revision));
+  return manifest?.bytes ?? 0;
+}
+
+/** `true` quando os pesos deste modelo (ou do perfil) estao no navegador. */
+export async function deviceWhisperStored(modelId?: string): Promise<boolean> {
+  const model = modelById(modelId);
+  if (!model) return false;
+  return (await whisperBytesOnDevice(model)) > 0;
 }
 
 /**
@@ -120,7 +136,9 @@ export async function prepareDeviceWhisper(
       throw new Error("este motor nao prepara o modelo sem uma transcricao");
     }
     await engine.prepareWhisper(plan, allowGpu, threads);
-    if (await cachePersists(plan.whisper)) {
+    // A marca so entra quando existe byte guardado: e ela que a tela de
+    // configuracao le depois de fechar e reabrir o navegador.
+    if ((await whisperBytesOnDevice(plan.whisper)) > 0) {
       markDeviceWhisperReady(plan.whisper.id, plan.whisper.revision);
     }
     options.onProgress?.({ stage: "ready", fraction: 1 });

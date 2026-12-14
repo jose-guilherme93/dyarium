@@ -59,6 +59,7 @@ func (s *Server) handleGetSettings(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"owner_name":            settings["owner_name"],
 		"all_notes_mine":        allNotesMine == "true",
+		"map_mode":              mapModeValue(settings["map_mode"]),
 		"trim_silence":          settings["trim_silence"] == "true",
 		"max_whisper_rss_mb":    toInt(settings["max_whisper_rss_mb"]),
 		"whisper_model":         whisperModel,
@@ -91,6 +92,23 @@ func defaultString(value, fallback string) string {
 		return fallback
 	}
 	return value
+}
+
+// Modos do mapa de relacoes: o plano de sempre e a esfera 3D. A lista e
+// fechada: um valor fora dela no banco nunca chega ao cliente como se fosse
+// configuracao valida.
+const (
+	MapModePlane  = "plane"
+	MapModeSphere = "sphere"
+)
+
+func mapModeValue(stored string) string {
+	switch stored {
+	case MapModePlane, MapModeSphere:
+		return stored
+	default:
+		return MapModePlane
+	}
 }
 
 func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
@@ -130,6 +148,15 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			if !set(key, strconv.FormatBool(b)) {
+				return
+			}
+		case "map_mode":
+			str, ok := value.(string)
+			if !ok || (str != MapModePlane && str != MapModeSphere) {
+				writeError(w, http.StatusBadRequest, "invalid_value", "map_mode deve ser plane ou sphere")
+				return
+			}
+			if !set(key, str) {
 				return
 			}
 		case "trim_silence":

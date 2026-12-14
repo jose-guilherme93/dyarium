@@ -27,7 +27,7 @@ import { AudioTrack } from "../components/AudioTrack";
 import { MoreIcon } from "../components/icons";
 import { useAttachmentFetch, useAttachmentUrl } from "../lib/useAttachment";
 import { useEscape } from "../lib/useEscape";
-import type { Audio } from "../types";
+import type { Audio, Segment } from "../types";
 import { AUDIO_PLACEHOLDER, DETAILS_PLACEHOLDER, audioPropSchema } from "./schema";
 
 // MediaContext gives the media blocks access to the audios (with transcript)
@@ -38,6 +38,12 @@ export const MediaContext = createContext<{
   onOpenEntry: (id: string) => void;
   /** Remove o audio do corpo e do servidor (o menu do player). */
   onDeleteAudio: (attachmentId: string) => void;
+  /** Pede a transcricao deste audio (o item do menu do card). */
+  onTranscribeAudio: () => void;
+  /** Transcricao desta nota em andamento: o card mostra o trabalho. */
+  transcribing: boolean;
+  /** Trechos chegando em streaming (`transcript.partial`). */
+  liveSegments?: Segment[];
   /** Cor padrao das imagens neste editor: livro usa preto e branco. */
   imageDefault: "bw" | "color";
 }>({
@@ -45,6 +51,9 @@ export const MediaContext = createContext<{
   entryId: "",
   onOpenEntry: () => {},
   onDeleteAudio: () => {},
+  onTranscribeAudio: () => {},
+  transcribing: false,
+  liveSegments: undefined,
   imageDefault: "color",
 });
 
@@ -95,7 +104,8 @@ const audioBlock = createReactBlockSpec(
 );
 
 function AudioBlockView({ attachmentId }: { attachmentId: string }) {
-  const { audios, entryId, onDeleteAudio } = useContext(MediaContext);
+  const { audios, entryId, onDeleteAudio, onTranscribeAudio, transcribing, liveSegments } =
+    useContext(MediaContext);
   const audio = audios.get(attachmentId);
   if (!audio) {
     return <div className="doc-audio doc-audio--pending">Áudio sendo processado...</div>;
@@ -106,6 +116,9 @@ function AudioBlockView({ attachmentId }: { attachmentId: string }) {
         audio={audio}
         entryId={entryId}
         onDelete={onDeleteAudio ? () => onDeleteAudio(attachmentId) : undefined}
+        onTranscribe={onTranscribeAudio}
+        transcribing={transcribing}
+        liveSegments={liveSegments}
       />
     </div>
   );

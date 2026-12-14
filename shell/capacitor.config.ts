@@ -13,6 +13,9 @@ const config: CapacitorConfig = {
   appId: 'com.dyarium.shell',
   appName: 'dyarium',
   webDir: 'www',
+  // Fundo do WebView antes da primeira pintura (claro). No escuro a janela
+  // nativa vem de res/values-night (tema AppTheme), nao deste valor unico.
+  backgroundColor: '#eceee9',
   ...(url
     ? {
         server: {

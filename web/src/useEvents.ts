@@ -4,6 +4,7 @@ import type { ServerEvent } from "./types";
 const EVENT_NAMES = [
   "entry.status",
   "job.progress",
+  "transcript.partial",
   "transcript.ready",
   "transcript.revised",
   "analysis.ready",

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import "./settings.css";
+import { BackButton } from "../ui/navButtons";
 import { api, getToken, isLocalMode } from "../api";
 import { readTelemetryEnabled, setTelemetryEnabled, telemetryConfigured } from "../lib/telemetry";
 import {
@@ -26,9 +27,10 @@ import {
 import { ListSkeleton } from "../components/Skeleton";
 import { TrashSection } from "../components/TrashSection";
 import { Sheet, useNarrowScreen } from "../ui/Sheet";
-import { prepareDeviceWhisper } from "../lib/deviceWhisper";
+import { prepareDeviceWhisper, whisperBytesOnDevice } from "../lib/deviceWhisper";
 import { constrainedWasm } from "../lib/deviceEnv";
-import { readDeviceWhisperMark } from "../lib/deviceWhisperStore";
+import { storageIsPersistent } from "../lib/storageDurability";
+import { WHISPER_MODELS } from "../lib/browserModels";
 import {
   averageSecondsPerAudioMinute,
   readDeviceTranscribeStats,
@@ -59,6 +61,10 @@ interface DownloadProgress {
   total: number;
   done: boolean;
   error: string;
+  /** Bytes ja baixados do arquivo atual (o motor informa por arquivo). */
+  loadedBytes?: number;
+  /** Tamanho do arquivo atual, quando o motor informa. */
+  totalBytes?: number;
 }
 
 export type SettingsTabId =
@@ -122,6 +128,10 @@ export function SettingsView({
 
   const [models, setModels] = useState<ModelInfo[]>([]);
   const [progress, setProgress] = useState<Record<string, DownloadProgress>>({});
+  /** Bytes que este navegador guardou de cada modelo (undefined = verificando). */
+  const [deviceBytes, setDeviceBytes] = useState<Record<string, number | undefined>>({});
+  /** Refaz a verificacao depois de um download ou de voltar a tela. */
+  const [deviceCheck, setDeviceCheck] = useState(0);
   const [ceiling, setCeiling] = useState("0");
   const [apiKey, setApiKey] = useState("");
   const [keyEditing, setKeyEditing] = useState(false);
@@ -196,11 +206,7 @@ export function SettingsView({
   // navegador; nada de conteudo de nota.
   const deviceStats = readDeviceTranscribeStats();
   const deviceAverage = averageSecondsPerAudioMinute(deviceStats);
-  const deviceMark = readDeviceWhisperMark();
   const constrained = constrainedWasm();
-  const deviceModel = deviceMark
-    ? models.find((model) => model.name === deviceMark.id || model.path === deviceMark.id)
-    : undefined;
 
   const analysisModels = useMemo(() => {
     if (localRuntime) {
@@ -250,6 +256,22 @@ export function SettingsView({
     const result = await api.listModels();
     setModels(result.models ?? []);
   }, []);
+
+  // A marca em localStorage diz "baixei"; o manifesto prova. Quando o navegador
+  // despeja os pesos (quota, limpeza), a marca fica para tras e a tela mentiria:
+  // aqui a verdade vem do IndexedDB.
+  useEffect(() => {
+    if (!isLocalMode()) return;
+    let active = true;
+    void Promise.all(
+      WHISPER_MODELS.map(async (model) => [model.id, await whisperBytesOnDevice(model)] as const),
+    ).then((entries) => {
+      if (active) setDeviceBytes(Object.fromEntries(entries));
+    });
+    return () => {
+      active = false;
+    };
+  }, [deviceCheck]);
 
   const loadLocal = useCallback(async (runtime: "ollama" | "embedded") => {
     try {
@@ -492,14 +514,18 @@ export function SettingsView({
         }));
         await prepareDeviceWhisper({
           modelId: name,
-          onProgress: ({ fraction }) =>
+          onProgress: ({ fraction, stage, loadedBytes, totalBytes }) =>
             setProgress((current) => ({
               ...current,
               [name]: {
                 received: fraction ?? 0,
                 total: fraction === undefined ? 0 : 1,
                 done: false,
+                // Depois do download o motor carrega os pesos: a barra some e o
+                // rotulo diz o que esta acontecendo.
                 error: "",
+                loadedBytes,
+                totalBytes: stage === "ready" ? undefined : totalBytes,
               },
             })),
         });
@@ -507,6 +533,7 @@ export function SettingsView({
           ...current,
           [name]: { received: 1, total: 1, done: true, error: "" },
         }));
+        setDeviceCheck((value) => value + 1);
         await loadModels();
         notify("Modelo pronto no aparelho", "success");
         return;
@@ -591,7 +618,19 @@ export function SettingsView({
   }, [settings]);
 
   // ---------- conteudo ----------
-  const renderTranscription = (s: Settings) => (
+  /** Bytes em MB com uma casa: o numero que a tela mostra ao lado da barra. */
+  const mb = (bytes: number) =>
+    (bytes / (1024 * 1024)).toFixed(bytes >= 100 * 1024 * 1024 ? 0 : 1).replace(".", ",");
+
+  const renderTranscription = (s: Settings) => {
+    // O que este navegador tem de verdade, medido pelo manifesto: a marca em
+    // localStorage nao prova nada se o navegador apagou os pesos.
+    const onDevice = WHISPER_MODELS.map((model) => ({
+      model,
+      bytes: deviceBytes[model.id] ?? 0,
+    })).filter((item) => item.bytes > 0);
+
+    return (
     <>
       <div className="cfg-block">
         <div className="cfg-field">
@@ -649,9 +688,21 @@ export function SettingsView({
               </div>
               {whisperModels.map((model) => {
                 const p = progress[model.name];
-                const percent = p && p.total > 0 ? Math.min(100, Math.round((p.received / p.total) * 100)) : 0;
+                const percent =
+                  p && p.total > 0
+                    ? Math.min(100, Math.round((p.received / p.total) * 100))
+                    : p?.loadedBytes && p.totalBytes
+                      ? Math.min(100, Math.round((p.loadedBytes / p.totalBytes) * 100))
+                      : 0;
                 const quality = whisperQuality(whisperModelLabel(model.name));
                 const selected = s.whisper_model === model.path;
+                // Tres estados, sempre medidos: no aparelho, ausente ou apagado
+                // (a marca antiga ficou, os pesos nao). A verdade vem do
+                // manifesto no IndexedDB, nao do localStorage.
+                const device = isLocalMode() ? deviceBytes[model.name] : undefined;
+                const apagado = device === 0 && model.downloaded;
+                const pronto = device === undefined ? model.downloaded : device > 0;
+                const busy = Boolean(p && !p.done);
                 return (
                   <div key={model.name} className="cfg-model-row" data-on={selected ? "1" : undefined}>
                     <span className="cfg-pick">
@@ -660,7 +711,7 @@ export function SettingsView({
                         name="whisper-model"
                         value={model.path}
                         checked={selected}
-                        disabled={!model.downloaded}
+                        disabled={!pronto}
                         onChange={() => void save({ whisper_model: model.path }, "Modelo ativo atualizado")}
                         aria-label={whisperModelLabel(model.name)}
                       />
@@ -668,27 +719,40 @@ export function SettingsView({
                       {selected && <span className="cfg-pick-tag">escolhido</span>}
                     </span>
                     <span className="cfg-row-num">
-                      {model.size_mb} MB{model.downloaded ? "" : " · ausente"}
+                      {model.size_mb} MB
                     </span>
                     <span className="cfg-row-q">
                       <Meter level={quality.score} />
                       {quality.label.toLowerCase()}
                     </span>
-                    {!model.downloaded && (
+                    <span className="cfg-state" data-state={pronto ? "on" : apagado ? "warn" : undefined}>
+                      {pronto ? (device ? `no aparelho · ${mb(device)} MB` : "no aparelho") : apagado ? "apagado pelo navegador" : "ausente"}
+                    </span>
+                    {!pronto && (
                       <span className="cfg-download">
                         <button
                           type="button"
                           className="cfg-btn cfg-btn--quiet"
                           onClick={() => void download(model.name)}
-                          disabled={Boolean(p && !p.done)}
+                          disabled={busy}
                         >
-                          {p && !p.done ? "baixando" : `baixar · ${model.size_mb} MB`}
+                          {busy ? (p?.totalBytes ? `${percent}%` : "baixando") : `baixar · ${model.size_mb} MB`}
                         </button>
-                        {p && !p.done && (
-                          <span className="cfg-meter" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
+                        {busy && (
+                          <span
+                            className="cfg-meter"
+                            role="progressbar"
+                            aria-valuenow={percent}
+                            aria-valuemin={0}
+                            aria-valuemax={100}
+                            aria-valuetext={`${percent}%${p?.loadedBytes ? ` · ${mb(p.loadedBytes)} MB` : ""}`}
+                          >
                             <i className="f" style={{ width: `${percent}%` }} />
                           </span>
                         )}
+                        {busy && p?.loadedBytes ? (
+                          <span className="cfg-meta">{mb(p.loadedBytes)} MB</span>
+                        ) : null}
                         {p && p.error && <span className="cfg-state" data-state="bad">{p.error}</span>}
                       </span>
                     )}
@@ -821,11 +885,11 @@ export function SettingsView({
       </div>
 
       {s.transcribe_provider === "whisper" ? (
-        <div className="cfg-block">
-          <p className="cfg-label">
-            Aparelho
-            <span className="n">{deviceStats.count}</span>
-          </p>
+        <details className="cfg-block cfg-advanced">
+          <summary className="cfg-label">
+            Avançado
+            <span className="n">{onDevice.length > 0 ? `${onDevice.length} no aparelho` : "só leitura"}</span>
+          </summary>
           <div className="cfg-field">
             <span className="cfg-name">Notas transcritas aqui</span>
             <span className="cfg-meta cfg-grow">{deviceStats.count}</span>
@@ -843,26 +907,35 @@ export function SettingsView({
             </Why>
           </div>
           <div className="cfg-field">
-            <span className="cfg-name">Modelo baixado</span>
+            <span className="cfg-name">Modelos no aparelho</span>
             <span className="cfg-meta cfg-grow">
-              {deviceMark
-                ? `${whisperModelLabel(deviceMark.id)}${deviceModel ? ` · ${deviceModel.size_mb} MB` : ""}`
-                : "—"}
+              {onDevice.length === 0
+                ? "—"
+                : onDevice
+                    .map((item) => `${whisperModelLabel(item.model.id)} · ${mb(item.bytes)} MB`)
+                    .join(" · ")}
+            </span>
+            <Why>
+              Medido no armazenamento deste navegador, não na marca do último download. Se o
+              navegador apagar os pesos, o modelo aparece como ausente e precisa ser baixado
+              de novo.
+            </Why>
+          </div>
+          <div className="cfg-field">
+            <span className="cfg-name">Armazenamento</span>
+            <span className="cfg-state" data-state={storageIsPersistent() ? "on" : "warn"}>
+              {storageIsPersistent() ? "persistente" : "pode ser apagado"}
             </span>
           </div>
           <div className="cfg-field">
-            <span className="cfg-name">Motor</span>
-            <span className="cfg-meta cfg-grow">wasm</span>
-          </div>
-          <div className="cfg-field">
             <span className="cfg-name">Isolamento</span>
-            <span className="cfg-meta cfg-grow">{constrained ? "não" : "sim"}</span>
+            <span className="cfg-meta cfg-grow">{constrained ? "1 fio" : "sim"}</span>
+            <Why>
+              Sem isolamento o motor roda em um fio só e enxerga menos memória. É o mesmo
+              estado do campo acima; aqui fica o número que a transcrição realmente usa.
+            </Why>
           </div>
-          <div className="cfg-field">
-            <span className="cfg-name">Versão</span>
-            <span className="cfg-meta cfg-grow">{deviceMark?.revision?.slice(0, 7) || "—"}</span>
-          </div>
-        </div>
+        </details>
       ) : null}
 
       {onOpenLab && (
@@ -873,7 +946,8 @@ export function SettingsView({
         </div>
       )}
     </>
-  );
+    );
+  };
 
   const renderAnalysis = (s: Settings) => {
     const recommended = recommendedModel(provider);
@@ -1627,11 +1701,7 @@ export function SettingsView({
   return (
     <section className="cfg-page">
       <header className="cfg-head">
-        {onBack && (
-          <button type="button" className="cfg-back" onClick={onBack} aria-label="Voltar">
-            <ChevronIcon size={12} />
-          </button>
-        )}
+        {onBack && <BackButton onClick={onBack} />}
         <h1 className="cfg-title">Configurações</h1>
         <span className="cfg-saved" data-on={savedOn ? "1" : "0"} aria-live="polite">
           salvo
@@ -1716,13 +1786,6 @@ function stateLabel(project: McpProject): string {
   return "sem sessão";
 }
 
-function ChevronIcon({ size = 12 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M15 6l-6 6 6 6" />
-    </svg>
-  );
-}
 
 function ChevronDownIcon() {
   return (

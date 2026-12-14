@@ -99,6 +99,7 @@ vi.mock("../local/accountConnect", () => ({
 const baseSettings: Settings = {
   owner_name: "joseti",
   all_notes_mine: true,
+  map_mode: "plane",
   trim_silence: false,
   max_whisper_rss_mb: 0,
   whisper_model: "models/ggml-small-q5_1.bin",

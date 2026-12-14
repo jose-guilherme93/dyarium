@@ -433,7 +433,7 @@ export function CalendarView({
     <div className="calendar-page">
       {error && <p className="error calendar-error">{error}</p>}
       <div className={sheetOpen ? "calendar calendar--sheet" : "calendar"}>
-        <section className="calendar-main" aria-label="Calendário das notas">
+        <section className="calendar-main" aria-label="Agenda das notas">
           <header className="calendar-head">
             <h1 className="calendar-month">
               {MONTHS[cursor.month]} <span>{cursor.year}</span>

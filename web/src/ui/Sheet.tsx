@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import type { ReactNode } from "react";
 import { useEscape } from "../lib/useEscape";
 import { useDeferredUnmount } from "./motion";
+import { restoreFocus } from "./keyboard";
 
 /**
  * Folha inferior do telefone. Um menu ancorado no desktop continua ancorado;
@@ -100,7 +101,9 @@ export function Sheet({
         active !== document.body &&
         active.isConnected &&
         !panel.current?.contains(active);
-      if (!claimed) previous.current?.focus();
+      // Volta ao campo que estava em edicao quando houver: e isso que reabre o
+      // teclado do aparelho ao fechar a folha.
+      if (!claimed) restoreFocus(previous.current);
     };
   }, [mounted, initialFocus]);
 

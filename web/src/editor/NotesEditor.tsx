@@ -15,13 +15,14 @@ import { CloseIcon } from "../components/icons";
 import { useEscape } from "../lib/useEscape";
 import { normalizeSearch } from "../lib/search";
 import { Sheet, useNarrowScreen } from "../ui/Sheet";
+import { useResolvedTheme } from "../ui/theme";
 import { removeAudioBlocks } from "./audioBlocks";
 import { blocksToNoteMarkdown } from "./blocknoteMarkdown";
 import { createEditorSchema, MediaContext } from "./editorSchema";
 import { pageGapExtension, pageGapKey } from "./paginationGaps";
 import { Decoration, DecorationSet } from "prosemirror-view";
 import type { PageBreak } from "../lib/pagination";
-import type { Audio, Entry } from "../types";
+import type { Audio, Entry, Segment } from "../types";
 
 interface NotesEditorProps {
   entryId: string;
@@ -36,6 +37,12 @@ interface NotesEditorProps {
   onOpenEntry?: (id: string) => void;
   /** Apaga o audio (corpo + servidor); o menu do player chama isto. */
   onDeleteAudio?: (attachmentId: string) => void;
+  /** Pede a transcricao do audio; o item do menu do card chama isto. */
+  onTranscribeAudio?: () => void;
+  /** Transcricao da nota em andamento: o card mostra o trabalho. */
+  transcribing?: boolean;
+  /** Trechos chegando em streaming (`transcript.partial`). */
+  liveSegments?: Segment[];
   /** Padrao de cor das imagens: o livro usa preto e branco. */
   imageDefault?: "bw" | "color";
   /** O livro esconde as alcas de bloco; a barra flutuante de selecao fica. */
@@ -92,6 +99,9 @@ export const NotesEditor = forwardRef<NotesEditorHandle, NotesEditorProps>(funct
     onMediaAdded,
     onOpenEntry,
     onDeleteAudio,
+    onTranscribeAudio,
+    transcribing = false,
+    liveSegments,
     imageDefault = "color",
     hideSideMenu = false,
   },
@@ -103,9 +113,6 @@ export const NotesEditor = forwardRef<NotesEditorHandle, NotesEditorProps>(funct
     dictionary: pt,
     extensions: [pageGapExtension],
   });
-  const [dark, setDark] = useState(
-    typeof window !== "undefined" && window.matchMedia("(prefers-color-scheme: dark)").matches,
-  );
   const audioInput = useRef<HTMLInputElement | null>(null);
   const imageInput = useRef<HTMLInputElement | null>(null);
   const [picker, setPicker] = useState(false);
@@ -113,6 +120,9 @@ export const NotesEditor = forwardRef<NotesEditorHandle, NotesEditorProps>(funct
   const [term, setTerm] = useState("");
   // No telefone o seletor de nota sobe como folha.
   const narrow = useNarrowScreen();
+  // O editor segue o tema aplicado (escolha do usuario ou sistema), nao o
+  // `prefers-color-scheme` cru.
+  const resolvedTheme = useResolvedTheme();
 
   useEffect(() => {
     if (!picker) {
@@ -135,13 +145,6 @@ export const NotesEditor = forwardRef<NotesEditorHandle, NotesEditorProps>(funct
       active = false;
     };
   }, [picker]);
-
-  useEffect(() => {
-    const query = window.matchMedia("(prefers-color-scheme: dark)");
-    const listener = () => setDark(query.matches);
-    query.addEventListener("change", listener);
-    return () => query.removeEventListener("change", listener);
-  }, []);
 
   /** Markdown do documento atual, como o app e o servidor falam. */
   const markdownOf = () => blocksToNoteMarkdown(editor, editor.document as never[]);
@@ -547,12 +550,15 @@ export const NotesEditor = forwardRef<NotesEditorHandle, NotesEditorProps>(funct
         entryId,
         onOpenEntry: onOpenEntry ?? (() => {}),
         onDeleteAudio: onDeleteAudio ?? (() => {}),
+        onTranscribeAudio: onTranscribeAudio ?? (() => {}),
+        transcribing,
+        liveSegments,
         imageDefault,
       }}
     >
       <BlockNoteView
         editor={editor}
-        theme={dark ? "dark" : "light"}
+        theme={resolvedTheme === "light" ? "light" : "dark"}
         slashMenu={false}
         sideMenu={!hideSideMenu}
         onChange={() => emit()}

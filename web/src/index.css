@@ -33,24 +33,29 @@
 }
 
 :root {
-  color-scheme: light dark;
+  /* `color-scheme` vem do tema aplicado em `ui/theme.ts` (`applyTheme`); nao ha
+     valor fixo aqui, senao o navegador ignoraria a escolha do usuario. */
 
-  /* Valores do sistema (paleta clara). Os nomes legados continuam valendo
-     porque o CSS antigo os consome; o valor por tras e o de tokens.json. */
-  --paper: #eceee9;
-  --paper-2: #e3e6e0;
-  --paper-3: #dadfd7;
-  --ink: #232622;
-  --ink-soft: #6a6f68;
-  --line: #d2d6cf;
-  --accent: #5b6f66;
-  --accent-soft: #dce3e0;
-  --danger: #9c6259;
-  --ok: #5c7a63;
-  --warn: #8b7444;
-  --info: #5a6f80;
+  /* Nomes legados do CSS antigo: cada um e um apelido do token `--dy-*`
+     equivalente, entao existe uma so cor por papel e a troca de tema
+     (Claro/Escuro/Preto) vale no app inteiro sem remapear nada. */
+  --paper: var(--dy-surface);
+  --paper-2: var(--dy-surface-alt);
+  --paper-3: var(--dy-surface-raised);
+  --ink: var(--dy-text);
+  --ink-soft: var(--dy-text-muted);
+  --line: var(--dy-line);
+  --accent: var(--dy-primary);
+  --accent-soft: var(--dy-primary-soft);
+  --danger: var(--dy-danger);
+  --ok: var(--dy-success);
+  --warn: var(--dy-warning);
+  --info: var(--dy-info);
 
-  /* Mapa de relacoes: cores por tipo de no, todas dessaturadas. */
+  /* Mapa de relacoes: cores por tipo de no, todas dessaturadas. Nao ha token
+     para cada tipo de no, entao o par claro/escuro mora aqui e o atributo que
+     `applyTheme` grava escolhe o lado. (Sem `light-dark()`: o WebView do
+     aparelho nem sempre entende a funcao e as cores do mapa sumiriam.) */
   --graph-person: #858c93;
   --graph-place: #88918a;
   --graph-theme: #96918a;
@@ -80,7 +85,7 @@
     "Liberation Mono", monospace;
 
   --space: 4px;
-  /* Forma do sistema: raio 3 em superficie, 2 em controle. */
+  /* Forma do sistema: raio 7 em superficie, 6 em controle. */
   --radius: var(--dy-radius-surface);
   --radius-sm: var(--dy-radius-control);
   --focus-ring: var(--color-accent);
@@ -89,26 +94,13 @@
   --measure: 68ch;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --paper: #171a18;
-    --paper-2: #1f2320;
-    --paper-3: #272c28;
-    --ink: #e4e8e3;
-    --ink-soft: #a1a8a2;
-    --line: #2f3431;
-    --accent: #a2b8ae;
-    --accent-soft: #2a3431;
-    --danger: #c78f85;
-    --ok: #94b09a;
-    --warn: #c6ab77;
-    --info: #9ab3c4;
-    --graph-person: #9aa1a8;
-    --graph-place: #9aa39c;
-    --graph-theme: #aaa49c;
-    --graph-decision: #a39da4;
-    --graph-note: #a6a19b;
-  }
+html[data-dy-theme="dark"],
+html[data-dy-theme="amoled"] {
+  --graph-person: #9aa1a8;
+  --graph-place: #9aa39c;
+  --graph-theme: #aaa49c;
+  --graph-decision: #a39da4;
+  --graph-note: #a6a19b;
 }
 
 * {
@@ -203,15 +195,10 @@ select {
    Tudo com prefixo first-run-; nada aqui toca nas regras existentes.
    ========================================================================== */
 
-/* Unico valor que nao tem token no tema: o foreground do botao primario.
-   Mesmos valores do prototipo, claro e escuro. */
+/* Foreground do botao primario: o token do tema, que ja acompanha claro e
+   escuro. */
 .first-run-page {
-  --first-run-accent-fg: #fbfaf7;
-}
-@media (prefers-color-scheme: dark) {
-  .first-run-page {
-    --first-run-accent-fg: #14161a;
-  }
+  --first-run-accent-fg: var(--dy-on-primary);
 }
 
 /* ---------- pagina: produto a esquerda, acesso a direita ---------- */

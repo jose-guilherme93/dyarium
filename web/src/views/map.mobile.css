@@ -138,8 +138,13 @@
 
   /* Filtros empilhados: os mesmos controles da barra, no alvo de toque. */
   .map-filters-sheet .map-kinds,
+  .map-filters-sheet .map-modes,
   .map-filters-sheet .map-filters {
     gap: var(--dy-space-6);
+  }
+
+  .map-filters-sheet .map-modes {
+    margin-bottom: var(--dy-space-4);
   }
 
   .map-filters-sheet .map-filters {

@@ -24,6 +24,14 @@ interface RecordScreenProps {
  * No app grava pelo servico nativo (continua com a tela apagada) e a onda vem do
  * nivel que o plugin empurra; no navegador usa MediaRecorder + AnalyserNode.
  */
+/** Ritmo da fita: 6 px por amostra, barra de 4 (grossa e arredondada). */
+const WAVE_PITCH = 6;
+const WAVE_BAR = 4;
+/** Uma amostra a cada 24 ms: 15% mais devagar que a anterior, ainda suave. */
+const WAVE_INTERVAL_MS = 24;
+/** Teto de amostras guardadas; a largura decide quantas aparecem. */
+const MAX_LEVELS = 240;
+
 export function RecordScreen({ entryId, onDone, onClose }: RecordScreenProps) {
   const native = Capacitor.isNativePlatform();
   const { notify } = useToast();
@@ -47,10 +55,21 @@ export function RecordScreen({ entryId, onDone, onClose }: RecordScreenProps) {
   const pausedAtRef = useRef(0);
 
   // Empurra uma amostra de nivel na fita da onda (mais nova a direita).
+  // O envelope sobe rapido e desce devagar: e o que tira o tremor do ruido e
+  // faz a onda parecer fala, nao estatica.
+  const lastSampleRef = useRef(0);
   const pushLevel = (v: number) => {
+    const now = performance.now();
+    if (now - lastSampleRef.current < WAVE_INTERVAL_MS) return;
+    lastSampleRef.current = now;
     const arr = levels.current;
-    arr.push(Math.max(0.02, Math.min(1, v)));
-    if (arr.length > 72) arr.shift();
+    // Mais sensibilidade: o silencio sobe um pouco e a fala quase encosta no
+    // teto, sem estourar.
+    const raw = Math.max(0.06, Math.min(1, v * 1.65));
+    const previous = arr.length > 0 ? arr[arr.length - 1] : 0.1;
+    const env = raw > previous ? previous + (raw - previous) * 0.45 : previous + (raw - previous) * 0.16;
+    arr.push(env);
+    if (arr.length > MAX_LEVELS) arr.shift();
   };
 
   const drawWave = () => {
@@ -67,20 +86,51 @@ export function RecordScreen({ entryId, onDone, onClose }: RecordScreenProps) {
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
+    const capacity = Math.max(8, Math.floor(w / WAVE_PITCH));
     const arr = levels.current;
-    const n = Math.max(1, arr.length);
-    const gap = 3;
-    const bw = Math.max(2, w / n - gap);
-    const color =
-      getComputedStyle(document.documentElement).getPropertyValue("--dy-primary").trim() ||
-      "#5b6f66";
-    ctx.fillStyle = color;
-    const mid = h / 2;
-    arr.forEach((lv, i) => {
-      const x = i * (bw + gap);
-      const bh = Math.max(3, lv * h * 0.9);
-      ctx.fillRect(x, mid - bh / 2, bw, bh);
-    });
+    const visible = arr.slice(Math.max(0, arr.length - capacity));
+    const styles = getComputedStyle(document.documentElement);
+    const primary = styles.getPropertyValue("--dy-primary").trim() || "#5b6f66";
+    const line = styles.getPropertyValue("--dy-line").trim() || "#d2d6cf";
+    const middle = h / 2;
+    // Agulha no meio: a gravacao nasce ali e o passado escorre para a esquerda,
+    // como a fita de um gravador analogico. A direita e o que ainda vai ser
+    // gravado.
+    const centerSlot = Math.floor(capacity / 2);
+    const tick = (x: number) => {
+      ctx.fillStyle = line;
+      if (typeof ctx.roundRect === "function") {
+        ctx.beginPath();
+        ctx.roundRect(x, middle - 0.5, WAVE_BAR, 1, 1);
+        ctx.fill();
+        return;
+      }
+      ctx.fillRect(x, middle - 0.5, WAVE_BAR, 1);
+    };
+    for (let i = 0; i < capacity; i += 1) {
+      const x = i * WAVE_PITCH;
+      const age = centerSlot - i;
+      if (age < 0 || age >= visible.length) {
+        tick(x);
+        continue;
+      }
+      const value = visible[visible.length - 1 - age];
+      const bar = Math.max(3, value * h * 0.82);
+      ctx.fillStyle = primary;
+      const y = middle - bar / 2;
+      if (typeof ctx.roundRect === "function") {
+        ctx.beginPath();
+        ctx.roundRect(x, y, WAVE_BAR, bar, WAVE_BAR / 2);
+        ctx.fill();
+      } else {
+        ctx.fillRect(x, y, WAVE_BAR, bar);
+      }
+    }
+    // Agulha: uma linha fina no centro, bem sutil.
+    ctx.fillStyle = primary;
+    ctx.globalAlpha = 0.5;
+    ctx.fillRect(centerSlot * WAVE_PITCH + WAVE_BAR / 2, 0, 1, h);
+    ctx.globalAlpha = 1;
   };
 
   // No navegador: amostra o nivel do analyser no ritmo da tela.

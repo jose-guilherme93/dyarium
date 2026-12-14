@@ -1,51 +1,45 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { navigate } from "./navigate";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { navigate, resetNavigationTiming } from "./navigate";
+
+let pane: HTMLDivElement;
+
+beforeEach(() => {
+  pane = document.createElement("div");
+  pane.setAttribute("data-nav-pane", "");
+  document.body.appendChild(pane);
+});
 
 afterEach(() => {
-  delete document.documentElement.dataset.nav;
+  document.body.innerHTML = "";
+  resetNavigationTiming();
   vi.restoreAllMocks();
 });
 
-describe("navegacao com transicao de tela", () => {
-  it("sem a View Transitions API troca direto", () => {
-    const update = vi.fn();
-    navigate("forward", update);
-    expect(update).toHaveBeenCalledTimes(1);
+describe("navegacao", () => {
+  it("anima o painel para a direita quando abre e para a esquerda quando volta", () => {
+    navigate("forward", () => undefined, "view:map");
+    expect(pane.dataset.navIn).toBe("forward");
+
+    navigate("back", () => undefined, "view:notes");
+    expect(pane.dataset.navIn).toBe("back");
   });
 
-  it("marca a direcao antes de trocar a tela e limpa ao terminar", async () => {
+  it("clique repetido no mesmo destino troca o estado e nao reanima", () => {
     const update = vi.fn();
-    let resolvida: (() => void) | undefined;
-    const finished = new Promise<void>((resolve) => {
-      resolvida = resolve;
-    });
-    const start = vi.fn((callback: () => void) => {
-      expect(document.documentElement.dataset.nav).toBe("forward");
-      callback();
-      return { finished };
-    });
-    document.startViewTransition = start as unknown as Document["startViewTransition"];
+    navigate("forward", update, "view:map");
+    // A animacao ja terminou (o timer limpou o atributo).
+    pane.removeAttribute("data-nav-in");
 
-    navigate("forward", update);
-    expect(start).toHaveBeenCalledTimes(1);
-    expect(update).toHaveBeenCalledTimes(1);
-    expect(document.documentElement.dataset.nav).toBe("forward");
-
-    resolvida?.();
-    await finished;
-    await Promise.resolve();
-    expect(document.documentElement.dataset.nav).toBeUndefined();
+    navigate("forward", update, "view:map");
+    expect(update).toHaveBeenCalledTimes(2);
+    expect(pane.dataset.navIn).toBeUndefined();
   });
 
-  it("voltar usa a direcao inversa", () => {
-    let direcao = "";
-    document.startViewTransition = ((callback: () => void) => {
-      direcao = document.documentElement.dataset.nav ?? "";
-      callback();
-      return { finished: Promise.resolve() };
-    }) as unknown as Document["startViewTransition"];
-
-    navigate("back", () => undefined);
-    expect(direcao).toBe("back");
+  it("sem o painel na pagina, troca direto", () => {
+    pane.remove();
+    const update = vi.fn();
+    navigate("forward", update, "view:calendar");
+    expect(update).toHaveBeenCalledTimes(1);
   });
 });

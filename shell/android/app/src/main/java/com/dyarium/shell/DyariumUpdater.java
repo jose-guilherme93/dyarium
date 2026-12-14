@@ -81,8 +81,8 @@ public final class DyariumUpdater {
 
     private static void showUpdateDialog(Activity a, long remote, String apkUrl, String sha256, long size) {
         if (a.isFinishing()) return;
-        new AlertDialog.Builder(a)
-            .setTitle("Nova versao disponivel")
+        new AlertDialog.Builder(a, R.style.DyDialog)
+            .setTitle("Nova vers\u00e3o dispon\u00edvel")
             .setMessage("Toque em Atualizar para instalar agora.")
             .setCancelable(true)
             .setNegativeButton("Depois", (d, w) -> a.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -175,7 +175,7 @@ public final class DyariumUpdater {
         Notification n = new Notification.Builder(context, CHANNEL_ID)
             .setContentTitle("Baixando atualizacao")
             .setContentText(percent + "%")
-            .setSmallIcon(context.getApplicationInfo().icon)
+            .setSmallIcon(R.drawable.ic_stat_dyarium)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setProgress(100, percent, false)

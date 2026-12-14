@@ -10,7 +10,15 @@ import { formatShortDate } from "../lib/format";
 import type { Entry, Notebook, Tag } from "../types";
 import "./WorkspaceTree.css";
 
-type WorkspaceView = "map" | "writing" | "calendar" | "settings" | "vault" | "notes" | "trash";
+type WorkspaceView =
+  | "map"
+  | "writing"
+  | "calendar"
+  | "settings"
+  | "vault"
+  | "notes"
+  | "audios"
+  | "trash";
 
 interface WorkspaceTreeProps {
   notebooks: Notebook[];
@@ -265,8 +273,8 @@ export function WorkspaceTree({
     run: () => void;
   }[] = [
     { key: "map", label: "Mapa", icon: "network", run: () => onOpenView("map") },
-    { key: "writing", label: "Estatísticas", icon: "chart", run: () => onOpenView("writing") },
-    { key: "calendar", label: "Calendário", icon: "calendar", run: () => onOpenView("calendar") },
+    { key: "writing", label: "Números", icon: "chart", run: () => onOpenView("writing") },
+    { key: "calendar", label: "Agenda", icon: "calendar", run: () => onOpenView("calendar") },
     { key: "trash", label: "Lixeira", icon: "trash", run: onOpenTrash },
   ];
   const visibleViews = term
@@ -563,8 +571,8 @@ export function WorkspaceTree({
             <button
               type="button"
               onClick={() => onOpenView("calendar")}
-              aria-label="Calendário"
-              title="Calendário"
+              aria-label="Agenda"
+              title="Agenda"
             >
               <Icon name="calendar" size={14} />
             </button>

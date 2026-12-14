@@ -1,7 +1,21 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { formatDuration } from "../lib/format";
-import { CheckIcon, MoreIcon, PauseIcon, PlayIcon, TrashIcon } from "./icons";
+import { MoreIcon, PauseIcon, PlayIcon } from "./icons";
+import { Spinner } from "./Status";
 import { Sheet, useNarrowScreen } from "../ui/Sheet";
+import { loadWavePeaks } from "../lib/wavePeaks";
+
+/** Velocidades de reproducao oferecidas no menu do audio. */
+export const PLAYBACK_RATES = [0.75, 1, 1.25, 1.5, 2];
+
+/** O que o dono do menu (o card) precisa do player para montar os itens. */
+export interface AudioMenuApi {
+  /** Fecha o menu antes de executar a acao. */
+  close: () => void;
+  rate: number;
+  changeRate: (value: number) => void;
+}
 
 interface AudioPlayerProps {
   src: string;
@@ -11,8 +25,13 @@ interface AudioPlayerProps {
   onPlaying?: (playing: boolean) => void;
   /** Position restored from the previous visit, in seconds. */
   initialTime?: number;
-  /** Removes this audio (the note body and the stored attachment). */
-  onDelete?: () => void;
+  /** Transcricao rodando: o card mostra o trabalho em andamento. */
+  busy?: boolean;
+  /**
+   * Itens do menu de tres pontinhos. O card e o dono do menu; o player entrega
+   * velocidade e o fechamento para as acoes que dependem dele.
+   */
+  renderMenu?: (api: AudioMenuApi) => ReactNode;
 }
 
 export interface AudioPlayerHandle {
@@ -20,11 +39,11 @@ export interface AudioPlayerHandle {
   toggle: () => void;
 }
 
-const RATES = [0.75, 1, 1.25, 1.5, 2];
-
-// AudioPlayer is a compact player for a note's original audio.
+// AudioPlayer e o transporte do card de audio: play, linha de progresso com
+// tempo e o menu. A transcricao, a remocao e a velocidade vivem no mesmo menu,
+// para o card nao espalhar botoes pela nota.
 export const AudioPlayer = forwardRef<AudioPlayerHandle, AudioPlayerProps>(function AudioPlayer(
-  { src, onTime, onPlaying, initialTime = 0, onDelete }: AudioPlayerProps,
+  { src, onTime, onPlaying, initialTime = 0, busy = false, renderMenu }: AudioPlayerProps,
   handle,
 ) {
   const ref = useRef<HTMLAudioElement | null>(null);
@@ -33,6 +52,9 @@ export const AudioPlayer = forwardRef<AudioPlayerHandle, AudioPlayerProps>(funct
   const [current, setCurrent] = useState(0);
   const [rate, setRate] = useState(1);
   const [menuOpen, setMenuOpen] = useState(false);
+  /** Picos medidos do áudio; null enquanto nao mediu ou quando e longo demais. */
+  const [peaks, setPeaks] = useState<number[] | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
   // No telefone o menu do player sobe como folha.
   const narrow = useNarrowScreen();
 
@@ -92,50 +114,86 @@ export const AudioPlayer = forwardRef<AudioPlayerHandle, AudioPlayerProps>(funct
   }));
 
   const total = Number.isFinite(duration) ? duration : 0;
-  const percent = total > 0 ? (current / total) * 100 : 0;
+  const percent = total > 0 ? Math.min(100, Math.max(0, (current / total) * 100)) : 0;
 
-  // Mesmos itens no cartao ancorado (desktop) e na folha (telefone).
-  const rateItems = (
-    <>
-      <div className="menu-label">Velocidade</div>
-      {RATES.map((value) => (
-        <button
-          key={value}
-          type="button"
-          role="menuitemradio"
-          aria-checked={value === rate}
-          className={value === rate ? "menu-item menu-item--active" : "menu-item"}
-          onClick={() => {
-            changeRate(value);
-            setMenuOpen(false);
-          }}
-        >
-          <span>{value}x</span>
-          {value === rate && <CheckIcon size={14} />}
-        </button>
-      ))}
-      {onDelete && (
-        <>
-          <div className="menu-divider" />
-          <button
-            type="button"
-            role="menuitem"
-            className="menu-item menu-item--danger"
-            onClick={() => {
-              setMenuOpen(false);
-              onDelete();
-            }}
-          >
-            <span>Apagar áudio</span>
-            <TrashIcon size={14} />
-          </button>
-        </>
-      )}
-    </>
-  );
+  // A onda do card: medidas reais do áudio; sem elas, a linha de progresso
+  // continua valendo (o card nao inventa uma forma que o audio nao tem).
+  useEffect(() => {
+    if (!src || total <= 0) return;
+    let active = true;
+    void loadWavePeaks(src, total, src).then((result) => {
+      if (active) setPeaks(result);
+    });
+    return () => {
+      active = false;
+    };
+  }, [src, total]);
+
+  // Desenha a onda: cada barra e um trecho do audio; o ouvido fica na primaria
+  // e o que falta na cor da linha. O range invisivel por cima continua sendo o
+  // alvo de toque e arrasto (igual WhatsApp).
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const dpr = window.devicePixelRatio || 1;
+    const width = canvas.clientWidth;
+    const height = canvas.clientHeight;
+    if (width === 0 || height === 0) return;
+    if (canvas.width !== Math.round(width * dpr) || canvas.height !== Math.round(height * dpr)) {
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
+    }
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, width, height);
+    const styles = getComputedStyle(document.documentElement);
+    const played = styles.getPropertyValue("--dy-primary").trim() || "#3f5a4e";
+    const rest = styles.getPropertyValue("--dy-line").trim() || "#d2d6cf";
+    const middle = height / 2;
+
+    if (!peaks || peaks.length === 0) {
+      // Sem medidas: linha fina de progresso, o desenho de antes.
+      const line = (left: number, full: number, color: string) => {
+        ctx.fillStyle = color;
+        if (typeof ctx.roundRect === "function") {
+          ctx.beginPath();
+          ctx.roundRect(left, middle - 1, full, 2, 1);
+          ctx.fill();
+          return;
+        }
+        ctx.fillRect(left, middle - 1, full, 2);
+      };
+      line(0, width, rest);
+      line(0, (width * percent) / 100, played);
+      return;
+    }
+
+    const pitch = width / peaks.length;
+    const bar = Math.max(1.5, pitch - 1);
+    const drawBar = (x: number, y: number, w: number, h: number) => {
+      // Barra arredondada (pilula); onde `roundRect` nao existe, o reto serve.
+      if (typeof ctx.roundRect === "function") {
+        ctx.beginPath();
+        ctx.roundRect(x, y, w, h, Math.min(w, h) / 2);
+        ctx.fill();
+        return;
+      }
+      ctx.fillRect(x, y, w, h);
+    };
+    peaks.forEach((value, index) => {
+      const heightPx = Math.max(2, value * (height - 2));
+      ctx.fillStyle = (index + 0.5) / peaks.length <= percent / 100 ? played : rest;
+      drawBar(index * pitch, middle - heightPx / 2, bar, heightPx);
+    });
+  }, [peaks, percent, total]);
+
+  const menuItems = renderMenu
+    ? renderMenu({ close: () => setMenuOpen(false), rate, changeRate })
+    : null;
 
   return (
-    <div className="player">
+    <div className="audio-card" data-playing={playing || undefined}>
       <audio
         ref={ref}
         // Sem URL ainda (o blob local chega depois), o elemento fica sem src em
@@ -162,49 +220,65 @@ export const AudioPlayer = forwardRef<AudioPlayerHandle, AudioPlayerProps>(funct
           }
         }}
       />
-      <button type="button" className="player-toggle" onClick={toggle} aria-label={playing ? "Pausar" : "Reproduzir"}>
+      <button
+        type="button"
+        className="audio-card-play"
+        onClick={toggle}
+        aria-label={playing ? "Pausar" : "Reproduzir"}
+      >
         {playing ? <PauseIcon size={18} /> : <PlayIcon size={18} />}
       </button>
-      <span className="player-time">{formatDuration(current)}</span>
-      <input
-        type="range"
-        className="player-seek"
-        min={0}
-        max={total}
-        step={0.1}
-        value={current}
-        onChange={(event) => seek(Number(event.target.value))}
-        aria-label="Progresso do áudio"
-        style={{ background: `linear-gradient(to right, var(--color-accent) ${percent}%, var(--color-border) ${percent}%)` }}
-      />
-      <span className="player-time">{formatDuration(duration)}</span>
-      <div className="player-menu">
+      <div className="audio-card-body">
+        <div className="audio-card-track">
+          <canvas ref={canvasRef} className="audio-card-wave" aria-hidden="true" />
+          <input
+            type="range"
+            className="audio-card-range"
+            min={0}
+            max={total || 0}
+            step={0.1}
+            value={current}
+            onChange={(event) => seek(Number(event.target.value))}
+            aria-label="Progresso do áudio"
+            aria-valuetext={`${formatDuration(current)} de ${formatDuration(total)}`}
+          />
+        </div>
+        <div className="audio-card-times">
+          <span className="audio-card-now">{formatDuration(current)}</span>
+          <span className="audio-card-total">{formatDuration(total)}</span>
+          {busy && (
+            <span className="audio-card-busy" role="status" aria-label="Transcrevendo">
+              <Spinner />
+            </span>
+          )}
+        </div>
+      </div>
+      <div className="audio-card-menu">
         <button
           type="button"
-          className="icon-button"
+          className="audio-card-more"
           onClick={() => setMenuOpen((value) => !value)}
           aria-label="Opções do áudio"
+          aria-haspopup="menu"
           aria-expanded={menuOpen}
         >
           <MoreIcon size={16} />
         </button>
-        {menuOpen && narrow ? (
-          <Sheet
-            open={menuOpen}
-            label="Opções do áudio"
-            onClose={() => setMenuOpen(false)}
-          >
-            <div className="menu player-sheet-menu" role="menu">
-              {rateItems}
-            </div>
-          </Sheet>
-        ) : menuOpen ? (
-          <>
-            <div className="menu-backdrop" onClick={() => setMenuOpen(false)} />
-            <div className="menu" role="menu">
-              {rateItems}
-            </div>
-          </>
+        {menuOpen && menuItems ? (
+          narrow ? (
+            <Sheet open={menuOpen} label="Opções do áudio" onClose={() => setMenuOpen(false)}>
+              <div className="menu player-sheet-menu" role="menu">
+                {menuItems}
+              </div>
+            </Sheet>
+          ) : (
+            <>
+              <div className="menu-backdrop" onClick={() => setMenuOpen(false)} />
+              <div className="menu" role="menu">
+                {menuItems}
+              </div>
+            </>
+          )
         ) : null}
       </div>
     </div>

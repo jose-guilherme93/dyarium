@@ -16,7 +16,12 @@ Ordem de leitura: tokens (valores) → sistema (peças) → ficha da tela → pr
 | `docs/design/index.html` | a galeria gerada, contrato visual das peças |
 | `web/src/ui/tokens.css` | variáveis `--dy-*` do dashboard |
 | `web/src/ui/iconGlyphs.ts` | caminhos dos ícones no web |
-| `mobile/src/theme/design.ts` | os mesmos valores tipados para o app |
+| `mobile/src/theme/design.ts` | os mesmos valores tipados para o cliente legado (`mobile/`) |
+
+O cliente Android entregue no aparelho é `shell/` (Capacitor): um WebView que
+carrega o dashboard, então no telefone valem `web/src/ui/tokens.css` e a
+densidade que `web/src/ui/mobile.css` reescreve. `mobile/` (Expo) é o cliente
+legado, ainda no caminho até a paridade.
 
 Nada disso se edita à mão: `make tokens` grava, `make test-tokens` falha quando
 qualquer arquivo gerado ficou para trás. A galeria abre em
@@ -50,8 +55,8 @@ Schibsted Grotesk em tudo, exceto leitura longa.
 | mono | 11.5 / 500, tabular | data, hora, duração, contagem |
 | leitura | 15 / 400 serifada, entrelinha 1.45, medida 44ch | corpo de livro e leitura longa |
 
-Peso 700 não existe. A saudação é o único tipo acima de 21 e nunca aparece no
-app: o app abre nas notas.
+Peso 700 não existe. Só a saudação (48) e o relógio (40) passam de 21, e a
+saudação nunca aparece no telefone: o telefone abre em Recentes.
 
 ## Cor e estado
 
@@ -71,20 +76,25 @@ enviando, enviada, falhou. A marca de forma continua valendo; o rótulo é curto
 
 ## Forma e densidade
 
-- Raio 3 em controle, 7 em superfície e cartão. Toda peça tem hairline de 1px.
+- Raio 6 em controle, 7 em superfície e cartão. Toda peça tem hairline de 1px.
 - Chip de tag e de estado é a exceção circular da casa: raio 999 e altura
   18–20. Também são circulares, por função, o disco de gravação e o FAB.
 - A elevação vem de degrau tonal (`surface` → `surface-alt` → `surface-raised`),
   nunca de sombra difusa.
 - Foco é contorno de 1px com offset de 2px.
 - Grade de espaço 2/4/6/8/12/16/24/32.
-- Web trabalha com linha densa de 26 e alvo de ponteiro de 26; a linha da lista é
-  44, com nome 13/600, prévia 12 e data mono 11.
-- App trabalha com linha de toque de 44; o desenho do ícone continua 14 ou 16.
+- Web no desktop trabalha com linha densa de 26 e alvo de ponteiro de 26; a linha
+  da lista é 40, com nome 13/600, prévia 12 e data mono 11.
+- No telefone a densidade é outra: linha da lista 56, densa 42, chip 30 e leitura
+  17, escritos em `web/src/ui/mobile.css`. Esses valores são a densidade do
+  telefone, não do desktop.
+- O cliente legado (`mobile/`) trabalha com linha de toque de 44; o desenho do
+  ícone continua 14 ou 16.
 
 Medidas de layout (px, salvo indicação): página 420, medida 58ch, gutter 24,
-sidebar 238, barra do app 44, barra de edição 38, painel 340, aba 26,
-página dupla de livro 520, telefone 324. O trilho de 34 não existe mais no web.
+sidebar 292, barra do app 44, barra de edição 38, painel 340, aba 26 (44 no
+telefone), página dupla de livro 520, telefone 324. O trilho de 34 é permanente
+no desktop; em 900 px ou menos ele sai de cena e a sidebar vira gaveta.
 
 ## Camadas, movimento e aviso
 
@@ -93,7 +103,7 @@ página dupla de livro 520, telefone 324. O trilho de 34 não existe mais no web
 | conteúdo | 0 | editor, lista, telas |
 | trilho | 1 | navegação de ícones |
 | barra | 2 | barra de ferramentas e abas |
-| folha | 90 | folha inferior e menu ancorado no telefone (acima das barras e da gaveta) |
+| folha | 40 | folha inferior e menu ancorado no telefone |
 | diálogo | 50 | diálogo modal |
 | aviso | 60 | toast e aviso de fila |
 | dica | 70 | tooltip |
@@ -128,13 +138,14 @@ decorativo: a forma do áudio tem que ser legível.
 ## Ícones
 
 Um desenho por nome, em `docs/design/icons.json`, viewBox 14, traço 1.5, canto
-quadrado. O web desenha o caminho gerado; o app mapeia o mesmo nome para o
-Ionicons mais próximo (`mobile/src/ui/icons.tsx`). Nome novo entra no JSON
+quadrado. O web desenha o caminho gerado; o cliente legado mapeia o mesmo nome
+para o Ionicons mais próximo (`mobile/src/ui/icons.tsx`). Nome novo entra no JSON
 primeiro e depois nos dois clientes.
 
 Conjunto atual: menu, plus, back, forward, search, mic, panel, theme, more, tree,
-book, grid, sync, close, chevron, check, pin, cloud, server, sort, chart, image,
-link, doc, clock, bell, calendar, network, trash, play, pause, stop, gear.
+book, grid, sync, close, chevron, check, pin, tag, alert, cloud, cloud-off,
+server, sort, chart, image, link, doc, clock, bell, calendar, network, trash,
+play, pause, stop, gear.
 
 Regras da barra: a única ação preenchida da região é a primária (Nova nota); a
 busca é campo permanente na sidebar; a aba ativa usa `primary-soft` e texto
@@ -164,12 +175,13 @@ mostra o desenho; esta seção diz o comportamento.
 
 ### Botão (`Button`)
 
-Rótulo visível em caixa alta, altura 20/26/30, raio 3. Variantes primária,
+Rótulo visível em caixa alta, altura 20/26/30, raio 6. Variantes primária,
 secundária e fantasma. Primária é a única preenchida da região e escreve em
 `on-primary`; a secundária é hairline. Nunca duas primárias na mesma linha de
-ação. Hover clareia a borda e sobe 1px; clique encolhe para 0.97. No app, alvo 44
-com desenho de 30. Nenhum ícone solto sem `title` e `aria-label`; na barra de
-edição, Imagem, Link, Áudio, Markdown e Propriedades levam rótulo visível.
+ação. Hover clareia a borda e sobe 1px; clique encolhe para 0.97. No cliente
+legado, alvo 44 com desenho de 30. Nenhum ícone solto sem `title` e `aria-label`;
+na barra de edição, Imagem, Link, Áudio, Markdown e Propriedades levam rótulo
+visível.
 
 ### Campo (`Field`)
 
@@ -188,13 +200,14 @@ a forma resolve sozinha para quem não distingue verde de vermelho.
 
 ### Linha
 
-Web: 44 de altura, nome 13/600, prévia 12 e data em mono 11, com o menu da nota
-(`⋯`) sempre visível, nunca escondido atrás do hover. App, home: cartão de raio
-7, sem marca à esquerda; título 13/600, data 9 mono no canto superior direito,
-primeira linha 12, meta 9 mono e a tag micro no canto inferior direito. Card de
-8 de respiro, 6 entre cartões. App, demais listas: 44 de altura, duas linhas
-(nome e meta em mono), marca à esquerda e um dado à direita. Selecionada ganha
-degrau tonal e barra de 2px de primária na borda de ataque.
+Web: 40 de altura (56 no telefone), nome 13/600, prévia 12 e data em mono 11, com
+o menu da nota (`⋯`) sempre visível, nunca escondido atrás do hover. Cliente
+legado, home: cartão de raio 7, sem marca à esquerda; título 13/600, data 9 mono
+no canto superior direito, primeira linha 12, meta 9 mono e a tag micro no canto
+inferior direito. Card de 8 de respiro, 6 entre cartões. Cliente legado, demais
+listas: 44 de altura, duas linhas (nome e meta em mono), marca à esquerda e um
+dado à direita. Selecionada ganha degrau tonal e barra de 2px de primária na
+borda de ataque.
 
 ### Superfície
 
@@ -227,9 +240,9 @@ popover continua preso ao gatilho.
 
 ### Chip
 
-20 de altura no web e 18 no cartão da ficha (26 no app), raio 999, rótulo curto
-com contorno. Ativo usa `primary-soft` e texto primário. Chip de status usa a cor
-do estado no contorno, nunca preenchimento. Os filtros da lista (Arquivadas,
+20 de altura no web e 18 no cartão da ficha (30 no telefone), raio 999, rótulo
+curto com contorno. Ativo usa `primary-soft` e texto primário. Chip de status usa
+a cor do estado no contorno, nunca preenchimento. Os filtros da lista (Arquivadas,
 Tags, Recentes) e o sentimento da análise são chips circulares. A tag da home é
 micro: 10 de altura, rótulo 6,5, ponto 2, no canto do cartão; ela também é o
 filtro da lista.
@@ -237,19 +250,21 @@ filtro da lista.
 ### Segmentado e abas
 
 Segmentado escolhe janela (dia/semana/mês) e vive junto do título. Abas são notas
-abertas: só nota aberta vira aba, a ativa leva 2px de primária no topo. No app,
-abas não existem: a navegação é a pilha.
+abertas: só nota aberta vira aba, a ativa leva 2px de primária no topo. No
+telefone a navegação principal são as abas do rodapé — Recentes, Mapa, Agenda,
+Números e Mais —, trocadas com `forward`/`back`; com uma nota aberta elas saem de
+cena e ficam as abas da nota, com fechar.
 
 ### Barra do app
 
-44 de altura no topo da área de trabalho. À esquerda ficam o botão da sidebar e
-as abas de texto **Notas, Mapa, Estatísticas e Calendário**; a ativa usa
-`primary-soft` e texto primário, raio 3. À direita ficam só **Drive** (com o
-ponto de estado), **Importar** (menu com servidor e Notion) e **Configurações**.
-Abaixo de 1180 px a navegação cede lugar à barra mobile e à gaveta, que levam as
-mesmas ações no pé. Com uma nota aberta, a barra de edição de 38 traz o estado de
-salvamento e as ações do editor, com rótulo visível. Ações destrutivas nunca
-ficam na barra.
+44 de altura no topo da área de trabalho (56 no telefone). À esquerda ficam o
+botão da sidebar e as abas de texto **Notas, Mapa, Estatísticas e Calendário**; a
+ativa usa `primary-soft` e texto primário, raio 6. À direita ficam só **Drive**
+(com o ponto de estado), **Importar** (menu com servidor e Notion) e
+**Configurações**. Abaixo de 1180 px a navegação cede lugar à barra mobile e à
+gaveta, que levam as mesmas ações no pé. Com uma nota aberta, a barra de edição de
+38 (56 no telefone) traz o estado de salvamento e as ações do editor, com rótulo
+visível. Ações destrutivas nunca ficam na barra.
 
 ### Folha e diálogo
 
@@ -325,9 +340,9 @@ não muda:    a folha continua A4; o zoom repagina o texto
 
 ### Saudação (início do web)
 
-Só o web tem início; o app abre nas notas. Bloco ancorado à esquerda, coluna de
-600: saudação pela hora do aparelho (05–11 bom dia, 12–17 boa tarde, 18–04 boa
-noite), a data em mono e até quatro números rotulados (notas, palavras,
+Só o web tem início; o telefone abre em Recentes. Bloco ancorado à esquerda,
+coluna de 600: saudação pela hora do aparelho (05–11 bom dia, 12–17 boa tarde,
+18–04 boa noite), a data em mono e até quatro números rotulados (notas, palavras,
 sequência, assunto), cada um com rótulo em caixa alta e valor. Nenhuma frase
 explica o que o usuário já vê. Ações: nova nota (primária) e análise.
 

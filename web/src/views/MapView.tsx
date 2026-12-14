@@ -11,6 +11,7 @@ import {
   kindLabel,
   relativeRadius,
 } from "../lib/graph";
+import { kindColor, readColors, type Colors } from "../lib/mapColors";
 import { drawGraphIcon, iconKeyFor, GRAPH_ICONS } from "../lib/graphIcons";
 import { rippleWaves, RIPPLE_INTERVAL_MS, RIPPLE_TOTAL_MS } from "../lib/ripple";
 import type {
@@ -23,12 +24,14 @@ import type {
   GraphEdge,
   GraphNode,
   GraphResponse,
+  MapMode,
   Notebook,
   Settings,
 } from "../types";
 import { Sheet, useNarrowScreen } from "../ui/Sheet";
 import "./map.mobile.css";
 import { MoodView } from "./MoodView";
+import { SphereMapView, type SphereMapHandle } from "./SphereMapView";
 
 interface MapViewProps {
   refreshKey: number;
@@ -78,20 +81,6 @@ interface View {
   panY: number;
 }
 
-interface Colors {
-  paper: string;
-  ink: string;
-  line: string;
-  accent: string;
-  person: string;
-  place: string;
-  theme: string;
-  decision: string;
-  note: string;
-  muted: string;
-  font: string;
-}
-
 const KINDS: { id: GraphNode["kind"]; label: string }[] = [
   { id: "person", label: "Pessoas" },
   { id: "place", label: "Lugares" },
@@ -104,6 +93,11 @@ const PERIODS: { id: Period; label: string }[] = [
   { id: "all", label: "Tudo" },
   { id: "12m", label: "12 meses" },
   { id: "30d", label: "30 dias" },
+];
+
+const MAP_MODES: { id: MapMode; label: string }[] = [
+  { id: "plane", label: "Plano" },
+  { id: "sphere", label: "Esfera" },
 ];
 
 const INSIGHT_TABS: { id: InsightTab; label: string }[] = [
@@ -127,56 +121,6 @@ function periodFrom(period: Period): string | undefined {
     date.setDate(date.getDate() - 30);
   }
   return date.toISOString();
-}
-
-function readColors(): Colors {
-  if (typeof window === "undefined") {
-    return {
-      paper: "#f6f4ef",
-      ink: "#211e1a",
-      line: "#ded8cc",
-      accent: "#2c4a63",
-      person: "#858c93",
-      place: "#88918a",
-      theme: "#96918a",
-      decision: "#918b92",
-      note: "#948f8a",
-      muted: "#6b655c",
-      font: "sans-serif",
-    };
-  }
-  const styles = getComputedStyle(document.documentElement);
-  const value = (name: string, fallback: string) => styles.getPropertyValue(name).trim() || fallback;
-  return {
-    paper: value("--paper", "#f6f4ef"),
-    ink: value("--ink", "#211e1a"),
-    line: value("--line", "#ded8cc"),
-    accent: value("--accent", "#2c4a63"),
-    person: value("--graph-person", "#858c93"),
-    place: value("--graph-place", "#88918a"),
-    theme: value("--graph-theme", "#96918a"),
-    decision: value("--graph-decision", "#918b92"),
-    note: value("--graph-note", "#948f8a"),
-    muted: value("--ink-soft", "#6b655c"),
-    font: value("--font-sans", "sans-serif"),
-  };
-}
-
-function kindColor(kind: GraphNode["kind"], colors: Colors): string {
-  switch (kind) {
-    case "person":
-      return colors.person;
-    case "place":
-      return colors.place;
-    case "theme":
-      return colors.theme;
-    case "decision":
-      return colors.decision;
-    case "note":
-      return colors.note;
-    default:
-      return colors.ink;
-  }
 }
 
 /** Interrogacao num circulo: o "nao e isso?" da folha do mapa. */
@@ -413,8 +357,28 @@ export function MapView({ refreshKey, onOpen, focus, onFocusApplied }: MapViewPr
   const [iconOverrides, setIconOverrides] = useState<Record<string, string>>({});
   const [memoryVersion, setMemoryVersion] = useState(0);
   const [settings, setSettings] = useState<Settings | null>(null);
+  const mapMode: MapMode = settings?.map_mode ?? "plane";
+  const mapModeRef = useRef<MapMode>(mapMode);
+
+  useEffect(() => {
+    mapModeRef.current = mapMode;
+  }, [mapMode]);
+
+  // O estilo do mapa e um ajuste do diario como os outros: grava no servidor
+  // (ou no cofre, no modo local), volta na proxima abertura e vale para os
+  // dois clientes. Falhou a grava, o aviso e curto; o desenho ja trocou.
+  const setMapMode = useCallback(
+    (mode: MapMode) => {
+      setSettings((current) => (current ? { ...current, map_mode: mode } : current));
+      api
+        .putSettings({ map_mode: mode })
+        .catch(() => notify("Não foi possível guardar o estilo do mapa.", "error"));
+    },
+    [notify],
+  );
 
   const pencilRef = useRef<HTMLButtonElement | null>(null);
+  const sphereRef = useRef<SphereMapHandle | null>(null);
   const nameInputRef = useRef<HTMLInputElement | null>(null);
   const kindGroupRef = useRef<HTMLDivElement | null>(null);
   const labelInputRef = useRef<HTMLInputElement | null>(null);
@@ -453,6 +417,16 @@ export function MapView({ refreshKey, onOpen, focus, onFocusApplied }: MapViewPr
   const lastDragStepRef = useRef(0);
   const dragRef = useRef<{ id: string; moved: boolean; startX: number; startY: number } | null>(null);
   const panRef = useRef<{ x: number; y: number } | null>(null);
+  /** Dedo/ponteiro ativo, para a pinca de dois dedos. */
+  const pointersRef = useRef(new Map<number, { x: number; y: number }>());
+  const pinchRef = useRef<{
+    dist: number;
+    zoom: number;
+    panX: number;
+    panY: number;
+    worldX: number;
+    worldY: number;
+  } | null>(null);
   // O navegador dispara `click` depois do pointerup; sem isso um arrasto abria o
   // detalhe da bola que estava embaixo do cursor ao soltar.
   const ignoreClickRef = useRef(false);
@@ -560,8 +534,9 @@ export function MapView({ refreshKey, onOpen, focus, onFocusApplied }: MapViewPr
     queryRef.current = query;
   }, [query]);
 
-  // Load notebooks and the owner settings once. Settings only resolve the
-  // author chip on note nodes; the map works without them.
+  // Load notebooks and the owner settings once. Settings resolve the author
+  // chip on note nodes and the map style (plane or sphere); the map works
+  // without them.
   useEffect(() => {
     void api
       .listNotebooks()
@@ -1119,6 +1094,10 @@ export function MapView({ refreshKey, onOpen, focus, onFocusApplied }: MapViewPr
   // fitView frames the whole visible graph. The first layout fits itself; after
   // the user zooms or pans, the map stays where they put it.
   const fitView = useCallback(() => {
+    if (mapModeRef.current === "sphere") {
+      sphereRef.current?.fit();
+      return;
+    }
     cancelViewAnim();
     const sim = simRef.current;
     const { w, h } = sizeRef.current;
@@ -1318,67 +1297,158 @@ export function MapView({ refreshKey, onOpen, focus, onFocusApplied }: MapViewPr
     }
   }, []);
 
-  // Parado, o mapa nao agenda frame nenhum. O respiro e uma animacao CSS no
-  // proprio canvas (GPU/compositor), sem forca, sem colisao e sem recalcular
-  // posicao: nada muda de lugar e nenhuma bola encosta na outra.
+  /**
+   * Passo local do arrasto: so o no arrastado e as bolas ligadas a ele se
+   * mexem. A repulsao global e O(n^2); rodar ela a 60 fps a cada quadro do dedo
+   * reanimava o mapa inteiro sem necessidade.
+   */
+  /**
+   * Passo local do arrasto: a vizinhanca de ate dois saltos do no arrastado se
+   * mexe; o resto do mapa fica parado. Um salto so deixava os vizinhos dos
+   * vizinhos congelados e o movimento parecia falso; o mapa inteiro era O(n^2)
+   * a 60 fps.
+   */
+  const simStepNear = useCallback(
+    (
+      sim: { nodes: SimNode[]; edges: SimEdge[]; pos: Map<string, { x: number; y: number }> },
+      id: string,
+      opts: { strength?: number; damp?: number } = {},
+    ) => {
+      const strength = opts.strength ?? 1;
+      const damp = opts.damp ?? 0.9;
+      const nodes = sim.nodes;
+      const center = nodes.find((node) => node.id === id);
+      if (!center) return;
+      const centerIndex = nodes.indexOf(center);
 
-  const startSimulation = useCallback(
-    (budget = 2400, passes = 2) => {
-      if (rafRef.current !== null) {
-        window.cancelAnimationFrame(rafRef.current);
+      // Vizinhanca: indices a ate dois saltos do no arrastado.
+      const hops = new Map<number, number>([[centerIndex, 0]]);
+      let frontier: number[] = [centerIndex];
+      for (let hop = 1; hop <= 2 && frontier.length > 0; hop += 1) {
+        const next: number[] = [];
+        for (const edge of sim.edges) {
+          const aIn = hops.has(edge.a);
+          const bIn = hops.has(edge.b);
+          if (aIn && !bIn) {
+            hops.set(edge.b, hop);
+            next.push(edge.b);
+          }
+          if (bIn && !aIn) {
+            hops.set(edge.a, hop);
+            next.push(edge.a);
+          }
+        }
+        frontier = next;
       }
-      let left = budget;
+      if (hops.size <= 1) return;
+
+      // Molas apenas entre nos da vizinhanca (com o centro ou entre si).
+      for (const edge of sim.edges) {
+        const a = nodes[edge.a];
+        const b = nodes[edge.b];
+        if (!a || !b) continue;
+        if (!hops.has(edge.a) || !hops.has(edge.b)) continue;
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const dist = Math.max(1, Math.hypot(dx, dy));
+        const target = a.r + b.r + (edge.kind === "cooccurrence" ? 120 : 100);
+        const force =
+          (dist - target) * (edge.kind === "cooccurrence" ? 0.005 : 0.009) * 0.4 * strength;
+        const ux = dx / dist;
+        const uy = dy / dist;
+        if (!a.fixed) {
+          a.vx += ux * force;
+          a.vy += uy * force;
+        }
+        if (!b.fixed) {
+          b.vx -= ux * force;
+          b.vy -= uy * force;
+        }
+      }
+
+      // Repulsao so dentro da vizinhanca: o resto do mapa nao entra na conta.
+      const area = [...hops.keys()].filter((index) => index !== centerIndex);
+      for (const index of area) {
+        const node = nodes[index];
+        if (!node || node.fixed) continue;
+        for (const other of area) {
+          if (other >= index) continue;
+          const peer = nodes[other];
+          if (!peer) continue;
+          const dx = node.x - peer.x;
+          const dy = node.y - peer.y;
+          const d2 = Math.max(dx * dx + dy * dy, 2500);
+          const force = (5200 * 0.25) / d2;
+          const inv = 1 / Math.sqrt(d2);
+          node.vx += dx * inv * force;
+          node.vy += dy * inv * force;
+          if (!peer.fixed) {
+            peer.vx -= dx * inv * force;
+            peer.vy -= dy * inv * force;
+          }
+        }
+      }
+
+      for (const index of area) {
+        const node = nodes[index];
+        if (!node || node.fixed) continue;
+        node.vx *= damp;
+        node.vy *= damp;
+        const speed = Math.hypot(node.vx, node.vy);
+        if (speed > 5) {
+          node.vx *= 5 / speed;
+          node.vy *= 5 / speed;
+        }
+        node.x += node.vx;
+        node.y += node.vy;
+        sim.pos.set(node.id, { x: node.x, y: node.y });
+      }
+    },
+    [],
+  );
+
+  /**
+   * Assenta so a vizinhanca depois de soltar: o mapa inteiro nao pode ser
+   * rearranjado porque uma bola foi mexida. Uma rajada curta de passos locais.
+   */
+  const settleLocal = useCallback(
+    (id: string) => {
+      if (rafRef.current !== null) window.cancelAnimationFrame(rafRef.current);
       const started = performance.now();
-      const MAX_MS = 4000;
-      let prevPos: Map<string, { x: number; y: number }> | null = null;
-      let stableFrames = 0;
+      const DURATION = 2000;
       const step = () => {
         const sim = simRef.current;
         if (!sim) {
           rafRef.current = null;
           return;
         }
-        let maxSpeed = 0;
-        for (let pass = 0; pass < passes && left > 0; pass++) {
-          left--;
-          simStep(sim);
+        const t = (performance.now() - started) / DURATION;
+        if (t >= 1) {
+          // Fim do assentamento: zera a velocidade para nao ficar vibrando.
           for (const node of sim.nodes) {
-            if (node.fixed) continue;
-            const speed = Math.hypot(node.vx, node.vy);
-            if (speed > maxSpeed) maxSpeed = speed;
+            node.vx = 0;
+            node.vy = 0;
           }
-        }
-        // Convergencia: a animacao termina quando as posicoes param de mudar.
-        let maxDelta = 0;
-        if (prevPos) {
-          for (const node of sim.nodes) {
-            const prev = prevPos.get(node.id);
-            if (!prev) continue;
-            const d = Math.hypot(node.x - prev.x, node.y - prev.y);
-            if (d > maxDelta) maxDelta = d;
-          }
-        }
-        prevPos = new Map(sim.pos);
-        if (maxDelta < 0.1) stableFrames++;
-        else stableFrames = 0;
-        draw();
-        // A animacao termina naturalmente, quando a fisica assenta (posicoes
-        // estaveis) ou ao atingir o teto de 4 segundos.
-        const elapsed = performance.now() - started;
-        if (left > 0 && stableFrames < 10 && elapsed < MAX_MS) {
-          rafRef.current = window.requestAnimationFrame(step);
-        } else {
+          draw();
           rafRef.current = null;
-          if (fitRef.current) {
-            fitRef.current = false;
-            fitView();
-          }
+          return;
         }
+        // A forca cai ao longo dos 2 s e o amortecimento e leve: o movimento
+        // morre devagar, sem parar de repente.
+        simStepNear(sim, id, { strength: 1 - t * 0.75, damp: 0.975 });
+        draw();
+        rafRef.current = window.requestAnimationFrame(step);
       };
       rafRef.current = window.requestAnimationFrame(step);
     },
-    [draw, fitView, simStep],
+    [simStepNear, draw],
   );
+
+  // Parado, o mapa nao agenda frame nenhum. O respiro e uma animacao CSS no
+  // proprio canvas (GPU/compositor), sem forca, sem colisao e sem recalcular
+  // posicao: nada muda de lugar e nenhuma bola encosta na outra.
+
+
 
   /** Seleciona uma entidade e leva a camera ate ela, sem refazer o grafo. */
   const selectEntity = useCallback(
@@ -1505,7 +1575,9 @@ export function MapView({ refreshKey, onOpen, focus, onFocusApplied }: MapViewPr
       fitView();
     }
     draw();
-  }, [filtered, data, focusId, simStep, draw, fitView, animateView]);
+    // mapMode entra na deps: ao voltar do modo esfera o canvas e outro no
+    // DOM, entao o mapa plano precisa reenquadrar e redesenhar nele.
+  }, [filtered, data, focusId, mapMode, simStep, draw, fitView, animateView]);
 
   // Uma entidade aberta numa nota chega aqui: o mapa acende e centraliza a
   // bola correspondente. O foco vale uma vez e e devolvido ao App.
@@ -1560,7 +1632,9 @@ export function MapView({ refreshKey, onOpen, focus, onFocusApplied }: MapViewPr
     const observer = new ResizeObserver(resize);
     observer.observe(wrap);
     return () => observer.disconnect();
-  }, [draw, fitView]);
+    // mapMode: ao voltar do modo esfera o canvas e outro no DOM; o tamanho e
+    // os ouvintes precisam ser anexados ao novo.
+  }, [draw, fitView, mapMode]);
 
   useEffect(() => {
     return () => {
@@ -1600,7 +1674,7 @@ export function MapView({ refreshKey, onOpen, focus, onFocusApplied }: MapViewPr
     };
     canvas.addEventListener("wheel", onWheel, { passive: false });
     return () => canvas.removeEventListener("wheel", onWheel);
-  }, [cancelViewAnim, draw]);
+  }, [cancelViewAnim, draw, mapMode]);
 
   const graphPoint = (event: React.PointerEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
@@ -1629,6 +1703,35 @@ export function MapView({ refreshKey, onOpen, focus, onFocusApplied }: MapViewPr
   };
 
   const handlePointerDown = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    pointersRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (pointersRef.current.size === 2) {
+      // Dois dedos: pinca manda. Cancela o que estava sendo arrastado e guarda
+      // o ponto do mundo que fica preso entre os dedos.
+      if (dragRef.current) {
+        const held = simRef.current?.nodes.find((item) => item.id === dragRef.current?.id);
+        if (held) held.fixed = held.id === data?.center.id;
+        dragRef.current = null;
+      }
+      panRef.current = null;
+      ignoreClickRef.current = true;
+      cancelViewAnim();
+      const [p1, p2] = [...pointersRef.current.values()];
+      const midX = (p1.x + p2.x) / 2;
+      const midY = (p1.y + p2.y) / 2;
+      const canvas = canvasRef.current?.getBoundingClientRect();
+      const view = viewRef.current;
+      const mx = canvas ? (midX - canvas.left) * (sizeRef.current.w / Math.max(1, canvas.width)) : sizeRef.current.w / 2;
+      const my = canvas ? (midY - canvas.top) * (sizeRef.current.h / Math.max(1, canvas.height)) : sizeRef.current.h / 2;
+      pinchRef.current = {
+        dist: Math.max(1, Math.hypot(p1.x - p2.x, p1.y - p2.y)),
+        zoom: view.zoom,
+        panX: view.panX,
+        panY: view.panY,
+        worldX: (mx - sizeRef.current.w / 2 - view.panX) / view.zoom,
+        worldY: (my - sizeRef.current.h / 2 - view.panY) / view.zoom,
+      };
+      return;
+    }
     ignoreClickRef.current = false;
     lastDragStepRef.current = 0;
     cancelViewAnim();
@@ -1648,6 +1751,28 @@ export function MapView({ refreshKey, onOpen, focus, onFocusApplied }: MapViewPr
   };
 
   const handlePointerMove = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    if (pointersRef.current.has(event.pointerId)) {
+      pointersRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    }
+    if (pinchRef.current && pointersRef.current.size >= 2) {
+      const [p1, p2] = [...pointersRef.current.values()];
+      const dist = Math.max(1, Math.hypot(p1.x - p2.x, p1.y - p2.y));
+      const pinch = pinchRef.current;
+      const zoom = Math.max(0.35, Math.min(3.5, pinch.zoom * (dist / pinch.dist)));
+      const canvas = canvasRef.current?.getBoundingClientRect();
+      const midX = (p1.x + p2.x) / 2;
+      const midY = (p1.y + p2.y) / 2;
+      const mx = canvas ? (midX - canvas.left) * (sizeRef.current.w / Math.max(1, canvas.width)) : sizeRef.current.w / 2;
+      const my = canvas ? (midY - canvas.top) * (sizeRef.current.h / Math.max(1, canvas.height)) : sizeRef.current.h / 2;
+      const view = viewRef.current;
+      view.zoom = zoom;
+      // O ponto do mundo que estava entre os dedos continua entre eles.
+      view.panX = mx - sizeRef.current.w / 2 - pinch.worldX * zoom;
+      view.panY = my - sizeRef.current.h / 2 - pinch.worldY * zoom;
+      manualViewRef.current = true;
+      draw();
+      return;
+    }
     if (dragRef.current) {
       const node = simRef.current?.nodes.find((item) => item.id === dragRef.current?.id);
       if (node) {
@@ -1669,7 +1794,7 @@ export function MapView({ refreshKey, onOpen, focus, onFocusApplied }: MapViewPr
           const now = performance.now();
           if (now - lastDragStepRef.current >= 16) {
             lastDragStepRef.current = now;
-            simStep(sim);
+            simStepNear(sim, node.id);
             draw();
           }
         }
@@ -1693,6 +1818,8 @@ export function MapView({ refreshKey, onOpen, focus, onFocusApplied }: MapViewPr
   };
 
   const handlePointerUp = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    pointersRef.current.delete(event.pointerId);
+    if (pointersRef.current.size < 2) pinchRef.current = null;
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId);
     }
@@ -1717,7 +1844,7 @@ export function MapView({ refreshKey, onOpen, focus, onFocusApplied }: MapViewPr
             const view = viewRef.current;
             animateView(-node.x * view.zoom, -node.y * view.zoom, 650);
           }
-          startSimulation();
+          settleLocal(drag.id);
           return;
         }
       }
@@ -1747,14 +1874,26 @@ export function MapView({ refreshKey, onOpen, focus, onFocusApplied }: MapViewPr
     const point = graphPoint(event as unknown as React.PointerEvent<HTMLCanvasElement>);
     const node = pickNode(point.x, point.y);
     if (!node) return;
-    if (node.kind === "note") {
-      onOpen(node.id.replace(/^note:/, ""));
-    } else if (node.kind !== "user") {
-      setFocusId(node.id);
-    }
+    activateNode(node);
   };
 
+  // Toque duplo no modo esfera: os mesmos destinos do mapa plano.
+  const activateNode = useCallback(
+    (node: GraphNode) => {
+      if (node.kind === "note") {
+        onOpen(node.id.replace(/^note:/, ""));
+      } else if (node.kind !== "user") {
+        setFocusId(node.id);
+      }
+    },
+    [onOpen],
+  );
+
   const zoomBy = (factor: number) => {
+    if (mapModeRef.current === "sphere") {
+      sphereRef.current?.zoomBy(factor);
+      return;
+    }
     cancelViewAnim();
     fitRef.current = false;
     manualViewRef.current = true;
@@ -2488,6 +2627,19 @@ export function MapView({ refreshKey, onOpen, focus, onFocusApplied }: MapViewPr
   // mesmos controles.
   const filterControls = (
     <>
+      <div className="map-modes" role="group" aria-label="Estilo do mapa">
+        {MAP_MODES.map((mode) => (
+          <button
+            key={mode.id}
+            type="button"
+            className={mapMode === mode.id ? "map-chip map-chip--on" : "map-chip"}
+            aria-pressed={mapMode === mode.id}
+            onClick={() => setMapMode(mode.id)}
+          >
+            {mode.label}
+          </button>
+        ))}
+      </div>
       <div className="map-kinds" role="group" aria-label="Tipos no mapa">
         {KINDS.filter((kind) => kind.id !== "note" || hasNotes).map((kind) => (
           <button
@@ -2584,20 +2736,35 @@ export function MapView({ refreshKey, onOpen, focus, onFocusApplied }: MapViewPr
               !loading && !error && data && data.nodes.length === 0 ? " map-layers--empty" : ""
             }`}
           >
-            <canvas
-              ref={canvasRef}
-              className="map-canvas"
-              aria-label="Mapa de relações das notas"
-              onPointerDown={handlePointerDown}
-              onPointerMove={handlePointerMove}
-              onPointerUp={handlePointerUp}
-              onPointerCancel={handlePointerUp}
-              onClick={handleClick}
-              onPointerLeave={() => setHovered(null)}
-              onDoubleClick={handleDoubleClick}
-            />
-            <canvas className="map-hover-canvas" ref={hoverCanvasRef} aria-hidden="true" />
-            <canvas className="map-ripple-canvas" ref={rippleCanvasRef} aria-hidden="true" />
+            {mapMode === "sphere" ? (
+              <SphereMapView
+                ref={sphereRef}
+                nodes={filtered?.nodes ?? []}
+                edges={filtered?.edges ?? []}
+                centerId={data?.center.id ?? "user"}
+                selectedId={selectedId}
+                query={query}
+                onSelectNode={selectNode}
+                onActivateNode={activateNode}
+              />
+            ) : (
+              <>
+                <canvas
+                  ref={canvasRef}
+                  className="map-canvas"
+                  aria-label="Mapa de relações das notas"
+                  onPointerDown={handlePointerDown}
+                  onPointerMove={handlePointerMove}
+                  onPointerUp={handlePointerUp}
+                  onPointerCancel={handlePointerUp}
+                  onClick={handleClick}
+                  onPointerLeave={() => setHovered(null)}
+                  onDoubleClick={handleDoubleClick}
+                />
+                <canvas className="map-hover-canvas" ref={hoverCanvasRef} aria-hidden="true" />
+                <canvas className="map-ripple-canvas" ref={rippleCanvasRef} aria-hidden="true" />
+              </>
+            )}
           </div>
           {loading && (
             <div className="map-overlay">

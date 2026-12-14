@@ -4,6 +4,7 @@ import type { Notebook } from "../types";
 import { ALL_NOTEBOOKS } from "../lib/notebooks";
 import { progress } from "../lib/books";
 import { Sheet, useNarrowScreen } from "../ui/Sheet";
+import { restoreFocus } from "../ui/keyboard";
 import {
   AllNotebooksIcon,
   BookIcon,
@@ -100,7 +101,9 @@ export function NotebookSwitcher({
     setNewPop(null);
     setNewOpen(false);
     setOpen(false);
-    if (returnFocus) triggerRef.current?.focus();
+    // Teclado do aparelho: se a pessoa estava escrevendo, o cursor volta para
+    // o texto, nao para o botao que abriu o menu.
+    if (returnFocus) restoreFocus(triggerRef.current);
   };
 
   // Fecha por ponteiro fora do componente e por teclas: Escape esconde o

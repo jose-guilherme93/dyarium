@@ -229,7 +229,7 @@ describe("WorkspaceTree", () => {
     fireEvent.click(screen.getAllByRole("button", { name: "Mapa" })[0]);
     expect(props.onOpenView).toHaveBeenCalledWith("map");
 
-    fireEvent.click(screen.getAllByRole("button", { name: "Calendário" })[0]);
+    fireEvent.click(screen.getAllByRole("button", { name: "Agenda" })[0]);
     expect(props.onOpenView).toHaveBeenCalledWith("calendar");
   });
 

@@ -7,6 +7,8 @@
  * destrutiva sem aninhar callbacks.
  */
 
+import { restoreFocus } from "../ui/keyboard";
+
 export interface ConfirmOptions {
   title: string;
   message: string;
@@ -82,7 +84,7 @@ export function confirmAction(options: ConfirmOptions): Promise<boolean> {
       aberto = false;
       document.removeEventListener("keydown", aoTeclar, true);
       backdrop.remove();
-      if (anterior?.isConnected) anterior.focus();
+      if (anterior?.isConnected) restoreFocus(anterior);
       resolve(ok);
     };
 

@@ -15,7 +15,7 @@ import type {
 } from "../types";
 
 /**
- * Painel "Estatísticas": a análise é calculada aqui mesmo, sobre as notas que
+ * Painel "Números": a análise é calculada aqui mesmo, sobre as notas que
  * este cliente tem (cofre do navegador ou entradas do servidor). O documento
  * schema 2 vem pronto do núcleo puro do app; a tela só escolhe a janela e
  * desenha. Nada chega calculado de fora.
@@ -203,6 +203,73 @@ function topicRow(title: string, items: MetricsRankedCount[]) {
   );
 }
 
+/**
+ * Cada ponto e um dia escrito: sete linhas (domingo a sabado) e uma coluna por
+ * semana. O tamanho do ponto e o volume de palavras, entao o padrao aparece
+ * sem legenda: "escrevo domingo a noite" salta aos olhos.
+ */
+function DotCalendar({
+  days,
+  max,
+}: {
+  days: { key: string; words: number }[];
+  max: number;
+}) {
+  if (days.length === 0) return null;
+  const first = new Date(`${days[0].key}T12:00:00`);
+  const offset = Number.isNaN(first.getTime()) ? 0 : first.getDay();
+  const cells: ({ key: string; words: number } | null)[] = [
+    ...Array.from({ length: offset }, () => null),
+    ...days,
+  ];
+  const weeks = Math.ceil(cells.length / 7);
+  const pitch = 16;
+  const width = weeks * pitch;
+  const height = 7 * pitch;
+  const peak = Math.max(1, max);
+
+  return (
+    <div className="dot-cal">
+      <svg
+        viewBox={`0 0 ${width} ${height}`}
+        role="img"
+        aria-label="Dias escritos no periodo, com o volume de palavras no tamanho do ponto"
+        preserveAspectRatio="xMinYMin meet"
+      >
+        {cells.map((cell, index) => {
+          const column = Math.floor(index / 7);
+          const row = index % 7;
+          const cx = column * pitch + pitch / 2;
+          const cy = row * pitch + pitch / 2;
+          if (!cell) return null;
+          const ratio = Math.min(1, cell.words / peak);
+          const radius = cell.words > 0 ? 1.6 + Math.sqrt(ratio) * 5.4 : 1.2;
+          return (
+            <circle
+              key={cell.key}
+              cx={cx}
+              cy={cy}
+              r={radius}
+              className={cell.words > 0 ? "dot-day" : "dot-day dot-day--empty"}
+            >
+              <title>{`${cell.key}: ${cell.words} palavras`}</title>
+            </circle>
+          );
+        })}
+      </svg>
+      <p className="dot-cal-legend">
+        <span>cada ponto é um dia</span>
+        <span className="dot-cal-scale" aria-hidden="true">
+          <i style={{ width: 4, height: 4 }} />
+          <i style={{ width: 8, height: 8 }} />
+          <i style={{ width: 12, height: 12 }} />
+        </span>
+        <span>tamanho = palavras</span>
+      </p>
+    </div>
+  );
+}
+
 function Metric({ label, value }: { label: string; value: string }) {
   return (
     <div className="metric-card">
@@ -326,7 +393,7 @@ export function WritingView({ refreshKey }: { refreshKey: number }) {
       <section className="view writing-view">
         <header className="page-head">
           <div>
-            <h1>Estatísticas</h1>
+            <h1>Números</h1>
           </div>
         </header>
         <p className="muted">
@@ -340,7 +407,7 @@ export function WritingView({ refreshKey }: { refreshKey: number }) {
     <section className="view writing-view">
       <header className="page-head">
         <div>
-          <h1>Estatísticas</h1>
+          <h1>Números</h1>
         </div>
         <button type="button" className="button button--ghost" onClick={() => void load()}>
           Atualizar
@@ -378,6 +445,34 @@ function WritingBody({
   const history = snapshot.history;
   const comparison = writing.month_comparison_pct;
   const percent = Math.round(writing.consistency.rate * 100);
+  // Padroes que a pessoa nao calcula de cabeca: melhor dia da semana, media por
+  // dia escrito e a melhor semana do periodo.
+  const weekdayTotals = [0, 0, 0, 0, 0, 0, 0];
+  const weekdayDays = [0, 0, 0, 0, 0, 0, 0];
+  for (const day of writing.consistency.days) {
+    const at = new Date(`${day.key}T12:00:00`);
+    if (Number.isNaN(at.getTime())) continue;
+    const weekday = at.getDay();
+    weekdayTotals[weekday] += day.words;
+    if (day.words > 0) weekdayDays[weekday] += 1;
+  }
+  const WEEKDAY_NAMES = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
+  let bestWeekday = -1;
+  let bestWeekdayAvg = 0;
+  weekdayTotals.forEach((total, index) => {
+    if (weekdayDays[index] === 0) return;
+    const average = total / weekdayDays[index];
+    if (average > bestWeekdayAvg) {
+      bestWeekdayAvg = average;
+      bestWeekday = index;
+    }
+  });
+  const writtenDays = writing.consistency.days.filter((day) => day.words > 0).length;
+  const perWritingDay = writtenDays > 0 ? Math.round(writing.words / writtenDays) : 0;
+  const bestWeek = history?.weekly?.reduce(
+    (best, week) => (week.words > (best?.words ?? 0) ? week : best),
+    null as { label: string; words: number } | null,
+  );
   const sentiment: ViewSentiment =
     snapshot.schema === 2 ? snapshot.windows[windowKey].sentiment : snapshot.writing.sentiment;
   const voice = snapshot.schema === 2 ? snapshot.windows[windowKey].voice : null;
@@ -386,6 +481,29 @@ function WritingBody({
 
   return (
     <>
+      {writing.consistency.days.length > 0 ? (
+        <div className="chart-card chart-card--dots">
+          <h3 className="chart-title">Dias escritos</h3>
+          <DotCalendar
+            days={writing.consistency.days}
+            max={Math.max(...writing.consistency.days.map((day) => day.words))}
+          />
+        </div>
+      ) : null}
+
+      <div className="pattern-strip">
+        <Metric
+          label="Melhor dia"
+          value={bestWeekday >= 0 ? WEEKDAY_NAMES[bestWeekday] : "—"}
+        />
+        <Metric label="Por dia escrito" value={number(perWritingDay)} />
+        <Metric
+          label="Melhor semana"
+          value={bestWeek ? `${number(bestWeek.words)}` : "—"}
+        />
+        <Metric label="Dias escritos" value={`${writtenDays}/${writing.consistency.days.length}`} />
+      </div>
+
       {snapshot.schema === 2 ? (
         <div className="window-filter" role="group" aria-label="Janela">
           {WINDOW_KEYS.map((key) => (

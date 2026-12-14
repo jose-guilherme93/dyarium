@@ -1,22 +1,36 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
-    <!-- Base application theme. -->
-    <style name="AppTheme" parent="Theme.AppCompat.Light.DarkActionBar">
-        <!-- Customize your theme here. -->
-        <item name="colorPrimary">@color/colorPrimary</item>
-        <item name="colorPrimaryDark">@color/colorPrimaryDark</item>
-        <item name="colorAccent">@color/colorAccent</item>
+    <!-- Tema base. Cores claras vem de values/colors.xml; o escuro de
+         values-night/colors.xml (o sistema troca pela qualificacao uiMode). -->
+    <style name="AppTheme" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/dy_primary</item>
+        <item name="colorPrimaryDark">@color/dy_primary</item>
+        <item name="colorAccent">@color/dy_primary</item>
+        <item name="android:windowBackground">@color/dy_surface</item>
+        <item name="android:statusBarColor">@color/dy_surface</item>
+        <item name="android:navigationBarColor">@color/dy_surface</item>
+        <item name="android:windowLightStatusBar">@bool/dy_light_bars</item>
+        <item name="android:windowLightNavigationBar">@bool/dy_light_bars</item>
     </style>
 
-    <style name="AppTheme.NoActionBar" parent="Theme.AppCompat.DayNight.NoActionBar">
+    <style name="AppTheme.NoActionBar" parent="AppTheme">
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
         <item name="android:background">@null</item>
     </style>
 
-
+    <!-- Splash: cor de fundo oficial e icone proprio. android:background atende
+         API < 31, onde Theme.SplashScreen nao pinta a janela. -->
     <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
+        <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
+        <item name="windowSplashScreenBackground">@color/dy_surface</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/dy_splash_icon</item>
         <item name="android:background">@drawable/splash</item>
+    </style>
+
+    <!-- Dialogo de auto-update: segue dia/noite e usa a primaria oficial. -->
+    <style name="DyDialog" parent="Theme.AppCompat.DayNight.Dialog.Alert">
+        <item name="colorAccent">@color/dy_primary</item>
     </style>
 </resources>
