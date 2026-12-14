@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.27.0](https://github.com/jose-guilherme93/dyarium/compare/v0.26.1...v0.27.0) (2026-12-14)
+
+
+### Features
+
+* **api:** map_mode escolhe o estilo do mapa entre plano e esfera ([2560faa](https://github.com/jose-guilherme93/dyarium/commit/2560faa3bd1e5c34fe3c3ec3fa94dccecb0ed34d))
+* **shell:** tema nativo claro/escuro, splash e notificacao ([2a03010](https://github.com/jose-guilherme93/dyarium/commit/2a03010ed6e1cedf482572646095cbc976b8d7a2))
+* **web:** caderno de audios e grafico de dias escritos ([f15d710](https://github.com/jose-guilherme93/dyarium/commit/f15d7103d4f1924b267bb95383beb2a6007255db))
+* **web:** card de audio com onda, streaming da transcricao e lista enxuta ([397228b](https://github.com/jose-guilherme93/dyarium/commit/397228b1fbe6009007755e8bcc42d08542f8bcc5))
+* **web:** mapa em esfera 3D como opcao nas configs ([5b11422](https://github.com/jose-guilherme93/dyarium/commit/5b114220c0009672beb7563c0fbc2b723853af37))
+* **web:** tema unico com tokens e blocos de nota seguindo a escolha ([440dfcb](https://github.com/jose-guilherme93/dyarium/commit/440dfcbdcb77951107143e348df3607cc8713bdd))
+
+
+### Bug Fixes
+
+* retirar COOP/COEP do site ([96cb4ad](https://github.com/jose-guilherme93/dyarium/commit/96cb4ad6f25526e74608d61698fcd3feab061e36))
+* **store:** autor do grafo liga so aos nos mais fortes ([53c9363](https://github.com/jose-guilherme93/dyarium/commit/53c9363efeaa98add29b8501582c590cc6b574eb))
+* **web:** area segura nos leitores e cofre, EPUB livre no tema ([b23f9f5](https://github.com/jose-guilherme93/dyarium/commit/b23f9f553b6915843ecab92d833abcae8405e7ff))
+* **web:** atividade com titulo legivel e porcentagem do processamento ([1b01172](https://github.com/jose-guilherme93/dyarium/commit/1b01172e2ea72504168c52efb8e989268c1ec41d))
+* **web:** mapa com vizinhanca local no arrasto e pinca de dois dedos ([64f8d40](https://github.com/jose-guilherme93/dyarium/commit/64f8d4033306a870326c85c85d135f788ea0a836))
+* **web:** modelo do aparelho medido pelo manifesto e progresso real ([b21f22d](https://github.com/jose-guilherme93/dyarium/commit/b21f22d31e071a9310ba6b70ee9e4d6f024f6827))
+* **web:** navegacao, voltar do Android e botoes compartilhados ([1e6f275](https://github.com/jose-guilherme93/dyarium/commit/1e6f2759717d686b74c373779936ba199e4de750))
+* **web:** sem COOP/COEP no site; catalogo do Whisper fica no aparelho ([6c43d2b](https://github.com/jose-guilherme93/dyarium/commit/6c43d2bb2676cf4b184b23d0709819d6c9e69dd1))
+* **web:** teclado volta ao campo em edicao ao fechar o menu de cadernos ([5d82573](https://github.com/jose-guilherme93/dyarium/commit/5d8257391a41d5c81bef146d5eacdea3862b2bae))
+
 ## [0.26.1](https://github.com/jose-guilherme93/dyarium/compare/v0.26.0...v0.26.1) (2026-12-14)
 
 
