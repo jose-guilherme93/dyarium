@@ -317,6 +317,54 @@ describe("WorkspacePage", () => {
     expect(props.onNewNote).toHaveBeenCalled();
   });
 
+  it("o caderno de audios lista so as notas que tem audio", () => {
+    setup({
+      scope: { kind: "audios" },
+      entries: [
+        entry("n1", "Com áudio", "2026-12-14T10:29:00", { duration_seconds: 8 }),
+        entry("n2", "Só texto", "2026-12-13T09:42:00"),
+        entry("n3", "Outro áudio", "2026-12-12T18:00:00", { duration_seconds: 63 }),
+      ],
+    });
+
+    expect(screen.getByRole("button", { name: /Abrir .*Com áudio/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Abrir .*Outro áudio/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Abrir Só texto/ })).not.toBeInTheDocument();
+  });
+
+  it("no telefone a nota nao tem os tres pontinhos e o toque longo abre o menu", async () => {
+    setup({
+      compact: true,
+      entries: [entry("n1", "Gravação da manhã", "2026-12-13T07:41:00")],
+    });
+
+    const cartao = screen.getByRole("button", { name: "Abrir Gravação da manhã" }).closest(".ws-lrow")!;
+    expect(within(cartao as HTMLElement).queryByRole("button", { name: /Ações de/ })).toBeNull();
+
+    fireEvent.pointerDown(cartao as HTMLElement, { pointerType: "touch", clientX: 30, clientY: 60 });
+    const menu = await screen.findByRole("menu");
+    expect(within(menu).getByRole("menuitem", { name: "Abrir" })).toBeInTheDocument();
+  });
+
+  it("toque longo no telefone nao abre a nota por baixo do menu", async () => {
+    const props = setup({
+      compact: true,
+      entries: [entry("n1", "Gravação da manhã", "2026-12-13T07:41:00")],
+    });
+
+    const cartao = screen.getByRole("button", { name: "Abrir Gravação da manhã" }).closest(".ws-lrow")!;
+    fireEvent.pointerDown(cartao as HTMLElement, { pointerType: "touch", clientX: 30, clientY: 60 });
+    await screen.findByRole("menu");
+    fireEvent.click(screen.getByRole("button", { name: "Abrir Gravação da manhã" }));
+
+    expect(props.onOpenNote).not.toHaveBeenCalled();
+  });
+
+  it("no desktop a acao de tres pontinhos continua visivel", () => {
+    setup({ entries: [entry("n1", "Gravação da manhã", "2026-12-13T07:41:00")] });
+    expect(screen.getByRole("button", { name: "Ações de Gravação da manhã" })).toBeInTheDocument();
+  });
+
   it("no telefone o cartao mostra data, duracao, estado e progresso", () => {
     setup({
       compact: true,
@@ -339,14 +387,16 @@ describe("WorkspacePage", () => {
     expect(screen.queryByRole("button", { name: "Tabela" })).not.toBeInTheDocument();
 
     const cartao = screen.getByRole("button", { name: "Abrir Gravação da manhã" }).closest(".ws-lrow")!;
-    expect(cartao.querySelector(".ws-row-when")).toHaveTextContent("07:41");
-    expect(cartao.querySelector(".ws-row-aud")).toHaveTextContent("4:12");
-    expect(cartao.querySelector(".ws-row-pct")).toHaveTextContent("64%");
-    expect(cartao.querySelector(".ws-row-foot .ws-mark--run")).not.toBeNull();
-    expect(cartao.querySelectorAll(".ws-row-foot .ws-chip")).toHaveLength(2);
+    // Data, duracao e progresso no mesmo compasso: sem linha extra no cartao.
+    const quando = cartao.querySelector(".ws-row-when")!;
+    expect(quando).toHaveTextContent("07:41");
+    expect(quando).toHaveTextContent("4:12");
+    expect(quando).toHaveTextContent("64%");
+    expect(cartao.querySelector(".ws-row-foot")).toBeNull();
 
+    // Falha vira um ponto vermelho ao lado do titulo, nao uma faixa.
     const falhou = screen.getByRole("button", { name: "Abrir Call com a imobiliária" }).closest(".ws-lrow")!;
-    expect(falhou.querySelector(".ws-row-foot .ws-mark--failed")).not.toBeNull();
+    expect(falhou.querySelector(".ws-row-fail")).not.toBeNull();
   });
 
   it("a folha de filtros ordena, alterna arquivadas e troca a visao", async () => {

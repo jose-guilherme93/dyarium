@@ -1,23 +1,29 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { MouseEvent as ReactMouseEvent } from "react";
-import { api } from "../api";
+import type { CSSProperties, MouseEvent as ReactMouseEvent } from "react";
+import { api, audioUrl } from "../api";
 import { ContextMenu, type ContextMenuItem } from "../components/ContextMenu";
 import { useToast } from "../components/Toasts";
 import { Icon } from "../ui";
 import { Sheet, useNarrowScreen } from "../ui/Sheet";
 import { noteTitle } from "../lib/noteTitle";
+import { isAutomaticTitle, isMediaTitle } from "../lib/notePreview";
 import { noteDate } from "../lib/noteOrder";
 import { ListSkeleton } from "../components/Skeleton";
 import { confirmAction } from "../lib/confirm";
 import { normalizeSearch } from "../lib/search";
-import { formatShortDate, formatShortDateTime, formatDuration } from "../lib/format";
+import { formatDateTime, formatShortDate, formatShortDateTime, formatDuration } from "../lib/format";
 import type { Entry, Notebook, Tag } from "../types";
 import "./WorkspacePage.css";
+
+/** Posicao da lista por escopo: voltar de uma nota nao pode recomecar do topo. */
+const scrollMemory = new Map<string, number>();
 
 export type WorkspaceScope =
   | { kind: "notebook"; notebook: Notebook }
   | { kind: "tag"; tag: string }
-  | { kind: "recents" };
+  | { kind: "recents" }
+  /** Caderno de audios: toda nota que tem audio, do mais recente ao antigo. */
+  | { kind: "audios" };
 
 interface WorkspacePageProps {
   scope: WorkspaceScope;
@@ -197,6 +203,80 @@ export function WorkspacePage({
     y: number;
     entry?: Entry;
   } | null>(null);
+  // Toque longo no telefone abre o menu da nota. Com ele, o botao de tres
+  // pontinhos sai do cartao e a nota fica mais baixa.
+  const longPress = useRef<number | null>(null);
+  const longPressStart = useRef<{ x: number; y: number } | null>(null);
+  const suppressOpen = useRef(false);
+  const clearLongPress = () => {
+    if (longPress.current !== null) {
+      window.clearTimeout(longPress.current);
+      longPress.current = null;
+    }
+    longPressStart.current = null;
+  };
+  useEffect(() => clearLongPress, []);
+
+  // Player da lista de audios: um audio por vez, sem abrir a nota.
+  const [playingId, setPlayingId] = useState<string | null>(null);
+  const [audioProgress, setAudioProgress] = useState(0);
+  const listAudioRef = useRef<HTMLAudioElement | null>(null);
+
+  const stopRowAudio = () => {
+    listAudioRef.current?.pause();
+    setPlayingId(null);
+    setAudioProgress(0);
+  };
+
+  const toggleRowAudio = (entry: Entry) => {
+    if (playingId === entry.id) {
+      stopRowAudio();
+      return;
+    }
+    let element = listAudioRef.current;
+    if (!element) {
+      element = new Audio();
+      element.preload = "metadata";
+      listAudioRef.current = element;
+    }
+    const finish = () => {
+      setPlayingId(null);
+      setAudioProgress(0);
+    };
+    element.addEventListener("ended", finish, { once: true });
+    element.addEventListener("timeupdate", () => {
+      const total = element.duration || 0;
+      if (total > 0) setAudioProgress((element.currentTime / total) * 100);
+    });
+    element.src = audioUrl(entry.id);
+    void element.play().catch(() => setPlayingId(null));
+    setPlayingId(entry.id);
+  };
+
+  // Sair da tela para o audio da lista: a barra sai de cena e o som tambem,
+  // senao ficava tocando de fundo sem controle para parar.
+  useEffect(() => {
+    return () => {
+      listAudioRef.current?.pause();
+    };
+  }, []);
+
+  const pageRef = useRef<HTMLDivElement | null>(null);
+  const scrollKey =
+    scope.kind === "notebook"
+      ? `notebook:${scope.notebook.id}`
+      : scope.kind === "tag"
+        ? `tag:${scope.tag}`
+        : "recents";
+
+  // Devolve a rolagem ao abrir a lista de novo (voltar de uma nota no meio dela).
+  useEffect(() => {
+    const element = pageRef.current;
+    if (!element) return;
+    const saved = scrollMemory.get(scrollKey) ?? 0;
+    if (saved > 0) element.scrollTop = saved;
+  }, [scrollKey, entries.length]);
+
   const [tableSort, setTableSort] = useState<{ col: TableCol; dir: 1 | -1 }>({
     col: "date",
     dir: -1,
@@ -204,7 +284,13 @@ export function WorkspacePage({
   const [tagsOpen, setTagsOpen] = useState(false);
   const [calDay, setCalDay] = useState(() => dayKeyOf(new Date().toISOString()));
   const [titleDraft, setTitleDraft] = useState(
-    scope.kind === "notebook" ? scope.notebook.name : scope.kind === "tag" ? `#${scope.tag}` : "Recentes",
+    scope.kind === "notebook"
+      ? scope.notebook.name
+      : scope.kind === "tag"
+        ? `#${scope.tag}`
+        : scope.kind === "audios"
+          ? "Áudios"
+          : "Recentes",
   );
   const [busy, setBusy] = useState(false);
   const titleRef = useRef<HTMLInputElement | null>(null);
@@ -269,6 +355,9 @@ export function WorkspacePage({
     }
     if (scope.kind === "tag") {
       return entries.filter((entry) => hasTag(entry, scope.tag));
+    }
+    if (scope.kind === "audios") {
+      return entries.filter((entry) => (entry.duration_seconds ?? 0) > 0);
     }
     return entries;
   }, [entries, scope]);
@@ -504,13 +593,31 @@ export function WorkspacePage({
 
   const headIcon = scope.kind === "notebook" ? "doc" : scope.kind === "tag" ? "tag" : "clock";
   const titleLabel =
-    scope.kind === "notebook" ? "Título do caderno" : scope.kind === "tag" ? "Título da tag" : "Recentes";
+    scope.kind === "notebook"
+      ? "Título do caderno"
+      : scope.kind === "tag"
+        ? "Título da tag"
+        : scope.kind === "audios"
+          ? "Áudios"
+          : "Recentes";
   const searchLabel =
     scope.kind === "notebook" ? "Buscar no caderno" : scope.kind === "tag" ? "Buscar na tag" : "Buscar nas notas";
   const emptyLabel = scoped.length === 0 ? "Nenhuma nota" : archived ? "Nenhuma nota arquivada" : "Nada aqui";
 
+  /**
+   * Titulo da linha. Nota que so tem audio e nao foi nomeada mostra a data e
+   * hora com "(audio)"; a previa ao lado ja traz o comeco da transcricao.
+   */
+  const rowTitle = (entry: Entry) => {
+    const hasAudio = (entry.duration_seconds ?? 0) > 0;
+    const raw = (entry.title || "").trim();
+    const automatic = raw === "" || isAutomaticTitle(raw) || isMediaTitle(raw);
+    if (hasAudio && automatic) return `${formatDateTime(noteDate(entry))} (áudio)`;
+    return noteTitle(entry);
+  };
+
   const row = (entry: Entry) => {
-    const title = noteTitle(entry);
+    const title = rowTitle(entry);
     const isSelected = selected.has(entry.id);
     const group = stateGroup(entry);
     const entryTags = entry.tags ?? [];
@@ -530,7 +637,53 @@ export function WorkspacePage({
     const when = formatShortDateTime(noteDate(entry));
     const duration = entry.duration_seconds ?? 0;
     return (
-      <div key={entry.id} className={isSelected ? "ws-lrow ws-lrow--sel" : "ws-lrow"}>
+      <div
+        key={entry.id}
+        className={
+          isSelected
+            ? "ws-lrow ws-lrow--sel" + (scope.kind === "audios" ? " ws-lrow--audio" : "")
+            : "ws-lrow" + (scope.kind === "audios" ? " ws-lrow--audio" : "")
+        }
+        onPointerDown={(event) => {
+          if (!compact || event.pointerType === "mouse") return;
+          const { clientX, clientY } = event;
+          clearLongPress();
+          longPressStart.current = { x: clientX, y: clientY };
+          longPress.current = window.setTimeout(() => {
+            // O clique que segue o toque longo nao abre a nota.
+            suppressOpen.current = true;
+            setMenu({ kind: "row", x: clientX, y: clientY, entry });
+          }, 450);
+        }}
+        onPointerUp={clearLongPress}
+        onPointerCancel={clearLongPress}
+        onPointerMove={(event) => {
+          const start = longPressStart.current;
+          if (!start) return;
+          // Rolar a lista nao pode virar toque longo.
+          if (Math.abs(event.clientX - start.x) > 8 || Math.abs(event.clientY - start.y) > 8) {
+            clearLongPress();
+          }
+        }}
+      >
+        {playingId === entry.id ? (
+          <input
+            type="range"
+            className="ws-row-seek"
+            min={0}
+            max={100}
+            step={0.1}
+            value={audioProgress}
+            onChange={(event) => {
+              const element = listAudioRef.current;
+              if (element && element.duration > 0) {
+                element.currentTime = (Number(event.target.value) / 100) * element.duration;
+              }
+            }}
+            style={{ "--p": `${audioProgress}%` } as CSSProperties}
+            aria-label={`Progresso de ${title}`}
+          />
+        ) : null}
         <span className="ws-grip" aria-hidden="true" />
         <input
           type="checkbox"
@@ -547,15 +700,37 @@ export function WorkspacePage({
           }
         />
         <span className={markClass} aria-hidden="true" />
+        {scope.kind === "audios" ? (
+          <button
+            type="button"
+            className={playingId === entry.id ? "ws-row-play ws-row-play--on" : "ws-row-play"}
+            onClick={() => toggleRowAudio(entry)}
+            aria-label={playingId === entry.id ? `Pausar ${title}` : `Ouvir ${title}`}
+            title={playingId === entry.id ? "Pausar" : "Ouvir"}
+          >
+            <Icon name={playingId === entry.id ? "pause" : "play"} size={16} />
+          </button>
+        ) : null}
         <button
           type="button"
           className="ws-row-main"
-          onClick={() => onOpenNote(entry.id)}
+          onClick={() => {
+            if (suppressOpen.current) {
+              suppressOpen.current = false;
+              return;
+            }
+            onOpenNote(entry.id);
+          }}
           aria-label={`Abrir ${title}`}
         >
           <span className="ws-row-top">
+            {failed ? <span className="ws-row-fail" aria-label="não transcrita" title="não transcrita" /> : null}
             <span className="ws-row-title">{title}</span>
-            <span className="ws-row-when ws-mono ws-only-compact">{when}</span>
+            <span className="ws-row-when ws-mono ws-only-compact">
+              {when}
+              {duration > 0 ? ` · ${formatDuration(duration)}` : ""}
+              {running && pct >= 0 ? ` · ${pct}%` : ""}
+            </span>
           </span>
           {entry.preview ? <span className="ws-row-preview">{entry.preview}</span> : null}
           {scope.kind !== "notebook" ? (
@@ -563,25 +738,6 @@ export function WorkspacePage({
               {notebooks.find((item) => item.id === entry.notebook_id)?.name ?? "Notas ao acaso"}
             </span>
           ) : null}
-          {/* Rodape do cartao do telefone: estado, tags e duracao, sem medidor
-              dentro do cartao. O progresso aparece so como numero. */}
-          <span className="ws-row-foot ws-only-compact">
-            <span className={markClass} aria-hidden="true" />
-            {entryTags.slice(0, 2).map((tag) => (
-              <span key={tag} className="ws-chip">
-                {tag}
-              </span>
-            ))}
-            {entryTags.length > 2 ? <span className="ws-chip">+{entryTags.length - 2}</span> : null}
-            {running && pct >= 0 ? <span className="ws-row-pct ws-mono">{pct}%</span> : null}
-            <span className="ws-row-spacer" />
-            {duration > 0 ? (
-              <span className="ws-row-aud ws-mono">
-                <Icon name="mic" size={12} />
-                {formatDuration(duration)}
-              </span>
-            ) : null}
-          </span>
         </button>
         <span className="ws-row-tags">
           {entryTags.slice(0, 2).map((tag) => (
@@ -593,15 +749,17 @@ export function WorkspacePage({
         </span>
         <span className="ws-row-date ws-mono">{formatShortDate(noteDate(entry))}</span>
         <span className="ws-row-words ws-mono">{entry.word_count ?? 0}</span>
-        <button
-          type="button"
-          className="ws-row-more"
-          onClick={(event) => openAt(event, "row", entry)}
-          aria-label={`Ações de ${title}`}
-          title="Ações"
-        >
-          <Icon name="more" size={14} />
-        </button>
+        {!compact && (
+          <button
+            type="button"
+            className="ws-row-more"
+            onClick={(event) => openAt(event, "row", entry)}
+            aria-label={`Ações de ${title}`}
+            title="Ações"
+          >
+            <Icon name="more" size={14} />
+          </button>
+        )}
       </div>
     );
   };
@@ -875,7 +1033,13 @@ export function WorkspacePage({
   );
 
   return (
-    <div className={compact ? "ws-page ws-page--compact" : "ws-page"}>
+    <div
+      className={compact ? "ws-page ws-page--compact" : "ws-page"}
+      ref={pageRef}
+      onScroll={(event) => {
+        scrollMemory.set(scrollKey, event.currentTarget.scrollTop);
+      }}
+    >
       {!compact ? (
       <div className="ws-page-head">
         <div className="ws-type-icon">
@@ -920,6 +1084,14 @@ export function WorkspacePage({
                     {tag}
                   </button>
                 ))}
+              </>
+            ) : scope.kind === "audios" ? (
+              <>
+                <span className="ws-chip">Áudios</span>
+                <span className="ws-chip">
+                  <b className="ws-mono">{visible.length}</b>{" "}
+                  {visible.length === 1 ? "nota" : "notas"}
+                </span>
               </>
             ) : scope.kind === "tag" ? (
               <>

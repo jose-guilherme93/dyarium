@@ -179,3 +179,93 @@
     overflow-x: auto;
   }
 }
+
+/* ==========================================================================
+   Dias escritos: pontos em vez de barras. Cada linha e um dia da semana, cada
+   coluna uma semana; o tamanho do ponto e o volume.
+   ========================================================================== */
+
+.chart-card--dots {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+
+.dot-cal {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dy-space-8);
+  padding: var(--dy-space-4) 0;
+}
+
+.dot-cal svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 132px;
+}
+
+.dot-day {
+  fill: var(--dy-primary);
+}
+
+.dot-day--empty {
+  fill: var(--dy-line);
+  opacity: 0.6;
+}
+
+.dot-cal-legend {
+  display: flex;
+  align-items: center;
+  gap: var(--dy-space-8);
+  margin: 0;
+  font-size: 11px;
+  color: var(--dy-text-muted);
+}
+
+.dot-cal-scale {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.dot-cal-scale i {
+  display: inline-block;
+  border-radius: 50%;
+  background: var(--dy-primary);
+  opacity: 0.7;
+}
+
+/* ==========================================================================
+   Padroes da escrita: quatro numeros em linha, alinhados pela base.
+   ========================================================================== */
+
+.pattern-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--dy-space-8);
+  margin: var(--dy-space-12) 0;
+}
+
+.pattern-strip .metric-card {
+  padding: var(--dy-space-8);
+  border: 1px solid var(--dy-line);
+  border-radius: var(--dy-radius-surface);
+  background: var(--dy-surface-alt);
+}
+
+.pattern-strip .metric-value {
+  font-size: 18px;
+  line-height: 1.1;
+}
+
+.pattern-strip .metric-label {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+@media (max-width: 520px) {
+  .pattern-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
