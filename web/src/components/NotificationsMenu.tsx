@@ -58,6 +58,17 @@ function timeAgo(value: string): string {
   return formatShortDate(value);
 }
 
+/** Nome de arquivo cru ("note_01M9....aac") nao diz nada a ninguem. */
+const RAW_FILE = /^note_[0-9A-Z]+\.(aac|m4a|mp3|wav|ogg|opus|webm)$/i;
+
+function activityTitle(activity: Activity): string {
+  const raw = activity.title.trim();
+  if (raw === "" || RAW_FILE.test(raw)) {
+    return `Nota de ${formatShortDate(activity.finished_at)}`;
+  }
+  return raw;
+}
+
 interface NotificationsMenuProps {
   /** Muda a cada evento de processamento: recarrega a lista. */
   refreshKey: number;
@@ -216,7 +227,12 @@ export function NotificationsMenu({ refreshKey, onOpen }: NotificationsMenuProps
                 {job.type === "transcribe" ? <MicIcon size={14} /> : <SparkIcon size={14} />}
               </span>
               <span className="notification-body">
-                <span className="notification-title">{job.title || "Preparando a nota"}</span>
+                <span className="notification-title">
+                  {job.title || "Preparando a nota"}
+                  {jobPercent >= 0 ? (
+                    <span className="notification-pct">{Math.round(jobPercent * 100)}%</span>
+                  ) : null}
+                </span>
                 <span className="notification-meta">{liveLabel}</span>
                 {jobPercent >= 0 && (
                   <span
@@ -259,13 +275,13 @@ export function NotificationsMenu({ refreshKey, onOpen }: NotificationsMenuProps
                   type="button"
                   className={isUnread ? "notification notification--unread" : "notification"}
                   onClick={() => openActivity(activity)}
-                  title={activity.title}
+                  title={activityTitle(activity)}
                 >
                   <span className="notification-icon" aria-hidden>
                     {isTranscription ? <MicIcon size={14} /> : <SparkIcon size={14} />}
                   </span>
                   <span className="notification-body">
-                    <span className="notification-title">{activity.title}</span>
+                    <span className="notification-title">{activityTitle(activity)}</span>
                     <span className="notification-meta">
                       {isTranscription ? "Transcrição" : "Análise"}
                       {ago ? ` · ${ago}` : ""}
