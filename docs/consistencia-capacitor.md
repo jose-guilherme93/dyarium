@@ -221,9 +221,12 @@ versionCode 2700 e versionName 0.27.0 (conferido com `aapt dump badging`).
   fade-out) ligadas ao unmount; as entradas ja respeitam reduced motion. Sem
   acao.
 - N14: `AudioRecord.read` negativo encerra a gravacao e loga.
+- N9 parcial: `android:enableOnBackInvokedCallback` habilitado, o gesto usa a
+  API moderna; a previa animada durante o gesto depende de conferir no
+  aparelho.
 
 ## Pendente
 
-- N9 predictive back, N13 estado estatico, N16 R8.
+- N9 previa do predictive back, N13 estado estatico, N16 R8.
 - W7 tipografia, W9 selects.
 - Conferencia visual no aparelho de todos os itens marcados como corrigidos.
