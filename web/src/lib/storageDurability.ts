@@ -9,6 +9,8 @@
  * prometer "salvo".
  */
 
+import { isNativeApp } from "./platform";
+
 const EMBUTIDO =
   /FBAN|FBAV|Instagram|Line\/|Twitter|LinkedInApp|Snapchat|Pinterest|MicroMessenger|Telegram/i;
 
@@ -45,11 +47,14 @@ export function storageIsPersistent(): boolean {
 }
 
 /**
- * A nota pode sumir no reload? Em webview sem sessao do Drive, sim: o dado
- * vive so na aba. Fora dele, o banco local sobrevive mesmo sem persistencia.
+ * A nota pode sumir no reload? Em webview de outro app sem sessao do Drive,
+ * sim: o dado vive so na aba. No APK (Capacitor) o armazenamento e o do app,
+ * nao o da aba, entao nao ha risco pelo simples reload. Fora dele, o banco
+ * local sobrevive mesmo sem persistencia.
  */
-export function notesMayBeLost(driveConnected: boolean): boolean {
+export function notesMayBeLost(driveConnected: boolean, native: boolean = isNativeApp()): boolean {
   if (driveConnected) return false;
+  if (native) return false;
   return isEmbeddedBrowser();
 }
 

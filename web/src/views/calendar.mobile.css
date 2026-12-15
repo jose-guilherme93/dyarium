@@ -9,7 +9,7 @@
 
   .calendar-page {
     min-height: 0;
-    padding: 0 var(--dy-space-12) calc(68px + env(safe-area-inset-bottom));
+    padding: 0 var(--dy-space-12) calc(68px + var(--dy-safe-bottom));
     background: var(--dy-surface);
   }
 
@@ -17,7 +17,7 @@
   .calendar-page .calendar-head {
     flex-wrap: wrap;
     gap: var(--dy-space-6);
-    padding: calc(var(--dy-space-8) + env(safe-area-inset-top)) 0 var(--dy-space-8);
+    padding: calc(var(--dy-space-8) + var(--dy-safe-top)) 0 var(--dy-space-8);
   }
 
   .calendar-page .calendar-month {

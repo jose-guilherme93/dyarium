@@ -10,7 +10,7 @@
      desenho termina acima dela e nao some atras. */
   .page--map.page--map {
     padding: 0;
-    padding-top: env(safe-area-inset-top);
+    padding-top: var(--dy-safe-top);
     overflow: hidden;
   }
 
@@ -133,7 +133,7 @@
   .dy-sheet-backdrop .dy-sheet.map-filters-sheet,
   .dy-sheet-backdrop .dy-sheet.map-memory-sheet,
   .dy-sheet-backdrop .dy-sheet.map-detail-sheet {
-    padding: 0 var(--dy-space-16) calc(var(--dy-space-16) + env(safe-area-inset-bottom));
+    padding: 0 var(--dy-space-16) calc(var(--dy-space-16) + var(--dy-safe-bottom));
   }
 
   /* Filtros empilhados: os mesmos controles da barra, no alvo de toque. */

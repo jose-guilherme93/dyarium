@@ -8,6 +8,24 @@
     />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="theme-color" content="#eceee9" />
+    <!-- Tema antes da primeira pintura: sem isso o app abre claro e pisca para
+         quem usa Escuro/Preto. Mesma leitura de `ui/theme.ts`
+         (localStorage `dyarium.theme`; sem escolha, o sistema manda). -->
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem("dyarium.theme");
+          var choice = saved === "light" || saved === "dark" || saved === "amoled" ? saved : null;
+          var systemDark =
+            !choice && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+          var theme = choice || (systemDark ? "dark" : "light");
+          document.documentElement.dataset.dyTheme = theme;
+          document.documentElement.style.colorScheme = theme === "light" ? "light" : "dark";
+        } catch (e) {
+          /* sem localStorage: o tema padrao do CSS vale */
+        }
+      })();
+    </script>
     <title>dyarium</title>
   </head>
   <body>

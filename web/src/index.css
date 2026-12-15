@@ -36,6 +36,15 @@
   /* `color-scheme` vem do tema aplicado em `ui/theme.ts` (`applyTheme`); nao ha
      valor fixo aqui, senao o navegador ignoraria a escolha do usuario. */
 
+  /* Area segura do aparelho. O SystemBars do Capacitor 8 injeta
+     --safe-area-inset-*: 0 quando ele mesmo ja preencheu a area nativamente e
+     o valor real quando o WebView passa edge-to-edge. env() cobre navegador e
+     WebView antigo. Use sempre --dy-safe-*, nunca env() direto. */
+  --dy-safe-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
+  --dy-safe-right: max(env(safe-area-inset-right, 0px), var(--safe-area-inset-right, 0px));
+  --dy-safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
+  --dy-safe-left: max(env(safe-area-inset-left, 0px), var(--safe-area-inset-left, 0px));
+
   /* Nomes legados do CSS antigo: cada um e um apelido do token `--dy-*`
      equivalente, entao existe uma so cor por papel e a troca de tema
      (Claro/Escuro/Preto) vale no app inteiro sem remapear nada. */
@@ -526,17 +535,21 @@ select {
   background: var(--accent);
   color: var(--first-run-accent-fg);
 }
-.first-run-btn-primary:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--accent) 87%, var(--ink));
+@media (hover: hover) {
+  .first-run-btn-primary:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--accent) 87%, var(--ink));
+  }
 }
 .first-run-btn-outline {
   border-color: var(--line);
   color: var(--ink);
   background: transparent;
 }
-.first-run-btn-outline:hover {
-  border-color: var(--ink-soft);
-  background: var(--paper-2);
+@media (hover: hover) {
+  .first-run-btn-outline:hover {
+    border-color: var(--ink-soft);
+    background: var(--paper-2);
+  }
 }
 .first-run-btn:disabled {
   opacity: 0.75;
@@ -590,10 +603,12 @@ select {
   padding: 0;
   text-decoration: none;
 }
-.first-run-linkbtn:hover {
-  color: var(--ink);
-  text-decoration: underline;
-  text-underline-offset: 3px;
+@media (hover: hover) {
+  .first-run-linkbtn:hover {
+    color: var(--ink);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
 }
 .first-run-back {
   display: inline-flex;

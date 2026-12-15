@@ -298,8 +298,10 @@
   align-self: flex-start;
 }
 
-.privacy-back:hover {
-  color: var(--dy-text);
+@media (hover: hover) {
+  .privacy-back:hover {
+    color: var(--dy-text);
+  }
 }
 
 .privacy-title {

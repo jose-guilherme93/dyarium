@@ -283,8 +283,8 @@
   /* Sem a coluna centrada de 420: a tela toda, com o voltar colado na esquerda.
      Antes o padding de 24 e a coluna central jogavam o voltar para o meio. */
   .vault-page {
-    padding: calc(env(safe-area-inset-top) + var(--dy-space-4)) var(--dy-space-12)
-      calc(env(safe-area-inset-bottom) + var(--dy-space-24));
+    padding: calc(var(--dy-safe-top) + var(--dy-space-4)) var(--dy-space-12)
+      calc(var(--dy-safe-bottom) + var(--dy-space-24));
     justify-content: flex-start;
   }
 
@@ -300,7 +300,7 @@
   /* Cabecalho fixo: o inset fica nele para o fundo cobrir a barra de status
      quando a pagina rola por baixo. */
   .vault-head {
-    padding-top: calc(env(safe-area-inset-top) + var(--dy-space-8));
+    padding-top: calc(var(--dy-safe-top) + var(--dy-space-8));
   }
 
   .vault-title { display: none; }

@@ -31,4 +31,9 @@ describe("webview de outro aplicativo", () => {
     // que com Drive conectado nunca ha risco.
     expect(() => notesMayBeLost(false)).not.toThrow();
   });
+
+  it("no APK o armazenamento e do app, nao da aba", () => {
+    expect(notesMayBeLost(false, true)).toBe(false);
+    expect(notesMayBeLost(false, false)).toBe(isEmbeddedBrowser());
+  });
 });
