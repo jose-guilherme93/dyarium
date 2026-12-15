@@ -275,7 +275,8 @@
   text-transform: uppercase;
 }
 
-.ep-font-label select {
+.ep-font-label select,
+.ep-font-label .dy-select-trigger {
   flex: 1;
   height: 28px;
   padding: 0 6px;

@@ -45,6 +45,7 @@ import { workerApi, type WorkerStatus } from "../lib/workerApi";
 import { ChevronIcon, CpuIcon } from "../components/icons";
 import { Spinner } from "../components/Status";
 import { Toggle } from "../components/Toggle";
+import { Select } from "../ui/Select";
 
 const TIER_LABELS: Record<ProcessingTier, string> = {
   0: "Mínimo",
@@ -443,11 +444,20 @@ export function BrowserProcessing({ embedded = false, onBack }: { embedded?: boo
               <summary>Trocar modelos</summary>
               <label className="lab-field">
                 <span>Transcrição</span>
-                <select
+                <Select
+                  label="Transcrição"
                   value={activePlan.whisper.id}
                   disabled={running}
-                  onChange={(event) => {
-                    const whisper = WHISPER_MODELS.find((model) => model.id === event.target.value);
+                  options={WHISPER_MODELS.map((model) => ({
+                    value: model.id,
+                    label: model.label,
+                    meta:
+                      formatBytes(model.sizeBytes) +
+                      (model.id === "whisper-large-v3-turbo" && !gpuUsable ? " · exige WebGPU" : ""),
+                    disabled: model.id === "whisper-large-v3-turbo" && !gpuUsable,
+                  }))}
+                  onChange={(value) => {
+                    const whisper = WHISPER_MODELS.find((model) => model.id === value);
                     if (whisper) {
                       const next = { ...plan, whisper };
                       setManualTier(next.tier);
@@ -455,26 +465,21 @@ export function BrowserProcessing({ embedded = false, onBack }: { embedded?: boo
                       saveWorkerPlan(next);
                     }
                   }}
-                >
-                  {WHISPER_MODELS.map((model) => (
-                    <option
-                      key={model.id}
-                      value={model.id}
-                      disabled={model.id === "whisper-large-v3-turbo" && !gpuUsable}
-                    >
-                      {model.label} · {formatBytes(model.sizeBytes)}
-                      {model.id === "whisper-large-v3-turbo" && !gpuUsable ? " · exige WebGPU" : ""}
-                    </option>
-                  ))}
-                </select>
+                />
               </label>
               <label className="lab-field">
                 <span>Análise</span>
-                <select
+                <Select
+                  label="Análise"
                   value={activePlan.llm.id}
                   disabled={running}
-                  onChange={(event) => {
-                    const llm = LLM_MODELS.find((model) => model.id === event.target.value);
+                  options={LLM_MODELS.map((model) => ({
+                    value: model.id,
+                    label: model.label,
+                    meta: formatBytes(model.sizeBytes),
+                  }))}
+                  onChange={(value) => {
+                    const llm = LLM_MODELS.find((model) => model.id === value);
                     if (llm) {
                       const next = { ...plan, llm };
                       setManualTier(next.tier);
@@ -482,13 +487,7 @@ export function BrowserProcessing({ embedded = false, onBack }: { embedded?: boo
                       saveWorkerPlan(next);
                     }
                   }}
-                >
-                  {LLM_MODELS.map((model) => (
-                    <option key={model.id} value={model.id}>
-                      {model.label} · {formatBytes(model.sizeBytes)}
-                    </option>
-                  ))}
-                </select>
+                />
               </label>
               {selectedWhisper && selectedLlm && (
                 <p className="hint lab-advanced-note">

@@ -25,6 +25,7 @@ import {
   type Highlight,
 } from "../lib/highlights";
 import { chapterStartPages } from "../lib/readingPages";
+import { Select } from "../ui/Select";
 import { reveal, stagger } from "../lib/motion";
 import { useEscape } from "../lib/useEscape";
 import type { BookExportInput } from "../lib/bookExport";
@@ -659,16 +660,12 @@ export function BookReader({ open, input, onClose, onEditChapter, onChanged }: B
           </div>
           <label className="br-font-label">
             <span>Fonte</span>
-            <select
+            <Select
+              label="Fonte"
               value={fontId}
-              onChange={(event) => persistSettings(fontSize, event.target.value as BookFontId)}
-            >
-              {BOOK_FONT_ORDER.map((id) => (
-                <option key={id} value={id}>
-                  {BOOK_FONTS[id].label}
-                </option>
-              ))}
-            </select>
+              onChange={(value) => persistSettings(fontSize, value as BookFontId)}
+              options={BOOK_FONT_ORDER.map((id) => ({ value: id, label: BOOK_FONTS[id].label }))}
+            />
           </label>
           <p className="br-font-preview" style={{ fontFamily: font.css }}>
             {font.label}

@@ -4,6 +4,7 @@ import type { ChangeEvent } from "react";
 import { CloseIcon, CommentIcon, ImageIcon, ImportIcon, PlusIcon, WritingIcon } from "./icons";
 import { formatDateTime } from "../lib/format";
 import { useEscape } from "../lib/useEscape";
+import { Select } from "../ui/Select";
 import type { Notebook } from "../types";
 import {
   importNotionSource,
@@ -361,18 +362,16 @@ export function NotionImportDialog({
             <div className="notion-row">
               <label className="notion-field">
                 <span>Caderno</span>
-                <select
+                <Select
+                  label="Caderno"
                   value={notebookChoice}
-                  onChange={(event) => setNotebookChoice(event.target.value)}
                   disabled={notebooks.length === 0}
-                >
-                  {notebooks.map((notebook) => (
-                    <option key={notebook.id} value={notebook.id}>
-                      {notebook.name}
-                    </option>
-                  ))}
-                  {!notionNotebook && <option value="__notion__">Notion (novo)</option>}
-                </select>
+                  onChange={setNotebookChoice}
+                  options={[
+                    ...notebooks.map((notebook) => ({ value: notebook.id, label: notebook.name })),
+                    ...(!notionNotebook ? [{ value: "__notion__", label: "Notion (novo)" }] : []),
+                  ]}
+                />
               </label>
               <button type="button" className="button button--ghost notion-quick" onClick={pickNotion}>
                 <PlusIcon size={14} />
@@ -390,13 +389,15 @@ export function NotionImportDialog({
               ) : (
                 <label className="notion-field">
                   <span>Data original</span>
-                  <select value={dateProperty} onChange={(event) => setDateProperty(event.target.value)}>
-                    {dateOptions.map((option) => (
-                      <option key={option.name} value={option.name}>
-                        {option.name}
-                      </option>
-                    ))}
-                  </select>
+                  <Select
+                    label="Data original"
+                    value={dateProperty}
+                    onChange={setDateProperty}
+                    options={dateOptions.map((option) => ({
+                      value: option.name,
+                      label: option.name,
+                    }))}
+                  />
                   <span className="muted notion-sample">{selectedDate?.raw}</span>
                 </label>
               )

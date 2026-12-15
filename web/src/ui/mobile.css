@@ -100,6 +100,89 @@
     }
   }
 
+  /* Select como folha (ui/Select.tsx): o gatilho parece o controle nativo e as
+     opcoes seguem a regra de estado do sistema: degrau tonal + barra de 2px na
+     escolhida, opacidade na desabilitada. */
+  .dy-select-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--dy-space-8);
+    max-width: 60%;
+    min-height: var(--dy-control-md);
+    padding: 0 var(--dy-control-pad-md);
+    border: 1px solid var(--dy-line);
+    border-radius: var(--dy-radius-control);
+    background: transparent;
+    color: var(--dy-text);
+    font: inherit;
+    font-size: 16px;
+    text-align: left;
+  }
+  .dy-select-trigger svg {
+    flex: none;
+    color: var(--dy-text-muted);
+  }
+  .dy-select-value {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .dy-select-meta {
+    color: var(--dy-text-muted);
+    font-size: 12px;
+  }
+
+  .dy-select-sheet .dy-select-options {
+    display: flex;
+    flex-direction: column;
+    padding-bottom: var(--dy-space-4);
+  }
+  .dy-select-title {
+    margin: 0;
+    padding: var(--dy-space-4) var(--dy-space-16) var(--dy-space-8);
+    color: var(--dy-text-muted);
+    font-size: 12px;
+  }
+  .dy-select-option {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: var(--dy-space-8);
+    min-height: var(--dy-row-touch);
+    padding: 0 var(--dy-space-16);
+    border: 0;
+    background: none;
+    color: var(--dy-text);
+    font: inherit;
+    font-size: 15px;
+    text-align: left;
+  }
+  .dy-select-option > span:first-child {
+    flex: 1;
+  }
+  .dy-select-option:active {
+    background: var(--dy-surface-alt);
+  }
+  .dy-select-option-meta {
+    color: var(--dy-text-muted);
+    font-size: 12px;
+  }
+  .dy-select-option[aria-checked="true"] {
+    background: var(--dy-surface-raised);
+  }
+  .dy-select-option[aria-checked="true"]::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: var(--dy-space-8);
+    bottom: var(--dy-space-8);
+    width: 2px;
+    background: var(--dy-primary);
+  }
+  .dy-select-option[disabled] {
+    opacity: 0.45;
+  }
+
   /* Campos: 16px evita o zoom automatico ao focar; altura de toque. */
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
   select,

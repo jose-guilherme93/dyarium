@@ -7213,6 +7213,7 @@
 }
 
 .notion-field select,
+.notion-field .dy-select-trigger,
 .notion-field input {
   padding: calc(var(--space) * 2) calc(var(--space) * 2.5);
   border: 1px solid var(--color-border);
@@ -7926,7 +7927,8 @@
   font-size: 12px;
 }
 
-.lab-field select {
+.lab-field select,
+.lab-field .dy-select-trigger {
   width: 100%;
   padding: calc(var(--space) * 1.5) calc(var(--space) * 2);
   border: 1px solid var(--color-border);
@@ -9804,6 +9806,12 @@ button.save-glyph:focus-visible {
   width: auto;
   padding: 0 4px;
   font-size: 11px;
+}
+/* Na barra de formatacao o controle acompanha a altura dos vizinhos de 26px;
+   no telefone o Select vira gatilho e a folha de opcoes e que e grande. */
+.chapter-style.dy-select-trigger,
+.chapter-align.dy-select-trigger {
+  min-height: 26px;
 }
 @media (hover: hover) {
   .chapter-fmt button:hover,

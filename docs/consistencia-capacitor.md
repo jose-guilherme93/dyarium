@@ -149,8 +149,10 @@ armazenamento nao duravel. O certo e o web reconhecer `isNativeApp()`.
 - N18. `Notification.Builder(context, canal)` exige API 26 e o app declara
   minSdk 24: em Android 7.x a gravacao e o update quebravam. Corrigido na
   migracao para Kotlin (`Notifications.kt`).
-- W9. 20+ `<select>` nativos abrem o dropdown do sistema enquanto o resto do app
-  usa folhas/menus desenhados.
+- W9. 20+ `<select>` nativos abriam o dropdown do sistema enquanto o resto do
+  app usa folhas/menus desenhados. Corrigido: `ui/Select.tsx` vira folha no
+  telefone (no desktop segue o `<select>` nativo) e os 14 selects migraram,
+  com o gatilho herdando a classe e o estilo de cada contexto.
 - W10. 74 animacoes CSS para 31 guardas de `prefers-reduced-motion`.
 - W11. Linhas tocaveis como `div` sem `:active`.
 
@@ -228,5 +230,5 @@ versionCode 2700 e versionName 0.27.0 (conferido com `aapt dump badging`).
 ## Pendente
 
 - N9 previa do predictive back, N13 estado estatico, N16 R8.
-- W7 tipografia, W9 selects.
+- W7 tipografia.
 - Conferencia visual no aparelho de todos os itens marcados como corrigidos.

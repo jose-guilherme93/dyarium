@@ -455,7 +455,8 @@
   text-transform: uppercase;
 }
 
-.br-font-label select {
+.br-font-label select,
+.br-font-label .dy-select-trigger {
   height: 28px;
   padding: 0 6px;
   border: 1px solid var(--dy-line, #d2d6cf);

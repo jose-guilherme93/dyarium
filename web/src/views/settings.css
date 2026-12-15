@@ -284,7 +284,8 @@
 .cfg-page input[type="text"],
 .cfg-page input[type="password"],
 .cfg-page input[type="number"],
-.cfg-page select {
+.cfg-page select,
+.cfg-page .dy-select-trigger {
   height: var(--dy-control-md);
   padding: 0 var(--dy-control-pad-md);
   border: 1px solid var(--dy-line);
@@ -869,6 +870,7 @@
   .cfg-page input[type="password"],
   .cfg-page input[type="number"],
   .cfg-page select,
+  .cfg-page .dy-select-trigger,
   .cfg-page textarea {
     height: 46px;
     font-size: 16px;

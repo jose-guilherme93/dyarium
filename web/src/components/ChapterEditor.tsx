@@ -22,6 +22,7 @@ import {
 import { blocknoteMarkdownToBlocks, markdownToPlain } from "../editor/blocknoteMarkdown";
 import { NotesEditor, type EditorFormat, type NotesEditorHandle } from "../editor/NotesEditor";
 import { ImageIcon, LinkIcon, MicIcon } from "./icons";
+import { Select } from "../ui/Select";
 import { groupLineRects, paginate } from "../lib/pagination";
 import { useToast } from "./Toasts";
 import type {
@@ -907,20 +908,21 @@ export function ChapterEditor({
         </button>
         <i className="chapter-fmt-rule" />
 
-        <select
+        <Select
           className="chapter-style"
-          aria-label="Estilo do parágrafo"
+          label="Estilo do parágrafo"
           value=""
-          onChange={(event) => {
-            if (event.target.value) applyFormat(event.target.value as EditorFormat);
+          onChange={(value) => {
+            if (value) applyFormat(value as EditorFormat);
           }}
-        >
-          <option value="">Estilo</option>
-          <option value="body">Corpo</option>
-          <option value="section">Seção</option>
-          <option value="subtitle">Subtítulo</option>
-          <option value="quote">Citação</option>
-        </select>
+          options={[
+            { value: "", label: "Estilo" },
+            { value: "body", label: "Corpo" },
+            { value: "section", label: "Seção" },
+            { value: "subtitle", label: "Subtítulo" },
+            { value: "quote", label: "Citação" },
+          ]}
+        />
         <i className="chapter-fmt-rule" />
 
         <button type="button" className="chapter-fmt-bold" onClick={() => applyFormat("bold")} aria-label="Negrito" title="Negrito (Ctrl+B)">
@@ -945,20 +947,21 @@ export function ChapterEditor({
         </button>
         <i className="chapter-fmt-rule" />
 
-        <select
+        <Select
           className="chapter-align"
-          aria-label="Alinhamento do parágrafo"
+          label="Alinhamento do parágrafo"
           value=""
-          onChange={(event) => {
-            if (event.target.value) applyFormat(event.target.value as EditorFormat);
+          onChange={(value) => {
+            if (value) applyFormat(value as EditorFormat);
           }}
-        >
-          <option value="">Alinhar</option>
-          <option value="align-left">Esquerda</option>
-          <option value="align-center">Centro</option>
-          <option value="align-right">Direita</option>
-          <option value="align-justify">Justificar</option>
-        </select>
+          options={[
+            { value: "", label: "Alinhar" },
+            { value: "align-left", label: "Esquerda" },
+            { value: "align-center", label: "Centro" },
+            { value: "align-right", label: "Direita" },
+            { value: "align-justify", label: "Justificar" },
+          ]}
+        />
         <i className="chapter-fmt-rule" />
 
         <button type="button" onClick={() => editorRef.current?.openLink()} aria-label="Link para nota" title="Link para outra nota">
