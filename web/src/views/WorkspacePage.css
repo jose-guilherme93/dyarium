@@ -51,8 +51,10 @@
   letter-spacing: -0.012em;
 }
 
-.ws-page-title:hover {
-  border-bottom-color: var(--dy-line);
+@media (hover: hover) {
+  .ws-page-title:hover {
+    border-bottom-color: var(--dy-line);
+  }
 }
 
 .ws-page-title:focus {
@@ -64,8 +66,10 @@
   cursor: default;
 }
 
-.ws-page-title[readonly]:hover {
-  border-bottom-color: transparent;
+@media (hover: hover) {
+  .ws-page-title[readonly]:hover {
+    border-bottom-color: transparent;
+  }
 }
 
 .ws-page .ws-icon-btn {
@@ -99,9 +103,11 @@ button.ws-chip {
   cursor: pointer;
 }
 
-button.ws-chip:hover {
-  border-color: var(--dy-text-muted);
-  color: var(--dy-text);
+@media (hover: hover) {
+  button.ws-chip:hover {
+    border-color: var(--dy-text-muted);
+    color: var(--dy-text);
+  }
 }
 
 .ws-chip b {
@@ -164,8 +170,10 @@ button.ws-chip:hover {
   cursor: pointer;
 }
 
-.ws-seg-btn:hover {
-  color: var(--dy-text);
+@media (hover: hover) {
+  .ws-seg-btn:hover {
+    color: var(--dy-text);
+  }
 }
 
 .ws-seg-btn--on {
@@ -216,8 +224,10 @@ button.ws-chip:hover {
   cursor: pointer;
 }
 
-.ws-btn:hover {
-  background: var(--dy-surface-raised);
+@media (hover: hover) {
+  .ws-btn:hover {
+    background: var(--dy-surface-raised);
+  }
 }
 
 .ws-btn:focus-visible {
@@ -236,9 +246,11 @@ button.ws-chip:hover {
   color: var(--dy-on-primary);
 }
 
-.ws-btn--primary:hover {
-  background: var(--dy-primary);
-  opacity: 0.9;
+@media (hover: hover) {
+  .ws-btn--primary:hover {
+    background: var(--dy-primary);
+    opacity: 0.9;
+  }
 }
 
 .ws-btn--danger {
@@ -287,8 +299,10 @@ button.ws-chip:hover {
   cursor: pointer;
 }
 
-.ws-link:hover {
-  color: var(--dy-text);
+@media (hover: hover) {
+  .ws-link:hover {
+    color: var(--dy-text);
+  }
 }
 
 .ws-taglist {
@@ -315,8 +329,10 @@ button.ws-chip:hover {
   cursor: pointer;
 }
 
-.ws-tag:hover {
-  background: var(--dy-primary-soft);
+@media (hover: hover) {
+  .ws-tag:hover {
+    background: var(--dy-primary-soft);
+  }
 }
 
 .ws-tag--on {
@@ -365,8 +381,10 @@ button.ws-chip:hover {
   cursor: pointer;
 }
 
-.ws-lrow:hover {
-  background: var(--dy-surface-alt);
+@media (hover: hover) {
+  .ws-lrow:hover {
+    background: var(--dy-surface-alt);
+  }
 }
 
 .ws-lrow::before {
@@ -396,8 +414,10 @@ button.ws-chip:hover {
   opacity: 0;
 }
 
-.ws-lrow:hover .ws-grip {
-  opacity: 0.6;
+@media (hover: hover) {
+  .ws-lrow:hover .ws-grip {
+    opacity: 0.6;
+  }
 }
 
 .ws-check {
@@ -538,12 +558,16 @@ button.ws-chip:hover {
   opacity: 1;
 }
 
-.ws-lrow:hover .ws-row-more {
-  color: var(--dy-text);
+@media (hover: hover) {
+  .ws-lrow:hover .ws-row-more {
+    color: var(--dy-text);
+  }
 }
 
-.ws-row-more:hover {
-  background: var(--dy-surface-raised);
+@media (hover: hover) {
+  .ws-row-more:hover {
+    background: var(--dy-surface-raised);
+  }
 }
 
 @media (hover: none) {
@@ -582,8 +606,10 @@ button.ws-chip:hover {
   cursor: pointer;
 }
 
-.ws-tablewrap th[data-act="sort"]:hover {
-  color: var(--dy-text);
+@media (hover: hover) {
+  .ws-tablewrap th[data-act="sort"]:hover {
+    color: var(--dy-text);
+  }
 }
 
 .ws-tablewrap td {
@@ -598,8 +624,10 @@ button.ws-chip:hover {
   border-bottom: 0;
 }
 
-.ws-tablewrap tbody tr:hover td {
-  background: var(--dy-surface-alt);
+@media (hover: hover) {
+  .ws-tablewrap tbody tr:hover td {
+    background: var(--dy-surface-alt);
+  }
 }
 
 .ws-tablewrap tbody tr {
@@ -676,8 +704,10 @@ button.ws-chip:hover {
   cursor: grab;
 }
 
-.ws-card:hover {
-  border-color: var(--dy-text-muted);
+@media (hover: hover) {
+  .ws-card:hover {
+    border-color: var(--dy-text-muted);
+  }
 }
 
 .ws-card-title {
@@ -739,8 +769,10 @@ button.ws-chip:hover {
   cursor: pointer;
 }
 
-.ws-day:hover {
-  background: var(--dy-surface-alt);
+@media (hover: hover) {
+  .ws-day:hover {
+    background: var(--dy-surface-alt);
+  }
 }
 
 .ws-day--out {
@@ -816,8 +848,10 @@ button.ws-chip:hover {
   cursor: pointer;
 }
 
-.ws-dnote-title:hover {
-  color: var(--dy-primary);
+@media (hover: hover) {
+  .ws-dnote-title:hover {
+    color: var(--dy-primary);
+  }
 }
 
 .ws-dnote .ws-mono {
@@ -913,9 +947,11 @@ button.ws-chip:hover {
   cursor: pointer;
 }
 
-.ws-crumb-link:hover {
-  background: var(--dy-surface-raised);
-  color: var(--dy-text);
+@media (hover: hover) {
+  .ws-crumb-link:hover {
+    background: var(--dy-surface-raised);
+    color: var(--dy-text);
+  }
 }
 
 .ws-crumb-here {

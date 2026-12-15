@@ -63,6 +63,126 @@
     min-height: 44px;
   }
 
+  /* Toque longo no cromo abria a selecao de texto do Android (alcas + barra
+     Copiar/Compartilhar), coisa de site. Conteudo, editor e campos continuam
+     selecionaveis. */
+  @media (hover: none) {
+    button,
+    [role="button"],
+    [role="menu"],
+    [role="tab"],
+    nav,
+    header,
+    footer,
+    .mobile-bar,
+    .note-tab,
+    .tree-row,
+    .ws-lrow,
+    .menu-item,
+    .icon-button {
+      -webkit-user-select: none;
+      user-select: none;
+    }
+  }
+
+  /* Sem hover no toque, a linha precisa responder ao dedo: o mesmo fundo que
+     o hover daria no desktop (o cartao de nota ja e surface-alt). */
+  @media (hover: none) {
+    .ws-lrow:active {
+      background: var(--dy-surface-raised);
+    }
+
+    .tree-row:active,
+    .note-row:active,
+    .foot-item:active,
+    .pjx-row:active {
+      background: var(--dy-surface-alt);
+    }
+  }
+
+  /* Select como folha (ui/Select.tsx): o gatilho parece o controle nativo e as
+     opcoes seguem a regra de estado do sistema: degrau tonal + barra de 2px na
+     escolhida, opacidade na desabilitada. */
+  .dy-select-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--dy-space-8);
+    max-width: 60%;
+    min-height: var(--dy-control-md);
+    padding: 0 var(--dy-control-pad-md);
+    border: 1px solid var(--dy-line);
+    border-radius: var(--dy-radius-control);
+    background: transparent;
+    color: var(--dy-text);
+    font: inherit;
+    font-size: 16px;
+    text-align: left;
+  }
+  .dy-select-trigger svg {
+    flex: none;
+    color: var(--dy-text-muted);
+  }
+  .dy-select-value {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .dy-select-meta {
+    color: var(--dy-text-muted);
+    font-size: 12px;
+  }
+
+  .dy-select-sheet .dy-select-options {
+    display: flex;
+    flex-direction: column;
+    padding-bottom: var(--dy-space-4);
+  }
+  .dy-select-title {
+    margin: 0;
+    padding: var(--dy-space-4) var(--dy-space-16) var(--dy-space-8);
+    color: var(--dy-text-muted);
+    font-size: 12px;
+  }
+  .dy-select-option {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: var(--dy-space-8);
+    min-height: var(--dy-row-touch);
+    padding: 0 var(--dy-space-16);
+    border: 0;
+    background: none;
+    color: var(--dy-text);
+    font: inherit;
+    font-size: 15px;
+    text-align: left;
+  }
+  .dy-select-option > span:first-child {
+    flex: 1;
+  }
+  .dy-select-option:active {
+    background: var(--dy-surface-alt);
+  }
+  .dy-select-option-meta {
+    color: var(--dy-text-muted);
+    font-size: 12px;
+  }
+  .dy-select-option[aria-checked="true"] {
+    background: var(--dy-surface-raised);
+  }
+  .dy-select-option[aria-checked="true"]::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: var(--dy-space-8);
+    bottom: var(--dy-space-8);
+    width: 2px;
+    background: var(--dy-primary);
+  }
+  .dy-select-option[disabled] {
+    opacity: 0.45;
+  }
+
   /* Campos: 16px evita o zoom automatico ao focar; altura de toque. */
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
   select,
@@ -95,8 +215,8 @@
   /* Barra do celular: respeita a area de status e da respiro. */
   .mobile-bar {
     height: 56px;
-    padding-top: env(safe-area-inset-top);
-    height: calc(56px + env(safe-area-inset-top));
+    padding-top: var(--dy-safe-top);
+    height: calc(56px + var(--dy-safe-top));
   }
   /* Rodape dos dialogos com botao cheio na largura, como sheet de app. */
   .modal-actions .button {
@@ -212,7 +332,7 @@
     max-height: 90vh;
     border-radius: var(--dy-radius-surface) var(--dy-radius-surface) 0 0;
     border-bottom: 0;
-    padding-bottom: calc(var(--space) * 6 + env(safe-area-inset-bottom));
+    padding-bottom: calc(var(--space) * 6 + var(--dy-safe-bottom));
   }
   .modal-card--closing {
     animation: sheet-out 160ms cubic-bezier(0.4, 0, 1, 1) forwards;
@@ -250,7 +370,7 @@
     align-items: stretch;
     background: var(--color-surface);
     border-top: 1px solid var(--color-border);
-    padding-bottom: env(safe-area-inset-bottom);
+    padding-bottom: var(--dy-safe-bottom);
   }
   .mobile-tab {
     flex: 1;
@@ -278,7 +398,7 @@
   }
   /* Nada de conteudo escondido atras da barra. */
   .workspace {
-    padding-bottom: calc(64px + env(safe-area-inset-bottom));
+    padding-bottom: calc(64px + var(--dy-safe-bottom));
   }
 
   /* Dock de captura: pílula flutuante (mic | doc) acima da barra inferior, como
@@ -286,7 +406,7 @@
   .capture-dock {
     position: fixed;
     right: var(--dy-space-16);
-    bottom: calc(var(--dy-space-16) + env(safe-area-inset-bottom));
+    bottom: calc(var(--dy-space-16) + var(--dy-safe-bottom));
     z-index: 3;
     display: inline-flex;
     align-items: center;
@@ -381,8 +501,8 @@
   flex-direction: column;
   background: var(--color-bg);
   color: var(--color-text);
-  padding: calc(env(safe-area-inset-top) + 8px) env(safe-area-inset-right)
-    calc(env(safe-area-inset-bottom) + 8px) env(safe-area-inset-left);
+  padding: calc(var(--dy-safe-top) + 8px) var(--dy-safe-right)
+    calc(var(--dy-safe-bottom) + 8px) var(--dy-safe-left);
   animation: sheet-in 220ms var(--dy-motion-ease);
 }
 
@@ -524,7 +644,7 @@
     max-height: 88dvh;
     height: auto;
     margin: 0;
-    padding: 0 0 env(safe-area-inset-bottom);
+    padding: 0 0 var(--dy-safe-bottom);
     overflow-y: auto;
     overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;
@@ -562,7 +682,7 @@
   /* Painel que ja era o proprio popover (o papel de dialogo vem da folha):
      so a moldura muda, o desenho das linhas fica. */
   .dy-sheet-backdrop .dy-sheet.notifications-popover {
-    padding: 0 var(--dy-space-8) env(safe-area-inset-bottom);
+    padding: 0 var(--dy-space-8) var(--dy-safe-bottom);
   }
   .dy-sheet-backdrop .notifications-popover .notification {
     min-height: var(--dy-row-touch);
@@ -574,7 +694,7 @@
 
   .dy-sheet-backdrop .dy-sheet.tag-popover {
     width: 100%;
-    padding: 0 var(--dy-space-16) env(safe-area-inset-bottom);
+    padding: 0 var(--dy-space-16) var(--dy-safe-bottom);
   }
   .dy-sheet-backdrop .tag-popover .tag-filter {
     gap: var(--dy-space-8);
@@ -583,7 +703,7 @@
   /* Filtro de tags do workspace: mesmo desenho, agora como folha. */
   .dy-sheet-backdrop .dy-sheet.ws-tagpop {
     width: 100%;
-    padding: 0 var(--dy-space-16) env(safe-area-inset-bottom);
+    padding: 0 var(--dy-space-16) var(--dy-safe-bottom);
   }
   .dy-sheet-backdrop .ws-tagpop .ws-tag {
     min-height: var(--dy-row-touch);
@@ -592,7 +712,7 @@
 
   .dy-sheet-backdrop .dy-sheet.map-icon-popover {
     width: 100%;
-    padding: 0 var(--dy-space-12) env(safe-area-inset-bottom);
+    padding: 0 var(--dy-space-12) var(--dy-safe-bottom);
   }
   .dy-sheet-backdrop .map-icon-grid {
     grid-template-columns: repeat(auto-fill, minmax(var(--dy-row-touch), 1fr));
@@ -801,7 +921,7 @@
        fixos da nota precisam pintar por cima desta barra. */
     align-items: stretch;
     z-index: auto;
-    padding: calc(env(safe-area-inset-top) + var(--dy-space-6)) var(--dy-space-12)
+    padding: calc(var(--dy-safe-top) + var(--dy-space-6)) var(--dy-space-12)
       var(--dy-space-4);
     background: var(--dy-surface-alt);
     border-bottom: 1px solid var(--dy-line);
@@ -1437,7 +1557,7 @@
     z-index: 3;
     height: auto;
     min-height: 56px;
-    padding: 4px 8px calc(4px + env(safe-area-inset-bottom));
+    padding: 4px 8px calc(4px + var(--dy-safe-bottom));
     gap: 0;
     border-top: 1px solid var(--dy-line);
     border-bottom: 0;
@@ -1489,7 +1609,7 @@
   /* "..." no canto superior direito, redondo e sem margem de cima. */
   .note-options {
     position: fixed;
-    top: calc(env(safe-area-inset-top) + 2px);
+    top: calc(var(--dy-safe-top) + 2px);
     right: 6px;
     z-index: 40;
   }
@@ -1505,7 +1625,7 @@
 
   /* A barra fixa nao cobre o fim do texto. */
   .note-doc {
-    padding-bottom: calc(96px + env(safe-area-inset-bottom));
+    padding-bottom: calc(96px + var(--dy-safe-bottom));
   }
 
   /* O titulo da barra do app nao passa por baixo dos "...". */

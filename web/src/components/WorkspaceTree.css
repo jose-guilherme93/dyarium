@@ -80,9 +80,11 @@
   cursor: pointer;
 }
 
-.ws-icon-btn:hover {
-  background: var(--dy-surface-raised);
-  color: var(--dy-text);
+@media (hover: hover) {
+  .ws-icon-btn:hover {
+    background: var(--dy-surface-raised);
+    color: var(--dy-text);
+  }
 }
 
 .ws-icon-btn:focus-visible {
@@ -111,9 +113,11 @@
   color: var(--dy-text-muted);
 }
 
-.ws-head .notifications-menu .icon-button:hover {
-  background: var(--dy-surface-raised);
-  color: var(--dy-text);
+@media (hover: hover) {
+  .ws-head .notifications-menu .icon-button:hover {
+    background: var(--dy-surface-raised);
+    color: var(--dy-text);
+  }
 }
 
 .ws-head .notifications-popover {
@@ -199,9 +203,11 @@
   border-radius: var(--dy-radius-surface);
 }
 
-.ws-home:hover,
-.ws-home--active {
-  background: var(--dy-surface-raised);
+@media (hover: hover) {
+  .ws-home:hover,
+  .ws-home--active {
+    background: var(--dy-surface-raised);
+  }
 }
 
 .ws-home-label {
@@ -242,9 +248,11 @@
   cursor: pointer;
 }
 
-.ws-home-quick button:hover {
-  background: var(--dy-surface-alt);
-  color: var(--dy-text);
+@media (hover: hover) {
+  .ws-home-quick button:hover {
+    background: var(--dy-surface-alt);
+    color: var(--dy-text);
+  }
 }
 
 .ws-section {
@@ -292,9 +300,11 @@
   opacity: 1;
 }
 
-.ws-add:hover {
-  background: var(--dy-surface-raised);
-  color: var(--dy-text);
+@media (hover: hover) {
+  .ws-add:hover {
+    background: var(--dy-surface-raised);
+    color: var(--dy-text);
+  }
 }
 
 .ws-item {
@@ -319,8 +329,10 @@
   user-select: none;
 }
 
-.ws-row:hover {
-  background: var(--dy-surface-raised);
+@media (hover: hover) {
+  .ws-row:hover {
+    background: var(--dy-surface-raised);
+  }
 }
 
 .ws-row--active {
@@ -391,9 +403,11 @@
   color: var(--dy-text-muted);
 }
 
-.ws-row:hover .ws-ico,
-.ws-row--active .ws-ico {
-  color: var(--dy-text);
+@media (hover: hover) {
+  .ws-row:hover .ws-ico,
+  .ws-row--active .ws-ico {
+    color: var(--dy-text);
+  }
 }
 
 .ws-label {
@@ -434,9 +448,11 @@
   opacity: 1;
 }
 
-.ws-act:hover {
-  background: var(--dy-surface-raised);
-  color: var(--dy-text);
+@media (hover: hover) {
+  .ws-act:hover {
+    background: var(--dy-surface-raised);
+    color: var(--dy-text);
+  }
 }
 
 /* Notas e capitulos abaixo do caderno: um degrau de recuo e um ponto. */
@@ -455,9 +471,11 @@
   color: var(--dy-text-muted);
 }
 
-.ws-row--child:hover .ws-label,
-.ws-row--child.ws-row--active .ws-label {
-  color: var(--dy-text);
+@media (hover: hover) {
+  .ws-row--child:hover .ws-label,
+  .ws-row--child.ws-row--active .ws-label {
+    color: var(--dy-text);
+  }
 }
 
 .ws-note-dot {
@@ -490,7 +508,7 @@
   align-items: center;
   gap: var(--dy-space-2);
   padding: var(--dy-space-6) var(--dy-space-8);
-  padding-bottom: calc(var(--dy-space-6) + env(safe-area-inset-bottom, 0px));
+  padding-bottom: calc(var(--dy-space-6) + var(--dy-safe-bottom));
   border-top: 1px solid var(--dy-line);
 }
 
@@ -511,9 +529,11 @@
   cursor: pointer;
 }
 
-.ws-sync:hover {
-  background: var(--dy-surface-raised);
-  color: var(--dy-text);
+@media (hover: hover) {
+  .ws-sync:hover {
+    background: var(--dy-surface-raised);
+    color: var(--dy-text);
+  }
 }
 
 .ws-avatar {

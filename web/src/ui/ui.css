@@ -49,10 +49,12 @@
   color: var(--dy-on-primary);
 }
 
-.dy-btn--primary:hover:not(:disabled) {
-  background: var(--dy-primary-soft);
-  border-color: var(--dy-primary);
-  color: var(--dy-text);
+@media (hover: hover) {
+  .dy-btn--primary:hover:not(:disabled) {
+    background: var(--dy-primary-soft);
+    border-color: var(--dy-primary);
+    color: var(--dy-text);
+  }
 }
 
 .dy-btn--primary:disabled {
@@ -67,10 +69,12 @@
   color: var(--dy-text);
 }
 
-.dy-btn--secondary:hover:not(:disabled) {
-  background: var(--dy-surface-alt);
-  border-color: var(--dy-line);
-  color: var(--dy-text);
+@media (hover: hover) {
+  .dy-btn--secondary:hover:not(:disabled) {
+    background: var(--dy-surface-alt);
+    border-color: var(--dy-line);
+    color: var(--dy-text);
+  }
 }
 
 .dy-btn--secondary:disabled {
@@ -85,10 +89,12 @@
   color: var(--dy-text);
 }
 
-.dy-btn--ghost:hover:not(:disabled) {
-  background: var(--dy-surface-alt);
-  border-color: transparent;
-  color: var(--dy-text);
+@media (hover: hover) {
+  .dy-btn--ghost:hover:not(:disabled) {
+    background: var(--dy-surface-alt);
+    border-color: transparent;
+    color: var(--dy-text);
+  }
 }
 
 .dy-btn--ghost:disabled {

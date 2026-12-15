@@ -44,6 +44,7 @@ import {
   type Highlight,
 } from "../lib/highlights";
 import { Icon } from "../ui/icons";
+import { Select } from "../ui/Select";
 import { useToast } from "./Toasts";
 import "./EpubReader.css";
 
@@ -975,19 +976,12 @@ export function EpubReader({ input, onClose, onChanged }: EpubReaderProps) {
           </div>
           <label className="ep-font-label">
             <span>Fonte</span>
-            <select
-              aria-label="Fonte"
+            <Select
+              label="Fonte"
               value={fontId}
-              onChange={(event) =>
-                persistSettings(bodyPx, event.target.value as BookFontId)
-              }
-            >
-              {BOOK_FONT_ORDER.map((id) => (
-                <option key={id} value={id}>
-                  {BOOK_FONTS[id].label}
-                </option>
-              ))}
-            </select>
+              onChange={(value) => persistSettings(bodyPx, value as BookFontId)}
+              options={BOOK_FONT_ORDER.map((id) => ({ value: id, label: BOOK_FONTS[id].label }))}
+            />
           </label>
         </div>
       ) : null}
@@ -1216,20 +1210,13 @@ export function EpubReader({ input, onClose, onChanged }: EpubReaderProps) {
 
             <section className="ep-panel-section">
               <p className="ep-panel-label">Fonte</p>
-              <select
+              <Select
                 className="ep-panel-select"
-                aria-label="Fonte"
+                label="Fonte"
                 value={fontId}
-                onChange={(event) =>
-                  persistSettings(bodyPx, event.target.value as BookFontId)
-                }
-              >
-                {BOOK_FONT_ORDER.map((id) => (
-                  <option key={id} value={id}>
-                    {BOOK_FONTS[id].label}
-                  </option>
-                ))}
-              </select>
+                onChange={(value) => persistSettings(bodyPx, value as BookFontId)}
+                options={BOOK_FONT_ORDER.map((id) => ({ value: id, label: BOOK_FONTS[id].label }))}
+              />
               <div className="ep-size">
                 <button
                   type="button"

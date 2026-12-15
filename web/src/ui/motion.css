@@ -72,8 +72,10 @@ button:active {
   transition: transform var(--dy-motion-fast, 120ms) var(--dy-motion-ease, cubic-bezier(0.2, 0, 0, 1));
 }
 
-.dy-lift:hover {
-  transform: translateY(-1px);
+@media (hover: hover) {
+  .dy-lift:hover {
+    transform: translateY(-1px);
+  }
 }
 
 /* Marca de salvo pulsa devagar e para sozinha. */

@@ -84,9 +84,11 @@
   transition: background var(--ep-fast) var(--ep-ease), color var(--ep-fast) var(--ep-ease);
 }
 
-.ep-icon:hover {
-  background: var(--ep-hover);
-  color: var(--ep-ink);
+@media (hover: hover) {
+  .ep-icon:hover {
+    background: var(--ep-hover);
+    color: var(--ep-ink);
+  }
 }
 
 .ep-book {
@@ -153,9 +155,11 @@
     border-color var(--ep-fast) var(--ep-ease);
 }
 
-.ep-tool:hover {
-  background: var(--ep-hover);
-  color: var(--ep-ink);
+@media (hover: hover) {
+  .ep-tool:hover {
+    background: var(--ep-hover);
+    color: var(--ep-ink);
+  }
 }
 
 .ep-tool.is-on {
@@ -191,9 +195,11 @@
   cursor: pointer;
 }
 
-.ep-zoom button:hover {
-  background: var(--ep-hover);
-  color: var(--ep-ink);
+@media (hover: hover) {
+  .ep-zoom button:hover {
+    background: var(--ep-hover);
+    color: var(--ep-ink);
+  }
 }
 
 .ep-zoom b {
@@ -248,8 +254,10 @@
   cursor: pointer;
 }
 
-.ep-button:hover:not(:disabled) {
-  background: var(--ep-hover);
+@media (hover: hover) {
+  .ep-button:hover:not(:disabled) {
+    background: var(--ep-hover);
+  }
 }
 
 .ep-button:disabled {
@@ -267,7 +275,8 @@
   text-transform: uppercase;
 }
 
-.ep-font-label select {
+.ep-font-label select,
+.ep-font-label .dy-select-trigger {
   flex: 1;
   height: 28px;
   padding: 0 6px;
@@ -347,8 +356,10 @@
   white-space: nowrap;
 }
 
-.ep-toc-tab:hover {
-  color: var(--ep-ink);
+@media (hover: hover) {
+  .ep-toc-tab:hover {
+    color: var(--ep-ink);
+  }
 }
 
 .ep-toc-tab.is-on {
@@ -378,8 +389,10 @@
   transition: background var(--ep-fast) var(--ep-ease), color var(--ep-fast) var(--ep-ease);
 }
 
-.ep-toc-item:hover {
-  background: var(--ep-hover);
+@media (hover: hover) {
+  .ep-toc-item:hover {
+    background: var(--ep-hover);
+  }
 }
 
 .ep-toc-name {
@@ -422,8 +435,10 @@
   cursor: pointer;
 }
 
-.ep-toc-quote:hover {
-  background: var(--ep-hover);
+@media (hover: hover) {
+  .ep-toc-quote:hover {
+    background: var(--ep-hover);
+  }
 }
 
 .ep-toc-quote-text {
@@ -538,9 +553,11 @@
   content: "›";
 }
 
-.ep-edge:hover:not(:disabled) {
-  background: var(--ep-hover);
-  opacity: 1;
+@media (hover: hover) {
+  .ep-edge:hover:not(:disabled) {
+    background: var(--ep-hover);
+    opacity: 1;
+  }
 }
 
 .ep-edge:disabled {
@@ -894,9 +911,11 @@
   cursor: pointer;
 }
 
-.ep-pager button:hover:not(:disabled) {
-  background: var(--ep-stage);
-  color: var(--ep-ink);
+@media (hover: hover) {
+  .ep-pager button:hover:not(:disabled) {
+    background: var(--ep-stage);
+    color: var(--ep-ink);
+  }
 }
 
 .ep-pager button:disabled {
@@ -982,8 +1001,10 @@
   cursor: pointer;
 }
 
-.ep-sel button:hover {
-  background: var(--ep-stage);
+@media (hover: hover) {
+  .ep-sel button:hover {
+    background: var(--ep-stage);
+  }
 }
 
 .ep-sel-swatch {
@@ -1078,7 +1099,7 @@
 }
 
 .epub-reader.is-compact .ep-stage-inner {
-  padding: 16px 14px calc(74px + env(safe-area-inset-bottom));
+  padding: 16px 14px calc(74px + var(--dy-safe-bottom));
 }
 
 .epub-reader.is-compact .ep-pager-track {
@@ -1089,9 +1110,9 @@
   /* Barra do topo abaixo da area de status: o fundo cobre o inset, o conteudo
      fica nos 56px de sempre. */
   .ep-bar {
-    height: calc(56px + env(safe-area-inset-top));
-    flex: 0 0 calc(56px + env(safe-area-inset-top));
-    padding-top: env(safe-area-inset-top);
+    height: calc(56px + var(--dy-safe-top));
+    flex: 0 0 calc(56px + var(--dy-safe-top));
+    padding-top: var(--dy-safe-top);
   }
 
   /* Alvos de toque de 44 nos botoes de icone da barra. */
@@ -1120,7 +1141,7 @@
 
   /* Pager flutuante: 44 de alvo e acima da barra de gestos. */
   .ep-pager {
-    bottom: calc(var(--dy-space-16) + env(safe-area-inset-bottom));
+    bottom: calc(var(--dy-space-16) + var(--dy-safe-bottom));
     height: calc(var(--dy-row-touch) + 2px);
   }
 
@@ -1174,7 +1195,7 @@
   }
 
   .ep-stage-inner {
-    padding: 8px 14px calc(74px + env(safe-area-inset-bottom));
+    padding: 8px 14px calc(74px + var(--dy-safe-bottom));
     align-items: flex-start;
   }
 
@@ -1189,11 +1210,11 @@
 
   /* Paineis ancorados na barra do topo acompanham o inset. */
   .ep-font {
-    top: calc(60px + env(safe-area-inset-top));
+    top: calc(60px + var(--dy-safe-top));
   }
 
   .ep-zoombar {
-    top: calc(64px + env(safe-area-inset-top));
+    top: calc(64px + var(--dy-safe-top));
   }
 
   .ep-pager-track {

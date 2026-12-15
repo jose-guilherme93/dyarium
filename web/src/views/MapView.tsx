@@ -29,6 +29,7 @@ import type {
   Settings,
 } from "../types";
 import { Sheet, useNarrowScreen } from "../ui/Sheet";
+import { Select } from "../ui/Select";
 import "./map.mobile.css";
 import { MoodView } from "./MoodView";
 import { SphereMapView, type SphereMapHandle } from "./SphereMapView";
@@ -2656,31 +2657,23 @@ export function MapView({ refreshKey, onOpen, focus, onFocusApplied }: MapViewPr
         ))}
       </div>
       <div className="map-filters">
-        <select
+        <Select
           className="map-select"
-          aria-label="Caderno do mapa"
+          label="Caderno do mapa"
           value={notebookId}
-          onChange={(event) => setNotebookId(event.target.value)}
-        >
-          <option value="">Todos os cadernos</option>
-          {notebooks.map((notebook) => (
-            <option key={notebook.id} value={notebook.id}>
-              {notebook.name}
-            </option>
-          ))}
-        </select>
-        <select
+          onChange={setNotebookId}
+          options={[
+            { value: "", label: "Todos os cadernos" },
+            ...notebooks.map((notebook) => ({ value: notebook.id, label: notebook.name })),
+          ]}
+        />
+        <Select
           className="map-select"
-          aria-label="Período do mapa"
+          label="Período do mapa"
           value={period}
-          onChange={(event) => setPeriod(event.target.value as Period)}
-        >
-          {PERIODS.map((item) => (
-            <option key={item.id} value={item.id}>
-              {item.label}
-            </option>
-          ))}
-        </select>
+          onChange={(value) => setPeriod(value as Period)}
+          options={PERIODS.map((item) => ({ value: item.id, label: item.label }))}
+        />
         <label className="map-search">
           <SearchIcon size={15} />
           <input
@@ -3115,18 +3108,13 @@ function MemoryPanel({ refreshKey }: { refreshKey: number }) {
             }
           }}
         />
-        <select
+        <Select
           className="map-rename-select"
+          label="Tipo rejeitado"
           value={rejKind}
-          aria-label="Tipo rejeitado"
-          onChange={(event) => setRejKind(event.target.value as EntityKind)}
-        >
-          {EDITOR_KINDS.map((kind) => (
-            <option key={kind} value={kind}>
-              {kindLabel(kind)}
-            </option>
-          ))}
-        </select>
+          onChange={(value) => setRejKind(value as EntityKind)}
+          options={EDITOR_KINDS.map((kind) => ({ value: kind, label: kindLabel(kind) }))}
+        />
         <button
           type="button"
           className="button button--ghost button--small"

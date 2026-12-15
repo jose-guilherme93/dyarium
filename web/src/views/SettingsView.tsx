@@ -27,6 +27,7 @@ import {
 import { ListSkeleton } from "../components/Skeleton";
 import { TrashSection } from "../components/TrashSection";
 import { Sheet, useNarrowScreen } from "../ui/Sheet";
+import { Select } from "../ui/Select";
 import { prepareDeviceWhisper, whisperBytesOnDevice } from "../lib/deviceWhisper";
 import { constrainedWasm } from "../lib/deviceEnv";
 import { storageIsPersistent } from "../lib/storageDurability";
@@ -776,24 +777,25 @@ export function SettingsView({
           <div className="cfg-block">
             <div className="cfg-field">
               <span className="cfg-name">Idioma</span>
-              <select
-                aria-label="Idioma da transcrição"
+              <Select
+                label="Idioma da transcrição"
                 value={s.whisper_language}
-                onChange={(event) => void save({ whisper_language: event.target.value }, "")}
-              >
-                <option value="">Detectar automaticamente</option>
-                <option value="pt">Português</option>
-                <option value="en">Inglês</option>
-                <option value="es">Espanhol</option>
-                <option value="fr">Francês</option>
-                <option value="de">Alemão</option>
-                <option value="it">Italiano</option>
-                <option value="ja">Japonês</option>
-                <option value="zh">Chinês</option>
-                <option value="ru">Russo</option>
-                <option value="ar">Árabe</option>
-                <option value="hi">Hindi</option>
-              </select>
+                onChange={(value) => void save({ whisper_language: value }, "")}
+                options={[
+                  { value: "", label: "Detectar automaticamente" },
+                  { value: "pt", label: "Português" },
+                  { value: "en", label: "Inglês" },
+                  { value: "es", label: "Espanhol" },
+                  { value: "fr", label: "Francês" },
+                  { value: "de", label: "Alemão" },
+                  { value: "it", label: "Italiano" },
+                  { value: "ja", label: "Japonês" },
+                  { value: "zh", label: "Chinês" },
+                  { value: "ru", label: "Russo" },
+                  { value: "ar", label: "Árabe" },
+                  { value: "hi", label: "Hindi" },
+                ]}
+              />
             </div>
             <div className="cfg-field">
               <span className="cfg-name">Limite de RAM</span>
@@ -818,17 +820,12 @@ export function SettingsView({
           <div className="cfg-block">
             <div className="cfg-field">
               <span className="cfg-name">Modelo</span>
-              <select
-                aria-label="Modelo Deepgram"
+              <Select
+                label="Modelo Deepgram"
                 value={s.deepgram_model}
-                onChange={(event) => void save({ deepgram_model: event.target.value }, "")}
-              >
-                {deepgramModels.map((model) => (
-                  <option key={model} value={model}>
-                    {model}
-                  </option>
-                ))}
-              </select>
+                onChange={(value) => void save({ deepgram_model: value }, "")}
+                options={deepgramModels.map((model) => ({ value: model, label: model }))}
+              />
             </div>
           </div>
           <div className="cfg-block">
@@ -1442,17 +1439,14 @@ export function SettingsView({
         <p className="cfg-label">Regras da sessão</p>
         <div className="cfg-field">
           <span className="cfg-name">Interrompida após</span>
-          <select
-            aria-label="Janela de inatividade"
-            value={settings?.mcp_idle_hours ?? 12}
-            onChange={(event) => void save({ mcp_idle_hours: Number(event.target.value) }, "")}
-          >
-            {[...new Set([...IDLE_HOURS, settings?.mcp_idle_hours ?? 12])].sort((a, b) => a - b).map((hours) => (
-              <option key={hours} value={hours}>
-                {hours} h
-              </option>
-            ))}
-          </select>
+          <Select
+            label="Janela de inatividade"
+            value={String(settings?.mcp_idle_hours ?? 12)}
+            onChange={(value) => void save({ mcp_idle_hours: Number(value) }, "")}
+            options={[...new Set([...IDLE_HOURS, settings?.mcp_idle_hours ?? 12])]
+              .sort((a, b) => a - b)
+              .map((hours) => ({ value: String(hours), label: `${hours} h` }))}
+          />
           <Why>Sessão aberta sem atividade por esse tempo passa a ler como interrompida. O estado é derivado na leitura.</Why>
         </div>
         <div className="cfg-field">

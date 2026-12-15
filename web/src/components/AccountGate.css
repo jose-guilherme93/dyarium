@@ -133,8 +133,10 @@
   cursor: pointer;
 }
 
-.account-gate-signout:hover {
-  color: var(--dy-danger);
+@media (hover: hover) {
+  .account-gate-signout:hover {
+    color: var(--dy-danger);
+  }
 }
 
 .account-gate-signout:focus-visible {

@@ -53,7 +53,9 @@
   box-shadow: 0 0 0 6px color-mix(in srgb, var(--dy-text) 10%, transparent);
 }
 
-.cfg-back:hover { color: var(--dy-text); }
+@media (hover: hover) {
+  .cfg-back:hover { color: var(--dy-text); }
+}
 
 .cfg-back svg {
   width: 22px;
@@ -107,7 +109,9 @@
   cursor: pointer;
 }
 
-.cfg-tab:hover { color: var(--dy-text); }
+@media (hover: hover) {
+  .cfg-tab:hover { color: var(--dy-text); }
+}
 
 .cfg-tab[aria-selected="true"] {
   background: var(--dy-surface-raised);
@@ -162,7 +166,9 @@
   cursor: pointer;
 }
 
-.cfg-link:hover { color: var(--dy-text); }
+@media (hover: hover) {
+  .cfg-link:hover { color: var(--dy-text); }
+}
 
 .cfg-label .cfg-link {
   text-transform: none;
@@ -226,7 +232,9 @@
 }
 
 .cfg-seg button:last-child { border-right: 0; }
-.cfg-seg button:hover { color: var(--dy-text); }
+@media (hover: hover) {
+  .cfg-seg button:hover { color: var(--dy-text); }
+}
 .cfg-seg button[aria-pressed="true"] { background: var(--dy-surface-raised); color: var(--dy-text); }
 
 .cfg-btn {
@@ -239,7 +247,9 @@
   cursor: pointer;
 }
 
-.cfg-btn:hover { border-color: var(--dy-primary); color: var(--dy-primary); }
+@media (hover: hover) {
+  .cfg-btn:hover { border-color: var(--dy-primary); color: var(--dy-primary); }
+}
 .cfg-btn:disabled { opacity: 0.45; cursor: default; color: var(--dy-text-muted); border-color: var(--dy-line); }
 
 /* Desabilitado nao mantem o preenchimento da primaria: o texto mudo sobre o
@@ -256,7 +266,9 @@
   color: var(--dy-on-primary);
 }
 
-.cfg-btn--solid:hover { background: var(--dy-text); border-color: var(--dy-text); color: var(--dy-on-primary); }
+@media (hover: hover) {
+  .cfg-btn--solid:hover { background: var(--dy-text); border-color: var(--dy-text); color: var(--dy-on-primary); }
+}
 
 .cfg-btn--quiet {
   border-color: transparent;
@@ -265,12 +277,15 @@
   padding: 0 var(--dy-control-pad-sm);
 }
 
-.cfg-btn--quiet:hover { color: var(--dy-text); border-color: var(--dy-line); }
+@media (hover: hover) {
+  .cfg-btn--quiet:hover { color: var(--dy-text); border-color: var(--dy-line); }
+}
 
 .cfg-page input[type="text"],
 .cfg-page input[type="password"],
 .cfg-page input[type="number"],
-.cfg-page select {
+.cfg-page select,
+.cfg-page .dy-select-trigger {
   height: var(--dy-control-md);
   padding: 0 var(--dy-control-pad-md);
   border: 1px solid var(--dy-line);
@@ -321,7 +336,9 @@
   transform: translateY(-1px) rotate(38deg);
 }
 
-.cfg-sw:hover i { border-color: var(--dy-primary); }
+@media (hover: hover) {
+  .cfg-sw:hover i { border-color: var(--dy-primary); }
+}
 
 /* ---------- marca de estado ---------- */
 .cfg-mark {
@@ -362,7 +379,9 @@
   cursor: pointer;
 }
 
-.cfg-sel-btn:hover { border-color: var(--dy-primary); }
+@media (hover: hover) {
+  .cfg-sel-btn:hover { border-color: var(--dy-primary); }
+}
 .cfg-sel-btn .cfg-meta { margin-left: auto; }
 .cfg-sel-btn svg { flex: none; color: var(--dy-text-muted); transition: transform var(--dy-motion-base) var(--dy-motion-ease); }
 .cfg-sel[data-open="1"] .cfg-sel-btn svg { transform: rotate(180deg); }
@@ -395,7 +414,9 @@
   cursor: pointer;
 }
 
-.cfg-sel-menu button:hover { background: var(--dy-surface); }
+@media (hover: hover) {
+  .cfg-sel-menu button:hover { background: var(--dy-surface); }
+}
 
 .cfg-sel-menu button i {
   width: 10px;
@@ -502,7 +523,9 @@
 }
 
 .cfg-why summary::-webkit-details-marker { display: none; }
-.cfg-why summary:hover { border-color: var(--dy-primary); color: var(--dy-primary); }
+@media (hover: hover) {
+  .cfg-why summary:hover { border-color: var(--dy-primary); color: var(--dy-primary); }
+}
 
 .cfg-why p {
   position: absolute;
@@ -544,7 +567,9 @@
   cursor: pointer;
 }
 
-.cfg-chip button:hover { color: var(--dy-danger); }
+@media (hover: hover) {
+  .cfg-chip button:hover { color: var(--dy-danger); }
+}
 
 .cfg-page code,
 .cfg-page pre {
@@ -618,7 +643,9 @@
   cursor: pointer;
 }
 
-.cfg-project-cell button:hover { color: var(--dy-primary); }
+@media (hover: hover) {
+  .cfg-project-cell button:hover { color: var(--dy-primary); }
+}
 .cfg-project-cell .cfg-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cfg-project .cfg-row-num { text-align: right; }
 
@@ -642,7 +669,9 @@
 }
 
 .cfg-project-menu summary::-webkit-details-marker { display: none; }
-.cfg-project-menu summary:hover { background: var(--dy-surface-alt); color: var(--dy-text); }
+@media (hover: hover) {
+  .cfg-project-menu summary:hover { background: var(--dy-surface-alt); color: var(--dy-text); }
+}
 
 .cfg-project-menu div {
   position: absolute;
@@ -667,7 +696,9 @@
   cursor: pointer;
 }
 
-.cfg-project-menu div button:hover { background: var(--dy-surface); }
+@media (hover: hover) {
+  .cfg-project-menu div button:hover { background: var(--dy-surface); }
+}
 
 /* ---------- lista simples (backups) ---------- */
 .cfg-item {
@@ -713,9 +744,11 @@
   text-decoration: none;
 }
 
-.cfg-privacy-link:hover {
-  color: var(--dy-text);
-  text-decoration: underline;
+@media (hover: hover) {
+  .cfg-privacy-link:hover {
+    color: var(--dy-text);
+    text-decoration: underline;
+  }
 }
 
 /* ---------- novidades da versao ---------- */
@@ -769,11 +802,11 @@
 @media (max-width: 900px) {
   .cfg-page {
     max-width: none;
-    padding-bottom: calc(68px + env(safe-area-inset-bottom));
+    padding-bottom: calc(68px + var(--dy-safe-bottom));
   }
 
   .cfg-head {
-    padding-top: calc(var(--dy-space-8) + env(safe-area-inset-top));
+    padding-top: calc(var(--dy-space-8) + var(--dy-safe-top));
   }
 
   .cfg-back {
@@ -837,6 +870,7 @@
   .cfg-page input[type="password"],
   .cfg-page input[type="number"],
   .cfg-page select,
+  .cfg-page .dy-select-trigger,
   .cfg-page textarea {
     height: 46px;
     font-size: 16px;
@@ -964,13 +998,17 @@
     border-radius: var(--dy-radius-control);
   }
 
-  .cfg-why summary:hover {
-    border: 0;
-    color: var(--dy-primary);
+  @media (hover: hover) {
+    .cfg-why summary:hover {
+        border: 0;
+        color: var(--dy-primary);
+      }
   }
 
-  .cfg-why summary:hover::before {
-    border-color: var(--dy-primary);
+  @media (hover: hover) {
+    .cfg-why summary:hover::before {
+        border-color: var(--dy-primary);
+      }
   }
 
   /* No telefone a explicacao vira um painel preso acima da barra de abas: com
@@ -980,7 +1018,7 @@
     top: auto;
     left: var(--dy-space-12);
     right: var(--dy-space-12);
-    bottom: calc(env(safe-area-inset-bottom) + 68px);
+    bottom: calc(var(--dy-safe-bottom) + 68px);
     width: auto;
     max-height: 40vh;
     overflow: auto;

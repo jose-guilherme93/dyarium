@@ -7,6 +7,7 @@ import { CoverEditor } from "./CoverEditor";
 import { useCoverUrl } from "../lib/useCover";
 import { useEscape } from "../lib/useEscape";
 import { ChevronIcon } from "./icons";
+import { Select } from "../ui/Select";
 
 export interface BookForm {
   name: string;
@@ -333,14 +334,16 @@ export function BookDialog({
           </label>
           <label className="modal-field">
             <span>Estado</span>
-            <select
+            <Select
+              label="Estado"
               value={form.book_status}
-              onChange={(event) => patch({ book_status: event.target.value as BookStatus })}
-            >
-              <option value="drafting">Rascunho</option>
-              <option value="revising">Revisão</option>
-              <option value="done">Final</option>
-            </select>
+              onChange={(value) => patch({ book_status: value as BookStatus })}
+              options={[
+                { value: "drafting", label: "Rascunho" },
+                { value: "revising", label: "Revisão" },
+                { value: "done", label: "Final" },
+              ]}
+            />
           </label>
           <label className="modal-field book-field--wide">
             <span>Sinopse</span>

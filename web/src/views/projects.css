@@ -43,8 +43,10 @@
   user-select: none;
 }
 
-.pjx-row:hover {
-  background: var(--dy-surface-alt);
+@media (hover: hover) {
+  .pjx-row:hover {
+    background: var(--dy-surface-alt);
+  }
 }
 
 .pjx-row--sel {
@@ -135,9 +137,11 @@
   stroke-linecap: round;
 }
 
-.pjx-row:hover .pjx-ico,
-.pjx-row--sel .pjx-ico {
-  color: var(--dy-text);
+@media (hover: hover) {
+  .pjx-row:hover .pjx-ico,
+  .pjx-row--sel .pjx-ico {
+    color: var(--dy-text);
+  }
 }
 
 .pjx-chev {
@@ -240,9 +244,11 @@
   color: var(--dy-text-muted);
 }
 
-.pjx-row--folder:hover .pjx-flabel,
-.pjx-row--folder.pjx-row--sel .pjx-flabel {
-  color: var(--dy-text);
+@media (hover: hover) {
+  .pjx-row--folder:hover .pjx-flabel,
+  .pjx-row--folder.pjx-row--sel .pjx-flabel {
+    color: var(--dy-text);
+  }
 }
 
 .pjx-num {
@@ -499,8 +505,10 @@
   vertical-align: middle;
 }
 
-.pjx-ntbl tbody tr:hover td {
-  background: var(--dy-surface-alt);
+@media (hover: hover) {
+  .pjx-ntbl tbody tr:hover td {
+    background: var(--dy-surface-alt);
+  }
 }
 
 .pjx-kcell {
@@ -529,8 +537,10 @@
   cursor: default;
 }
 
-a.pjx-cc:hover {
-  text-decoration: underline;
+@media (hover: hover) {
+  a.pjx-cc:hover {
+    text-decoration: underline;
+  }
 }
 
 .pjx-pane-foot {
@@ -644,8 +654,10 @@ a.pjx-cc:hover {
   cursor: pointer;
 }
 
-.pjx-srow:hover {
-  background: var(--dy-surface-alt);
+@media (hover: hover) {
+  .pjx-srow:hover {
+    background: var(--dy-surface-alt);
+  }
 }
 
 .pjx-srow:focus-visible {
@@ -710,8 +722,10 @@ a.pjx-cc:hover {
   white-space: nowrap;
 }
 
-.pjx-chip:hover {
-  background: var(--dy-surface-raised);
+@media (hover: hover) {
+  .pjx-chip:hover {
+    background: var(--dy-surface-raised);
+  }
 }
 
 .pjx-chip--on {
@@ -785,9 +799,11 @@ a.pjx-cc:hover {
   cursor: pointer;
 }
 
-.pjx-iconbtn:hover {
-  background: var(--dy-surface-alt);
-  color: var(--dy-text);
+@media (hover: hover) {
+  .pjx-iconbtn:hover {
+    background: var(--dy-surface-alt);
+    color: var(--dy-text);
+  }
 }
 
 .pjx-iconbtn--on {
@@ -945,8 +961,10 @@ a.pjx-cc:hover {
   border-bottom: 0;
 }
 
-.pjx-vtable tbody tr:hover td {
-  background: var(--dy-surface-alt);
+@media (hover: hover) {
+  .pjx-vtable tbody tr:hover td {
+    background: var(--dy-surface-alt);
+  }
 }
 
 .pjx-vtable tbody tr:focus-visible {
@@ -973,8 +991,10 @@ a.pjx-cc:hover {
   background: var(--dy-surface-alt);
 }
 
-.pjx-vtable.zebra tbody tr:hover td {
-  background: var(--dy-surface-raised);
+@media (hover: hover) {
+  .pjx-vtable.zebra tbody tr:hover td {
+    background: var(--dy-surface-raised);
+  }
 }
 
 /* redimensionamento */
@@ -1153,9 +1173,11 @@ a.pjx-cc:hover {
   cursor: pointer;
 }
 
-.pjx-back:hover {
-  background: var(--dy-surface-alt);
-  color: var(--dy-text);
+@media (hover: hover) {
+  .pjx-back:hover {
+    background: var(--dy-surface-alt);
+    color: var(--dy-text);
+  }
 }
 
 .pjx-back:focus-visible {

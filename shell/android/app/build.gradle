@@ -1,4 +1,5 @@
 apply plugin: 'com.android.application'
+apply plugin: 'kotlin-android'
 
 android {
     namespace = "com.dyarium.shell"
@@ -7,8 +8,23 @@ android {
         applicationId "com.dyarium.shell"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode Integer.parseInt(System.getenv("DYARIUM_VC") ?: "5")
-        versionName System.getenv("DYARIUM_VN") ?: "0.3.0"
+        // Versao a partir de version.txt (fonte unica do release-please).
+        // O updater so oferece versao nova quando o versionCode sobe, entao
+        // build nenhum pode sair com o mesmo numero. versionCode =
+        // major*10000 + minor*100 + patch (0.27.0 -> 2700). DYARIUM_VC e
+        // DYARIUM_VN do ambiente ainda vencem (build.sh/release).
+        def versionFile = rootProject.file("../../version.txt")
+        def shellVersionName = System.getenv("DYARIUM_VN") ?:
+            (versionFile.exists() ? versionFile.text.trim() : "0.0.0")
+        def shellParts = shellVersionName.tokenize(".")
+        def num = { String v ->
+            def digits = v == null ? "" : v.replaceAll(/\D.*$/, "")
+            return digits ? digits.toInteger() : 0
+        }
+        def shellVersionCode = System.getenv("DYARIUM_VC") ?:
+            (num(shellParts[0]) * 10000 + num(shellParts[1]) * 100 + num(shellParts[2]))
+        versionCode (shellVersionCode as int)
+        versionName shellVersionName
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         // Host do servidor (App Link do retorno do login). Vem do build
         // (DYARIUM_AUTH_HOST); o dominio real nunca fica no repositorio.
@@ -41,6 +57,11 @@ android {
                 signingConfig signingConfigs.release
             }
         }
+    }
+    kotlinOptions {
+        // Mesmo alvo do Java da app (o padrao do AGP com o JDK do build);
+        // alvos diferentes entre Java e Kotlin quebram o build.
+        jvmTarget = "21"
     }
 }
 

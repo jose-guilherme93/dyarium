@@ -12,7 +12,8 @@
     "@capacitor/android": "^8.7.1",
     "@capacitor/browser": "^8.0.5",
     "@capacitor/core": "^8.7.1",
-    "@capacitor/filesystem": "^8.1.6"
+    "@capacitor/filesystem": "^8.1.6",
+    "@capacitor/haptics": "^8.0.2"
   },
   "devDependencies": {
     "@capacitor/cli": "^8.7.1",
