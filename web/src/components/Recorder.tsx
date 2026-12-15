@@ -7,6 +7,7 @@ import {
   transcribeUploadedOnDevice,
 } from "../local/deviceTranscribe";
 import { formatDuration } from "../lib/format";
+import { hapticTap } from "../lib/haptics";
 import { MicIcon } from "./icons";
 import { useToast } from "./Toasts";
 import DyariumRecorder from "../native/recorder";
@@ -130,6 +131,7 @@ export function Recorder({ onUploaded, entryId, autoStart }: RecorderProps) {
         const res = await DyariumRecorder.start();
         if (res.value) {
           nativeRef.current = true;
+          hapticTap();
           setSeconds(0);
           setRecording(true);
           timerRef.current = window.setInterval(() => setSeconds((value) => value + 1), 1000);
@@ -173,6 +175,7 @@ export function Recorder({ onUploaded, entryId, autoStart }: RecorderProps) {
   const stop = () => {
     if (nativeRef.current) {
       nativeRef.current = false;
+      hapticTap();
       void finishNative();
     } else {
       recorderRef.current?.stop();

@@ -212,9 +212,18 @@ versionCode 2700 e versionName 0.27.0 (conferido com `aapt dump badging`).
 - N18: `Notification.Builder(context, canal)` (API 26+) era usado com
   minSdk 24; agora `Notifications.kt` escolhe o construtor conforme a versao.
 - Kotlin: os 4 arquivos migrados (ver secao acima).
+- W8: `@capacitor/haptics` no shell e no web; toque curto no toque longo da
+  lista e ao iniciar/parar a gravacao, com `lib/haptics.ts` (no-op no navegador)
+  e teste.
+- W11: estados `:active` nas linhas de lista no telefone (sem hover, sem
+  resposta ao dedo).
+- W10: auditado. As animacoes sem guarda sao saidas curtas (sheet-out,
+  fade-out) ligadas ao unmount; as entradas ja respeitam reduced motion. Sem
+  acao.
+- N14: `AudioRecord.read` negativo encerra a gravacao e loga.
 
 ## Pendente
 
-- N9 predictive back, N13 estado estatico, N14 erro do `AudioRecord`, N16 R8.
-- W7 tipografia, W8 haptics, W9 selects, W10 reduced motion, W11 press state.
+- N9 predictive back, N13 estado estatico, N16 R8.
+- W7 tipografia, W9 selects.
 - Conferencia visual no aparelho de todos os itens marcados como corrigidos.

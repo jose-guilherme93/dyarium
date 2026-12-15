@@ -10,6 +10,7 @@ import { isAutomaticTitle, isMediaTitle } from "../lib/notePreview";
 import { noteDate } from "../lib/noteOrder";
 import { ListSkeleton } from "../components/Skeleton";
 import { confirmAction } from "../lib/confirm";
+import { hapticTap } from "../lib/haptics";
 import { normalizeSearch } from "../lib/search";
 import { formatDateTime, formatShortDate, formatShortDateTime, formatDuration } from "../lib/format";
 import type { Entry, Notebook, Tag } from "../types";
@@ -652,6 +653,7 @@ export function WorkspacePage({
           longPress.current = window.setTimeout(() => {
             // O clique que segue o toque longo nao abre a nota.
             suppressOpen.current = true;
+            hapticTap();
             setMenu({ kind: "row", x: clientX, y: clientY, entry });
           }, 450);
         }}

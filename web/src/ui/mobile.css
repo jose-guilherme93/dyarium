@@ -85,6 +85,21 @@
     }
   }
 
+  /* Sem hover no toque, a linha precisa responder ao dedo: o mesmo fundo que
+     o hover daria no desktop (o cartao de nota ja e surface-alt). */
+  @media (hover: none) {
+    .ws-lrow:active {
+      background: var(--dy-surface-raised);
+    }
+
+    .tree-row:active,
+    .note-row:active,
+    .foot-item:active,
+    .pjx-row:active {
+      background: var(--dy-surface-alt);
+    }
+  }
+
   /* Campos: 16px evita o zoom automatico ao focar; altura de toque. */
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
   select,
