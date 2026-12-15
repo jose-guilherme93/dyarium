@@ -22,15 +22,23 @@ const config: CapacitorConfig = {
   appId: 'com.dyarium.shell',
   appName: 'dyarium',
   webDir: '../web/dist',
-  // Fundo do WebView antes da primeira pintura (claro). No escuro a janela
-  // nativa vem de res/values-night (tema AppTheme), nao deste valor unico.
-  backgroundColor: '#eceee9',
+  // Transparente: quem pinta antes da primeira pintura do web e a janela
+  // nativa, que segue o tema do sistema (values e values-night). Uma cor fixa
+  // aqui piscava claro em quem usa o app no escuro.
+  backgroundColor: '#00000000',
   server: {
     androidScheme: 'https',
     ...(hostname ? { hostname } : {}),
   },
   android: {
     allowMixedContent: false,
+  },
+  plugins: {
+    // O web tem viewport-fit=cover: avisar evita o shift de layout enquanto a
+    // pagina nao commita (SystemBars do Capacitor 8).
+    SystemBars: {
+      initialViewportFitValueHint: 'cover',
+    },
   },
 };
 
