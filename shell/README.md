@@ -20,6 +20,11 @@ quando atingir paridade; `mobile/` fica legacy no caminho.
   Link de retorno. Quando o host nao tem porta, o capacitor usa o mesmo host
   como origem local para preservar o armazenamento/OAuth; nao ha dominio/IP no
   repositorio (regra de seguranca).
+- **Nativo em Kotlin.** `MainActivity`, `RecordingService`, o plugin do
+  gravador e o updater sao Kotlin; o resto de `android/` e o template do
+  Capacitor. A versao do APK vem de `version.txt`
+  (`versionCode = major*10000+minor*100+patch`), que o release-please
+  atualiza: o updater so oferece versao nova quando ela sobe.
 - **Capacitor 8**, porque o SDK instalado na VPS e o android-36 (o Capacitor 9
   exige android-37).
 
@@ -63,13 +68,15 @@ O build respeita os tetos de RAM da VPS (mesmo padrao do
 
 ## Fases
 
-1. Shell + APK abrindo o dashboard (esta fase).
-2. Camada nativa minima: gravacao em foreground, share target, notificacoes.
+1. Shell + APK abrindo o dashboard (feito).
+2. Camada nativa minima: gravacao em foreground (feita, com notificacao que
+   abre o app e para a gravacao); share target e notificacoes (pendentes);
+   predictive back (pendente; o manifesto ja usa a API moderna de back).
 3. Offline-first no web: outbox + upload retomavel.
 4. ASR/LLM offline: worker local no WebView. A transcricao roda no build
    self-hosted (`VITE_ORT=1`, `/ort` servido pelo binario Go); a analise local
    continua limitada ao laboratorio.
-5. Auto-update (canal GitHub release).
+5. Auto-update pelo canal `shell-latest` (feito; o APK e conferido por sha256).
 
 ## Nao commitado
 
