@@ -77,6 +77,45 @@ button:active {
   animation: dy-pulse var(--dy-motion-base, 200ms) var(--dy-motion-ease, cubic-bezier(0.2, 0, 0, 1)) both;
 }
 
+/* Toque: a onda nasce no dedo e some. A camada cobre o botao e recorta o disco
+   no proprio formato dele, sem tocar no overflow do botao. */
+@media (prefers-reduced-motion: no-preference) {
+  .dy-tap {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    border-radius: inherit;
+    pointer-events: none;
+  }
+
+  .dy-tap i {
+    position: absolute;
+    border-radius: 50%;
+    transform: translate(-50%, -50%) scale(0.25);
+    background: radial-gradient(
+      circle closest-side,
+      color-mix(in srgb, currentColor 30%, transparent) 0%,
+      color-mix(in srgb, currentColor 18%, transparent) 45%,
+      transparent 100%
+    );
+    animation: dy-tap calc(var(--dy-motion-base) * 2) var(--dy-motion-ease) forwards;
+  }
+
+  @keyframes dy-tap {
+    0% {
+      transform: translate(-50%, -50%) scale(0.25);
+      opacity: 1;
+    }
+    60% {
+      opacity: 0.6;
+    }
+    100% {
+      transform: translate(-50%, -50%) scale(1);
+      opacity: 0;
+    }
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .dy-reveal,
   .dy-stagger > *,
