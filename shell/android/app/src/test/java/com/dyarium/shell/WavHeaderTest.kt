@@ -9,7 +9,7 @@ import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
-/** Cabecalho WAV do gravador: PCM mono 16 kHz 16 bits, tamanhos corrigidos no fim. */
+/** Cabecalho WAV do gravador: PCM 16 bits na taxa e canais escolhidos. */
 class WavHeaderTest {
 
     @get:Rule
@@ -23,7 +23,7 @@ class WavHeaderTest {
 
     @Test
     fun `cabecalho descreve pcm mono 16k 16 bits`() {
-        val h = RecordingService.wavHeader(0, 0)
+        val h = RecordingService.wavHeader(0, 0, 16000, 1)
         assertEquals(44, h.size)
         assertEquals("RIFF", String(h, 0, 4, Charsets.US_ASCII))
         assertEquals("WAVE", String(h, 8, 4, Charsets.US_ASCII))
@@ -38,9 +38,18 @@ class WavHeaderTest {
     }
 
     @Test
+    fun `cabecalho acompanha a qualidade escolhida`() {
+        val h = RecordingService.wavHeader(0, 0, 48000, 2)
+        assertEquals(2, leInt16(h, 22)) // estereo
+        assertEquals(48000, leInt32(h, 24))
+        assertEquals(48000 * 4, leInt32(h, 28)) // 2 canais x 16 bits
+        assertEquals(4, leInt16(h, 32))
+    }
+
+    @Test
     fun `patch grava os tamanhos reais no arquivo`() {
         val file = folder.newFile("gravacao.wav")
-        file.writeBytes(RecordingService.wavHeader(0, 0))
+        file.writeBytes(RecordingService.wavHeader(0, 0, 48000, 1))
 
         RecordingService.patchWavHeader(file, 3200)
 

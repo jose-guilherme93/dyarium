@@ -1,4 +1,5 @@
 import { registerPlugin } from "@capacitor/core";
+import type { RecordingOptions } from "../lib/recordingQuality";
 
 export interface RecordingResult {
   /** Caminho relativo a getFilesDir() (Directory.Data no Filesystem). */
@@ -6,10 +7,12 @@ export interface RecordingResult {
   size: number;
   durationMs: number;
   sampleRate?: number;
+  channels?: number;
 }
 
 export interface DyariumRecorderPlugin {
-  start(): Promise<{ value: boolean }>;
+  /** Taxa, canais e fonte vem da qualidade escolhida em `recordingQuality`. */
+  start(options?: RecordingOptions): Promise<{ value: boolean }>;
   stop(): Promise<RecordingResult>;
   isRecording(): Promise<{ value: boolean }>;
   pause(): Promise<{ paused: boolean }>;

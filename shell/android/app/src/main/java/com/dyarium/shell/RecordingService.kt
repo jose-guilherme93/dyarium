@@ -61,7 +61,12 @@ class RecordingService : Service() {
             return START_NOT_STICKY
         }
         acquireWakeLock()
-        startRecording(File(filePath))
+        startRecording(
+            File(filePath),
+            intent.getIntExtra(EXTRA_RATE, DEFAULT_RATE),
+            intent.getIntExtra(EXTRA_CHANNELS, 1),
+            intent.getBooleanExtra(EXTRA_UNPROCESSED, false),
+        )
         return START_NOT_STICKY
     }
 
@@ -76,23 +81,41 @@ class RecordingService : Service() {
         super.onDestroy()
     }
 
-    private fun startRecording(file: File) {
+    private fun startRecording(file: File, sampleRate: Int, channels: Int, unprocessed: Boolean) {
         file.parentFile?.mkdirs()
 
+        val channelMask =
+            if (channels >= 2) AudioFormat.CHANNEL_IN_STEREO else AudioFormat.CHANNEL_IN_MONO
         val minBuffer = AudioRecord.getMinBufferSize(
-            SAMPLE_RATE,
-            AudioFormat.CHANNEL_IN_MONO,
+            sampleRate,
+            channelMask,
             AudioFormat.ENCODING_PCM_16BIT,
         )
         val bufferSize = if (minBuffer > 0) minBuffer * 2 else 8192
 
-        val record = AudioRecord(
-            MediaRecorder.AudioSource.MIC,
-            SAMPLE_RATE,
-            AudioFormat.CHANNEL_IN_MONO,
+        // A fonte sem processamento e o que o aparelho entrega de mais cru
+        // (sem AGC, cancelamento de eco ou reducao de ruido). Nem todo aparelho
+        // suporta: se o AudioRecord nao inicializar, volta ao microfone comum.
+        val querCru = unprocessed && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N
+        var source = if (querCru) MediaRecorder.AudioSource.UNPROCESSED else MediaRecorder.AudioSource.MIC
+        var record = AudioRecord(
+            source,
+            sampleRate,
+            channelMask,
             AudioFormat.ENCODING_PCM_16BIT,
             bufferSize,
         )
+        if (record.state != AudioRecord.STATE_INITIALIZED && querCru) {
+            record.release()
+            source = MediaRecorder.AudioSource.MIC
+            record = AudioRecord(
+                source,
+                sampleRate,
+                channelMask,
+                AudioFormat.ENCODING_PCM_16BIT,
+                bufferSize,
+            )
+        }
         if (record.state != AudioRecord.STATE_INITIALIZED) {
             Log.e(TAG, "AudioRecord nao inicializou (mic indisponivel?)")
             record.release()
@@ -102,6 +125,8 @@ class RecordingService : Service() {
 
         recorder = record
         activeFile = file
+        activeSampleRate = sampleRate
+        activeChannels = if (channels >= 2) 2 else 1
         activeStartedAt = System.currentTimeMillis()
         paused = false
         pausedTotal = 0L
@@ -109,15 +134,15 @@ class RecordingService : Service() {
         lastLevel = 0f
         isRecording = true
         record.startRecording()
-        recordThread = Thread { writePcmToWav(record, file) }
+        recordThread = Thread { writePcmToWav(record, file, sampleRate, activeChannels) }
         recordThread?.start()
     }
 
-    private fun writePcmToWav(record: AudioRecord, file: File) {
+    private fun writePcmToWav(record: AudioRecord, file: File, sampleRate: Int, channels: Int) {
         var out: FileOutputStream? = null
         try {
             out = FileOutputStream(file)
-            out.write(wavHeader(0, 0))
+            out.write(wavHeader(0, 0, sampleRate, channels))
             val data = ByteArray(8192)
             var totalData = 0L
             while (isRecording) {
@@ -253,7 +278,19 @@ class RecordingService : Service() {
         const val ACTION_START = "com.dyarium.shell.recording.START"
         const val ACTION_STOP = "com.dyarium.shell.recording.STOP"
         const val EXTRA_FILE = "file"
-        const val SAMPLE_RATE = 16000
+        const val EXTRA_RATE = "rate"
+        const val EXTRA_CHANNELS = "channels"
+        const val EXTRA_UNPROCESSED = "unprocessed"
+
+        /** Taxa padrao quando o web nao manda nada (gravacao antiga). */
+        const val DEFAULT_RATE = 48000
+
+        /** Taxa e canais da gravacao em curso, para o plugin devolver. */
+        @Volatile
+        var activeSampleRate = DEFAULT_RATE
+
+        @Volatile
+        var activeChannels = 1
 
         private const val CHANNEL_ID = "dyarium-recording"
         private const val NOTIFICATION_ID = 4712
@@ -311,9 +348,10 @@ class RecordingService : Service() {
             }
         }
 
-        internal fun wavHeader(dataSize: Int, riffSize: Int): ByteArray {
+        internal fun wavHeader(dataSize: Int, riffSize: Int, sampleRate: Int = DEFAULT_RATE, channels: Int = 1): ByteArray {
             val h = ByteArray(44)
-            val byteRate = SAMPLE_RATE * 2 // 1 canal * 16 bits
+            val blockAlign = channels * 2 // 16 bits por amostra
+            val byteRate = sampleRate * blockAlign
             h[0] = 'R'.code.toByte()
             h[1] = 'I'.code.toByte()
             h[2] = 'F'.code.toByte()
@@ -329,10 +367,10 @@ class RecordingService : Service() {
             h[15] = ' '.code.toByte()
             writeInt32(h, 16, 16)
             writeInt16(h, 20, 1)
-            writeInt16(h, 22, 1)
-            writeInt32(h, 24, SAMPLE_RATE)
+            writeInt16(h, 22, channels)
+            writeInt32(h, 24, sampleRate)
             writeInt32(h, 28, byteRate)
-            writeInt16(h, 32, 2)
+            writeInt16(h, 32, blockAlign)
             writeInt16(h, 34, 16)
             h[36] = 'd'.code.toByte()
             h[37] = 'a'.code.toByte()

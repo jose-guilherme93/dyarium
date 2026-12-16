@@ -533,6 +533,105 @@
   flex: 1;
 }
 
+/* Qualidade da gravacao: um chip discreto no topo, aberto em folha. */
+.record-quality {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--dy-space-6);
+  height: var(--dy-control-lg);
+  padding: 0 var(--dy-control-pad-md);
+  border: 1px solid var(--color-border);
+  border-radius: var(--dy-radius-control);
+  background: transparent;
+  color: var(--color-text);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.record-quality:active {
+  background: var(--color-surface-2);
+}
+
+/* Menu da qualidade: folha acima da tela de gravacao (que e camada de dialogo),
+   com as mesmas pecas do sistema mas sem depender do layout de telefone. */
+.record-menu-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: var(--dy-overlay);
+  animation: fade-in var(--dy-motion-base) var(--dy-motion-ease);
+}
+
+.record-menu {
+  width: 100%;
+  max-width: 560px;
+  max-height: 80vh;
+  overflow-y: auto;
+  padding: 6px 0 calc(var(--dy-safe-bottom) + 8px);
+  background: var(--dy-surface);
+  border-top: 1px solid var(--dy-line);
+  border-radius: var(--dy-radius-surface) var(--dy-radius-surface) 0 0;
+  color: var(--dy-text);
+  animation: sheet-in var(--dy-motion-base) var(--dy-motion-ease);
+}
+
+.record-menu-handle {
+  width: 26px;
+  height: 2px;
+  margin: 4px auto 6px;
+  border-radius: 1px;
+  background: var(--dy-line);
+}
+
+.record-menu-head {
+  padding: 4px 16px 8px;
+}
+
+.record-menu-row {
+  display: flex;
+  align-items: center;
+  gap: var(--dy-space-8);
+  width: 100%;
+  min-height: var(--dy-row-touch);
+  padding: 0 16px;
+  border: 0;
+  background: none;
+  color: var(--dy-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.record-menu-row:active {
+  background: var(--dy-surface-alt);
+}
+
+.record-menu-row[aria-checked="true"] {
+  color: var(--dy-primary);
+}
+
+.record-menu-label {
+  flex: 1;
+}
+
+.record-menu-detail {
+  color: var(--dy-text-muted);
+}
+
+.record-menu-row[aria-checked="true"] .record-menu-detail {
+  color: inherit;
+  opacity: 0.8;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .record-menu-backdrop,
+  .record-menu {
+    animation: none;
+  }
+}
+
 .record-center {
   flex: 1;
   display: flex;
