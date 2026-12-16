@@ -8538,18 +8538,20 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  /* A coluna recolhida do menu desliza em vez de pular. */
+  /* A gaveta recolhe deslizando em vez de pular. */
   .app {
-    transition: grid-template-columns 180ms ease;
+    transition: grid-template-columns var(--dy-motion-drawer) var(--dy-motion-ease);
   }
 
+  /* Entradas: deceleram na curva da casa. Saidas: aceleram (ease-in), como o
+     sistema pede - o que some nao precisa de suavidade no fim. */
   .menu,
   .tag-popover,
   .notifications-popover,
   .process-pc-panel,
   .context-menu,
   .compose-menu {
-    animation: pop-in 140ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    animation: pop-in var(--dy-motion-fast) var(--dy-motion-ease);
     transform-origin: top right;
   }
 
@@ -8560,41 +8562,41 @@
 
   .modal-backdrop,
   .compose-backdrop {
-    animation: fade-in 140ms ease-out;
+    animation: fade-in var(--dy-motion-fast) var(--dy-motion-ease);
   }
 
   .modal-card,
   .compose-card {
-    animation: pop-in 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    animation: pop-in var(--dy-motion-base) var(--dy-motion-ease);
     transform-origin: center;
   }
 
   .toast {
-    animation: toast-in 180ms ease-out;
+    animation: toast-in var(--dy-motion-fast) var(--dy-motion-ease);
   }
 
   .note-aside {
-    animation: aside-in 160ms ease-out;
+    animation: aside-in var(--dy-motion-base) var(--dy-motion-ease);
   }
 
   .note-aside--closing {
-    animation: aside-out 150ms ease-in forwards;
+    animation: aside-out var(--dy-motion-fast) ease-in forwards;
     pointer-events: none;
   }
 
   /* Saidas simetricas: o menu e os dialogos recolhem em vez de sumir a meio
      caminho. Os componentes marcam a classe `--closing` e adiam o desmonte. */
   .context-menu--closing {
-    animation: pop-out 130ms ease-in forwards;
+    animation: pop-out var(--dy-motion-fast) ease-in forwards;
     pointer-events: none;
   }
 
   .modal-backdrop--closing {
-    animation: fade-out 140ms ease-in forwards;
+    animation: fade-out var(--dy-motion-fast) ease-in forwards;
   }
 
   .modal-card--closing {
-    animation: pop-out 140ms cubic-bezier(0.4, 0, 1, 1) forwards;
+    animation: pop-out var(--dy-motion-fast) ease-in forwards;
   }
 }
 
@@ -15829,53 +15831,74 @@ html[data-dy-theme="amoled"] .book-preview-overline { color: var(--dy-text-muted
 }
 
 /* ==========================================================================
-   Navegacao no ritmo de app (WhatsApp): a tela nova entra da direita e a
-   antiga sai para a esquerda; voltar faz o inverso. Roda no painel, com
-   transformacao (compositor), sem fotografia da tela inteira.
+   Navegacao no ritmo de app (WhatsApp): o corpo da tela desliza; barra do
+   app, gaveta, abas e dock ficam parados. Abrir empurra a tela atual 30% para
+   a esquerda enquanto a nova entra da direita; voltar faz o inverso. Roda no
+   compositor, sem fotografia da tela inteira no caminho de fallback.
    ========================================================================== */
 
 [data-nav-pane][data-nav-in="forward"] {
-  animation: pane-in-right 240ms cubic-bezier(0.2, 0, 0, 1) both;
+  animation: pane-in-right var(--dy-motion-base) var(--dy-motion-ease) both;
 }
 
 [data-nav-pane][data-nav-in="back"] {
-  animation: pane-in-left 240ms cubic-bezier(0.2, 0, 0, 1) both;
+  animation: pane-in-left var(--dy-motion-base) var(--dy-motion-ease) both;
+}
+
+/* Sem View Transitions (ou no desktop) nao existe tela antiga para deslizar:
+   um deslocamento curto com fade, nunca um painel inteiro atravessando a tela. */
+[data-nav-pane][data-nav-in="fade"] {
+  animation: pane-fade var(--dy-motion-fast) var(--dy-motion-ease) both;
 }
 
 @keyframes pane-in-right {
   from {
-    transform: translate3d(100%, 0, 0);
+    opacity: 0.6;
+    transform: translate3d(12%, 0, 0);
   }
   to {
+    opacity: 1;
     transform: translate3d(0, 0, 0);
   }
 }
 
 @keyframes pane-in-left {
   from {
-    transform: translate3d(-100%, 0, 0);
+    opacity: 0.6;
+    transform: translate3d(-12%, 0, 0);
   }
   to {
+    opacity: 1;
     transform: translate3d(0, 0, 0);
   }
 }
 
-/* View Transitions: a tela antiga e a nova deslizam juntas, como no WhatsApp.
-   Abrir empurra a atual para a esquerda; voltar empurra a atual para a direita. */
+@keyframes pane-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* View Transitions: a tela antiga e a nova deslizam juntas, com paralaxe de
+   30% na que sai. Abrir empurra a atual para a esquerda; voltar a traz de
+   volta e empurra a atual para a direita. So o corpo da tela e fotografado. */
 [data-nav-pane] {
   view-transition-name: dy-nav;
 }
 
 ::view-transition-group(dy-nav) {
-  animation-duration: 240ms;
-  animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
+  animation-duration: var(--dy-motion-page);
+  animation-timing-function: var(--dy-motion-page-ease);
 }
 
 ::view-transition-old(dy-nav),
 ::view-transition-new(dy-nav) {
   mix-blend-mode: normal;
-  animation-duration: 240ms;
-  animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
+  animation-duration: var(--dy-motion-page);
+  animation-timing-function: var(--dy-motion-page-ease);
   animation-fill-mode: both;
 }
 

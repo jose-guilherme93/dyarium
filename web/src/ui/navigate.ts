@@ -14,8 +14,8 @@ import { flushSync } from "react-dom";
  */
 export type NavDirection = "forward" | "back";
 
-/** Duracao da entrada; combina com `pane-in-*` em `App.css`. */
-const NAV_MS = 240;
+/** Duracao da entrada; combina com `--dy-motion-page` em `App.css`. */
+const NAV_MS = 280;
 
 let lastKey: string | null = null;
 let clearTimer: number | null = null;
@@ -34,6 +34,21 @@ function prefersReducedMotion(): boolean {
     typeof window !== "undefined" &&
     typeof window.matchMedia === "function" &&
     window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
+
+/** Mesmo limite do layout de telefone em `mobile.css`. */
+const COMPACT_QUERY = "(max-width: 900px)";
+
+/**
+ * O deslize de tela e gesto de telefone. No desktop a troca e um fade curto:
+ * empurrar a pagina inteira de lado numa janela larga parece defeito.
+ */
+function isCompact(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia(COMPACT_QUERY).matches
   );
 }
 
@@ -93,10 +108,10 @@ export function navigate(direction: NavDirection, update: () => void, key?: stri
     return;
   }
 
-  // View Transitions quando existe (WebView/Chromium moderno): captura a tela
-  // antiga e a nova e desliza uma sobre a outra, como o app do WhatsApp. O
-  // fallback abaixo anima so o painel novo, sem bloquear.
-  if (startViewTransition(direction, update)) {
+  // View Transitions quando existe (WebView/Chromium moderno) e a tela e de
+  // telefone: captura a tela antiga e a nova e desliza uma sobre a outra, como
+  // no WhatsApp. O fallback abaixo anima so o painel novo, sem bloquear.
+  if (isCompact() && startViewTransition(direction, update)) {
     return;
   }
 
@@ -108,7 +123,7 @@ export function navigate(direction: NavDirection, update: () => void, key?: stri
   // nao reinicia uma animacao cujo nome nao mudou).
   delete pane.dataset.navIn;
   void pane.offsetWidth;
-  pane.dataset.navIn = direction;
+  pane.dataset.navIn = isCompact() ? direction : "fade";
 
   if (clearTimer !== null) window.clearTimeout(clearTimer);
   clearTimer = window.setTimeout(() => {

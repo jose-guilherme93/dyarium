@@ -2134,7 +2134,7 @@ export function App() {
   );
 
   return (
-    <div className={`app app--workspace${navOpen ? "" : " app--collapsed"}`} data-nav-pane>
+    <div className={`app app--workspace${navOpen ? "" : " app--collapsed"}`}>
       {nativeApp && <BootSplash done={bootDone} />}
       {WorkerKeepAlive && (
         <Suspense fallback={null}>
@@ -2491,7 +2491,9 @@ export function App() {
         {/* A importacao continua depois do dialogo fechar e nao pertence a
             nenhuma tela: fica acima do conteudo para sobreviver a troca de
             Mapa, Calendario ou Configuracoes. */}
-        <div className="workspace-stack">
+        {/* O painel que anima na troca de tela: so o corpo desliza; barra do
+            app, gaveta e dock ficam parados (docs/design/system.md). */}
+        <div className="workspace-stack" data-nav-pane>
           <ImportJobStrip />
           <ErrorBoundary resetKey={`${view}:${openEntryId ?? ""}`}>
           {view === "notes" && isBook && activeNotebook ? (

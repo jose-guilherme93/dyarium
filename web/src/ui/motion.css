@@ -1,13 +1,7 @@
 /* Movimento do dashboard: 120ms no curto, 200ms no base, curva da casa.
-   Os valores espelham docs/design/tokens.json (motion.fast, motion.base e a
-   curva cubic-bezier). Nada aqui e decorativo: cada classe marca um estado e
-   tudo desliga em prefers-reduced-motion. */
-
-:root {
-  --dy-motion-fast: 120ms;
-  --dy-motion-base: 200ms;
-  --dy-motion-ease: cubic-bezier(0.2, 0, 0, 1);
-}
+   Os valores vem de tokens.css (docs/design/tokens.json); nada aqui e
+   decorativo: cada classe marca um estado e tudo desliga em
+   prefers-reduced-motion. */
 
 @keyframes dy-rise {
   from {

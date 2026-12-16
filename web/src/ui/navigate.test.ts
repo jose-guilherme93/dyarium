@@ -3,8 +3,23 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { navigate, resetNavigationTiming } from "./navigate";
 
 let pane: HTMLDivElement;
+let compact = true;
 
 beforeEach(() => {
+  compact = true;
+  Object.defineProperty(window, "matchMedia", {
+    configurable: true,
+    value: (query: string) => ({
+      matches: query.includes("max-width") ? compact : false,
+      media: query,
+      onchange: null,
+      addListener: () => undefined,
+      removeListener: () => undefined,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+      dispatchEvent: () => false,
+    }),
+  });
   pane = document.createElement("div");
   pane.setAttribute("data-nav-pane", "");
   document.body.appendChild(pane);
@@ -25,8 +40,13 @@ describe("navegacao", () => {
     expect(pane.dataset.navIn).toBe("back");
   });
 
-  it("clique repetido no mesmo destino troca o estado e nao reanima", () => {
-    const update = vi.fn();
+  it("no desktop a troca e um fade curto, sem deslizar a tela", () => {
+    compact = false;
+    navigate("forward", () => undefined, "view:map");
+    expect(pane.dataset.navIn).toBe("fade");
+  });
+
+  it("clique repetido no mesmo destino troca o estado e nao reanima", () => {    const update = vi.fn();
     navigate("forward", update, "view:map");
     // A animacao ja terminou (o timer limpou o atributo).
     pane.removeAttribute("data-nav-in");

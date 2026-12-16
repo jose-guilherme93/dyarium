@@ -335,7 +335,7 @@
     padding-bottom: calc(var(--space) * 6 + var(--dy-safe-bottom));
   }
   .modal-card--closing {
-    animation: sheet-out 160ms cubic-bezier(0.4, 0, 1, 1) forwards;
+    animation: sheet-out var(--dy-motion-base) ease-in forwards;
   }
 }
 
@@ -479,13 +479,13 @@
   .modal-card,
   .conflict-sheet,
   .chapter-sheet {
-    animation: sheet-in 220ms var(--dy-motion-ease);
+    animation: sheet-in var(--dy-motion-base) var(--dy-motion-ease);
   }
 
   /* A lista entra de uma vez: a escada de atraso por linha fazia a tela
      parecer travada antes de comecar a animar. */
   .ws-lrow {
-    animation: dy-rise 160ms var(--dy-motion-ease) both;
+    animation: dy-rise var(--dy-motion-fast) var(--dy-motion-ease) both;
   }
 }
 
@@ -503,7 +503,7 @@
   color: var(--color-text);
   padding: calc(var(--dy-safe-top) + 8px) var(--dy-safe-right)
     calc(var(--dy-safe-bottom) + 8px) var(--dy-safe-left);
-  animation: sheet-in 220ms var(--dy-motion-ease);
+  animation: sheet-in var(--dy-motion-base) var(--dy-motion-ease);
 }
 
 .record-top {
@@ -626,12 +626,12 @@
     align-items: flex-end;
     justify-content: center;
     background: var(--dy-overlay);
-    animation: fade-in var(--dy-motion-fast) var(--dy-motion-ease);
+    animation: fade-in var(--dy-motion-base) var(--dy-motion-ease);
   }
 
   .dy-sheet-backdrop--closing {
     pointer-events: none;
-    animation: fade-out var(--dy-motion-fast) var(--dy-motion-ease) forwards;
+    animation: fade-out var(--dy-motion-fast) ease-in forwards;
   }
 
   /* Casca: largura cheia, canto so em cima, conteudo rola dentro. */
