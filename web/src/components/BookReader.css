@@ -33,7 +33,7 @@
   border-radius: var(--dy-radius-control, 3px);
   background: transparent;
   color: var(--dy-text-muted, #5c625b);
-  font: 500 15px/1 var(--dy-font-sans, sans-serif);
+  font: 500 16px/1 var(--dy-font-sans, sans-serif);
   cursor: pointer;
 }
 
@@ -55,7 +55,7 @@
 .br-head b {
   overflow: hidden;
   color: var(--dy-text, #232622);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   line-height: 1.15;
   text-overflow: ellipsis;
@@ -65,7 +65,7 @@
 .br-head span {
   overflow: hidden;
   color: var(--dy-text-muted, #5c625b);
-  font: 10px var(--dy-font-mono, monospace);
+  font: 11px var(--dy-font-mono, monospace);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -84,7 +84,7 @@
   border-radius: var(--dy-radius-control, 3px);
   background: transparent;
   color: var(--dy-text-muted, #5c625b);
-  font: 500 10px/1 var(--dy-font-sans, sans-serif);
+  font: 500 11px/1 var(--dy-font-sans, sans-serif);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   white-space: nowrap;
@@ -118,7 +118,7 @@
 }
 
 .br-aa {
-  font-size: 13px;
+  font-size: 14px;
   letter-spacing: 0;
   text-transform: none;
 }
@@ -143,7 +143,7 @@
 .br-overline {
   margin: 0 0 8px;
   color: #6b655c;
-  font: 500 8px/1 var(--dy-font-sans, sans-serif);
+  font: 500 9px/1 var(--dy-font-sans, sans-serif);
   letter-spacing: 0.14em;
   text-transform: uppercase;
 }
@@ -244,7 +244,7 @@
 .br-pos {
   overflow: hidden;
   color: #6b655c;
-  font: 10px var(--dy-font-mono, monospace);
+  font: 11px var(--dy-font-mono, monospace);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -252,7 +252,7 @@
 .br-empty {
   padding: 28px;
   color: var(--dy-text-muted, #5c625b);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .br-scrim {
@@ -293,7 +293,7 @@
   height: 36px;
   padding: 0 8px 0 12px;
   color: var(--dy-text-muted, #5c625b);
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
 }
@@ -310,7 +310,7 @@
   margin: 8px 0 2px;
   padding: 0 12px;
   color: var(--dy-text-muted, #5c625b);
-  font: 500 9px/1.2 var(--dy-font-sans, sans-serif);
+  font: 500 10px/1.2 var(--dy-font-sans, sans-serif);
   letter-spacing: 0.12em;
   text-transform: uppercase;
 }
@@ -326,7 +326,7 @@
   border: 0;
   background: transparent;
   color: var(--dy-text, #232622);
-  font-size: 12px;
+  font-size: 13px;
   text-align: left;
   cursor: pointer;
 }
@@ -354,7 +354,7 @@
 .br-toc-page {
   flex: 0 0 auto;
   color: var(--dy-text-muted, #5c625b);
-  font: 10px var(--dy-font-mono, monospace);
+  font: 11px var(--dy-font-mono, monospace);
   font-variant-numeric: tabular-nums;
 }
 
@@ -407,7 +407,7 @@
 .br-mark b {
   overflow: hidden;
   max-width: 100%;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -415,7 +415,7 @@
 
 .br-mark span {
   color: var(--dy-text-muted, #5c625b);
-  font: 10px var(--dy-font-mono, monospace);
+  font: 11px var(--dy-font-mono, monospace);
 }
 
 .br-font {
@@ -442,7 +442,7 @@
 
 .br-size span {
   color: var(--dy-text, #232622);
-  font: 11px var(--dy-font-mono, monospace);
+  font: 12px var(--dy-font-mono, monospace);
 }
 
 .br-font-label {
@@ -450,7 +450,7 @@
   flex-direction: column;
   gap: 4px;
   color: var(--dy-text-muted, #5c625b);
-  font-size: 9.5px;
+  font-size: 10px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
 }
@@ -463,7 +463,7 @@
   border-radius: var(--dy-radius-control, 3px);
   background: var(--dy-surface, #eceee9);
   color: var(--dy-text, #232622);
-  font: 500 12px var(--dy-font-sans, sans-serif);
+  font: 500 13px var(--dy-font-sans, sans-serif);
   letter-spacing: 0;
   text-transform: none;
 }
@@ -471,7 +471,7 @@
 .br-font-preview {
   margin: 10px 0 0;
   color: var(--dy-text, #232622);
-  font-size: 17px;
+  font-size: 18px;
   text-align: center;
 }
 
@@ -518,7 +518,7 @@
   border-radius: var(--dy-radius-control, 3px);
   background: transparent;
   color: var(--dy-text, #232622);
-  font: 500 11px/1 var(--dy-font-sans, sans-serif);
+  font: 500 12px/1 var(--dy-font-sans, sans-serif);
   white-space: nowrap;
   cursor: pointer;
 }
@@ -557,7 +557,7 @@
   border-radius: var(--dy-radius-surface, 7px);
   background: var(--dy-surface-raised, #dadfd7);
   color: var(--dy-text, #232622);
-  font: 11px var(--dy-font-mono, monospace);
+  font: 12px var(--dy-font-mono, monospace);
 }
 
 @media (max-width: 760px) {
@@ -578,7 +578,7 @@
   }
 
   .br-head b {
-    font-size: 11px;
+    font-size: 12px;
   }
 
   .br-head span {
@@ -597,7 +597,7 @@
     height: var(--dy-row-touch);
     min-height: var(--dy-row-touch);
     padding: 0 5px;
-    font-size: 9px;
+    font-size: 10px;
   }
 
   /* Alvo de toque de 44: a caixa e o desenho, nao o icone de 24. */

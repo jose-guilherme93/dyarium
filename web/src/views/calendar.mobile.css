@@ -21,13 +21,13 @@
   }
 
   .calendar-page .calendar-month {
-    font-size: 17px;
+    font-size: 18px;
     font-weight: 600;
     letter-spacing: -0.005em;
   }
 
   .calendar-month span {
-    font-size: 13px;
+    font-size: 14px;
     color: var(--dy-text-muted);
   }
 
@@ -48,7 +48,7 @@
   .calendar-page .calendar-weekdays {
     border-bottom: 0;
     padding-bottom: var(--dy-space-4);
-    font-size: 10px;
+    font-size: 11px;
     letter-spacing: 0.12em;
   }
 
@@ -84,7 +84,7 @@
 
   .calendar-page .calendar-daynum {
     font-family: var(--dy-font-mono);
-    font-size: 12px;
+    font-size: 13px;
     font-variant-numeric: tabular-nums;
   }
 
@@ -119,7 +119,7 @@
   }
 
   .calendar-panel-date {
-    font-size: 17px;
+    font-size: 18px;
     font-weight: 600;
   }
 

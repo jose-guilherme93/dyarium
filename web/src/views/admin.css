@@ -22,13 +22,13 @@
 }
 
 .admin-brand {
-  font-size: 17px;
+  font-size: 18px;
   font-weight: 600;
   color: var(--dy-text);
 }
 
 .admin-label {
-  font-size: 10px;
+  font-size: 11px;
   text-transform: uppercase;
   letter-spacing: 0.12em;
   color: var(--dy-text-muted);
@@ -48,7 +48,7 @@
 
 .admin-gate input {
   font-family: var(--dy-font-mono, ui-monospace, monospace);
-  font-size: 13px;
+  font-size: 14px;
   padding: 6px 10px;
   border: 1px solid var(--dy-line);
   border-radius: var(--dy-radius-control, 6px);
@@ -58,20 +58,20 @@
 
 .admin-loading {
   font-family: var(--dy-font-mono, ui-monospace, monospace);
-  font-size: 13px;
+  font-size: 14px;
   color: var(--dy-text-muted);
   margin: 0;
 }
 
 .admin-error {
-  font-size: 13px;
+  font-size: 14px;
   color: var(--dy-danger);
   margin: 0;
 }
 
 .admin-empty {
   font-family: var(--dy-font-mono, ui-monospace, monospace);
-  font-size: 13px;
+  font-size: 14px;
   color: var(--dy-text-muted);
   margin: 0;
 }
@@ -98,7 +98,7 @@
 }
 
 .admin-num-legend {
-  font-size: 10px;
+  font-size: 11px;
   text-transform: uppercase;
   letter-spacing: 0.08em;
   color: var(--dy-text-muted);
@@ -153,7 +153,7 @@
 
 .admin-chart-label {
   font-family: var(--dy-font-mono, ui-monospace, monospace);
-  font-size: 10px;
+  font-size: 11px;
   color: var(--dy-text-muted);
   line-height: 1;
 }
@@ -161,7 +161,7 @@
 .admin-chart-legend {
   display: flex;
   gap: 16px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--dy-text-muted);
 }
 
@@ -185,7 +185,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 16px 24px;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--dy-text-muted);
 }
 
@@ -210,7 +210,7 @@
 .admin-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .admin-table th,
@@ -222,7 +222,7 @@
 }
 
 .admin-table th {
-  font-size: 10px;
+  font-size: 11px;
   text-transform: uppercase;
   letter-spacing: 0.08em;
   color: var(--dy-text-muted);
@@ -245,7 +245,7 @@
 }
 
 .admin-section-label {
-  font-size: 10px;
+  font-size: 11px;
   text-transform: uppercase;
   letter-spacing: 0.08em;
   color: var(--dy-text-muted);
@@ -264,7 +264,7 @@
 .admin-version-list li {
   display: flex;
   justify-content: space-between;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--dy-text);
 }
 
@@ -292,7 +292,7 @@
 }
 
 .privacy-back {
-  font-size: 13px;
+  font-size: 14px;
   color: var(--dy-text-muted);
   text-decoration: none;
   align-self: flex-start;
@@ -318,7 +318,7 @@
 }
 
 .privacy-label {
-  font-size: 10px;
+  font-size: 11px;
   text-transform: uppercase;
   letter-spacing: 0.08em;
   color: var(--dy-text-muted);
@@ -326,7 +326,7 @@
 }
 
 .privacy-text {
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.45;
   color: var(--dy-text);
   margin: 0;
