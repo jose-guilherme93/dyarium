@@ -204,8 +204,10 @@ a forma resolve sozinha para quem não distingue verde de vermelho.
 
 ### Linha
 
-Web: 40 de altura (56 no telefone), nome 13/600, prévia 12 e data em mono 11, com
-o menu da nota (`⋯`) sempre visível, nunca escondido atrás do hover. Cliente
+Web: 44 de altura (56 no telefone), nome 14/600, prévia 13 e data em mono 12, com
+o menu da nota (`⋯`) sempre visível, nunca escondido atrás do hover. A lista
+monta 40 linhas por vez e carrega mais ao rolar; o acervo inteiro nunca vira DOM
+de uma vez. Cliente
 legado, home: cartão de raio 7, sem marca à esquerda; título 13/600, data 9 mono
 no canto superior direito, primeira linha 12, meta 9 mono e a tag micro no canto
 inferior direito. Card de 8 de respiro, 6 entre cartões. Cliente legado, demais

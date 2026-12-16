@@ -369,6 +369,13 @@ button.ws-chip {
   border-top: 1px solid var(--dy-line);
 }
 
+/* Fim da janela da lista: mais uma pagina de linhas a pedido (ou ao rolar). */
+.ws-more {
+  display: flex;
+  justify-content: center;
+  padding: var(--dy-space-12) 0;
+}
+
 .ws-lrow {
   display: grid;
   grid-template-columns: 8px 14px 8px minmax(0, 1fr) auto auto 36px 22px;

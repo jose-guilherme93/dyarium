@@ -429,4 +429,21 @@ describe("WorkspacePage", () => {
       ),
     );
   });
+
+  it("desenha a lista em paginas, nao o acervo inteiro de uma vez", () => {
+    const muitos = Array.from({ length: 200 }, (_, index) =>
+      entry(
+        `p${index}`,
+        `Pagina ${index}`,
+        new Date(Date.UTC(2026, 0, 1) - index * 86400000).toISOString(),
+      ),
+    );
+    setup({ entries: muitos });
+
+    expect(screen.getAllByRole("button", { name: /^Abrir Pagina/ })).toHaveLength(40);
+
+    fireEvent.click(screen.getByRole("button", { name: "Mais" }));
+
+    expect(screen.getAllByRole("button", { name: /^Abrir Pagina/ })).toHaveLength(80);
+  });
 });
