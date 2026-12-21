@@ -4,18 +4,22 @@ Regras para agentes (humanos ou IA) que trabalham neste repositorio. Leia isto
 antes de qualquer mudanca. Em caso de conflito, estas regras vencem.
 
 O projeto tem tres superficies: o binario Go (`cmd/`, `internal/`), o dashboard
-(`web/`) e o app de captura (`mobile/`). A documentacao de referencia fica em
-`docs/`.
+(`web/`) e o app Android (`shell/`, Capacitor: um WebView que carrega o mesmo
+dashboard). O app Expo em `mobile/` e **legado** e so fica ate o shell atingir
+paridade; nao se constroem funcionalidades novas nele. A documentacao de
+referencia fica em `docs/` e a do shell em `shell/README.md`.
 
 ## Arquitetura de clientes (regra dura)
 
-- **O app (`mobile/`) e o dashboard (`web/`) sao dois clientes independentes do
-  mesmo produto.** Nao existe "servidor" como superficie de usuario: o binario Go
-  e o backend que ambos consomem, mas o usuario pode usar so o app, so o web, ou
-  os dois. Nunca trate o "servidor" como dono da verdade nem como superficie.
-- Cada cliente tem seu proprio banco (SQLite no app, IndexedDB/SQLite no web via
-  sync) e eles **sincronizam quando conectados**. Tudo que um faz, o outro faz:
-  analise local existe nos dois, curadoria de entidades existe nos dois.
+- **O app (`shell/`, Capacitor) e o dashboard (`web/`) rodam o mesmo cliente
+  web.** O shell e um WebView com o bundle local do dashboard (`web/dist`) e a
+  camada nativa minima que o WebView nao cobre (gravacao com tela apagada, share
+  target, notificacoes, auto-update). Nao existe "servidor" como superficie de
+  usuario: o binario Go e o backend que todos consomem. Nunca trate o
+  "servidor" como dono da verdade nem como superficie.
+- Cada instalacao tem seu proprio banco local (IndexedDB/OPFS no web e no
+  shell) e elas **sincronizam quando conectadas** (Google Drive). Tudo que um
+  faz, o outro faz: analise local, curadoria de entidades, preferencias.
 - Uma nota que existe so no app passa a existir no web ao conectar (e vice-versa),
   porque o usuario pode usar um cliente por meses sem abrir o outro.
 - Qualquer funcionalidade nova (memoria de correcoes de entidades, preferencias,
