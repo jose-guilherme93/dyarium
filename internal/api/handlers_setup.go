@@ -31,10 +31,20 @@ func (s *Server) handleSetupClaim(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	token := strings.TrimSpace(body.Token)
-	if err := bootstrap.Claim(s.deps.Config.DataDir, token); err != nil {
+	// A checagem acima e so o caminho rapido: ClaimOnce e quem decide, de forma
+	// atomica, se este pedido ainda pode fechar o setup. Dois pedidos
+	// concorrentes nao podem gravar tokens diferentes (um ficaria trancado fora
+	// no proximo boot).
+	won, err := s.deps.Tokens.ClaimOnce(token, func() error {
+		return bootstrap.Claim(s.deps.Config.DataDir, token)
+	})
+	if err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_token", err.Error())
 		return
 	}
-	s.deps.Tokens.Claim(token)
+	if !won {
+		writeError(w, http.StatusConflict, "already_configured", "a instancia ja foi configurada")
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }

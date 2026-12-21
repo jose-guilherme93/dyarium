@@ -4,6 +4,7 @@ import (
 	"encoding/hex"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 )
 
@@ -90,6 +91,82 @@ func TestClaimPersistsTokenAndClearsSetup(t *testing.T) {
 func TestClaimRejectsShortToken(t *testing.T) {
 	if err := Claim(t.TempDir(), "curto"); err == nil {
 		t.Fatal("Claim deveria recusar token curto")
+	}
+}
+
+func inode(info os.FileInfo) uint64 {
+	stat, ok := info.Sys().(*syscall.Stat_t)
+	if !ok {
+		return 0
+	}
+	return stat.Ino
+}
+
+func TestWriteSecretReplacesTheFileInsteadOfRewritingIt(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, TokenFile)
+
+	if err := writeSecret(path, "primeiro"); err != nil {
+		t.Fatalf("writeSecret: %v", err)
+	}
+	antes, err := os.Stat(path)
+	if err != nil {
+		t.Fatalf("stat: %v", err)
+	}
+	if err := writeSecret(path, "segundo"); err != nil {
+		t.Fatalf("writeSecret: %v", err)
+	}
+	depois, err := os.Stat(path)
+	if err != nil {
+		t.Fatalf("stat: %v", err)
+	}
+
+	// O segredo novo entra por rename: o arquivo e outro. Reescrever no lugar
+	// faria um crash no meio da escrita deixar master.key/token truncado, e o
+	// cofre cifrado ficaria ilegivel no proximo boot.
+	if inode(antes) == inode(depois) {
+		t.Fatal("writeSecret reescreveu o arquivo no lugar; um crash no meio truncaria o segredo")
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read: %v", err)
+	}
+	if string(data) != "segundo\n" {
+		t.Fatalf("conteudo = %q, esperado o valor novo", data)
+	}
+	entradas, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatalf("readdir: %v", err)
+	}
+	if len(entradas) != 1 {
+		t.Fatalf("sobraram arquivos temporarios: %v", entradas)
+	}
+}
+
+func TestWriteSecretKeepsTheOldSecretWhenItCannotWrite(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root ignora permissao de diretorio")
+	}
+	dir := t.TempDir()
+	path := filepath.Join(dir, TokenFile)
+	if err := writeSecret(path, "guardado"); err != nil {
+		t.Fatalf("writeSecret: %v", err)
+	}
+	if err := os.Chmod(dir, 0o500); err != nil {
+		t.Fatalf("chmod: %v", err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+
+	if err := writeSecret(path, "novo"); err == nil {
+		t.Fatal("writeSecret deveria falhar num diretorio sem escrita")
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read: %v", err)
+	}
+	// Falha de escrita nao pode destruir o segredo que ja estava la.
+	if string(data) != "guardado\n" {
+		t.Fatalf("segredo antigo perdido na falha: %q", data)
 	}
 }
 

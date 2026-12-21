@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/joseti/dyarium/internal/config"
@@ -53,6 +54,55 @@ func TestSetupStateIsPublic(t *testing.T) {
 	}
 	if body["required"] != true {
 		t.Fatalf("required = %v, want true", body["required"])
+	}
+}
+
+func TestSetupClaimAcceptsOnlyOne(t *testing.T) {
+	srv, dir := newSetupServer(t)
+	handler := srv.Handler()
+
+	// Duas abas abertas no primeiro acesso (ou um duplo envio) nao podem fechar
+	// o setup duas vezes com tokens diferentes.
+	tokens := []string{"token-primeiro", "token-segundo"}
+	codes := make([]int, len(tokens))
+	var wg sync.WaitGroup
+	for i, token := range tokens {
+		wg.Add(1)
+		go func(i int, token string) {
+			defer wg.Done()
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/setup", strings.NewReader(`{"token":"`+token+`"}`)))
+			codes[i] = rec.Code
+		}(i, token)
+	}
+	wg.Wait()
+
+	ok, conflito := 0, 0
+	for _, code := range codes {
+		switch code {
+		case http.StatusOK:
+			ok++
+		case http.StatusConflict:
+			conflito++
+		}
+	}
+	if ok != 1 || conflito != 1 {
+		t.Fatalf("status = %v, esperado um 200 e um 409", codes)
+	}
+
+	// O token gravado no disco tem que ser o mesmo que a API aceita: se a
+	// memoria e o arquivo divergirem, o usuario e trancado fora no proximo boot.
+	data, err := os.ReadFile(filepath.Join(dir, "token"))
+	if err != nil {
+		t.Fatalf("token nao persistido: %v", err)
+	}
+	stored := strings.TrimSpace(string(data))
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/version", nil)
+	req.Header.Set("Authorization", "Bearer "+stored)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("o token gravado nao abre a API: status = %d", rec.Code)
 	}
 }
 

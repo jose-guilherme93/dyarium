@@ -125,8 +125,43 @@ func readSecret(path string) (string, error) {
 	return strings.TrimSpace(string(data)), nil
 }
 
+// writeSecret grava o segredo de forma atomica: arquivo temporario no mesmo
+// diretorio, fsync e rename. Reescrever no lugar truncava o arquivo antes de
+// escrever, entao um crash (ou corte de energia) no meio da escrita deixava
+// master.key/token pela metade e o cofre cifrado ilegivel no proximo boot.
 func writeSecret(path, value string) error {
-	return os.WriteFile(path, []byte(value+"\n"), 0o600)
+	dir := filepath.Dir(path)
+	tmp, err := os.CreateTemp(dir, filepath.Base(path)+".tmp-*")
+	if err != nil {
+		return err
+	}
+	nome := tmp.Name()
+	descartar := func() { _ = os.Remove(nome) }
+	if _, err := tmp.WriteString(value + "\n"); err != nil {
+		_ = tmp.Close()
+		descartar()
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		descartar()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		descartar()
+		return err
+	}
+	if err := os.Rename(nome, path); err != nil {
+		descartar()
+		return err
+	}
+	// O rename em si tambem precisa chegar ao disco; sem isso um crash depois
+	// do retorno pode deixar o diretorio sem a entrada nova.
+	if d, err := os.Open(dir); err == nil {
+		_ = d.Sync()
+		_ = d.Close()
+	}
+	return nil
 }
 
 func randomHex(n int) (string, error) {

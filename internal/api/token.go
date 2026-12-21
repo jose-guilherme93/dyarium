@@ -31,10 +31,21 @@ func (t *TokenSource) SetupPending() bool {
 	return t.pending
 }
 
-// Claim replaces the token and closes the setup window.
-func (t *TokenSource) Claim(token string) {
+// ClaimOnce persists the operator-chosen token and closes the setup window,
+// exactly once. persist runs while the claim is held; if it fails, the setup
+// stays open and the token in use does not change, so the operator can try
+// again. Two concurrent claims (two tabs, a double submit) cannot both win, and
+// the token kept in memory is always the one persist wrote.
+func (t *TokenSource) ClaimOnce(token string, persist func() error) (bool, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	if !t.pending {
+		return false, nil
+	}
+	if err := persist(); err != nil {
+		return false, err
+	}
 	t.token = token
 	t.pending = false
+	return true, nil
 }
