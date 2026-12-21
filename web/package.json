@@ -20,7 +20,7 @@
     "@capacitor/filesystem": "^8.1.6",
     "@capacitor/haptics": "^8.0.2",
     "@huggingface/transformers": "4.3.2",
-    "@sentry/react": "^11.17.0",
+    "@sentry/react": "^11.28.0",
     "@wllama/wllama": "3.8.1",
     "fflate": "^0.8.3",
     "prosemirror-state": "^1.4.4",
