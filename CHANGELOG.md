@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.28.1](https://github.com/jose-guilherme93/dyarium/compare/v0.28.0...v0.28.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* **web:** uma entrada de configuracoes nas folhas do telefone ([#153](https://github.com/jose-guilherme93/dyarium/issues/153)) ([e9faf6f](https://github.com/jose-guilherme93/dyarium/commit/e9faf6f3f5e57a645e53bb8639b1a74fa15385b8))
+
 ## [0.28.0](https://github.com/jose-guilherme93/dyarium/compare/v0.27.0...v0.28.0) (2026-12-14)
 
 
