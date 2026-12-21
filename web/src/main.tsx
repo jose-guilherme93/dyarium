@@ -7,6 +7,7 @@ import { connectLocal } from "./local/boot";
 import { initTelemetry, reportUnknownRoute } from "./lib/telemetry";
 import { installPreloadRecovery } from "./lib/preload";
 import { trackTextFields } from "./ui/keyboard";
+import { installTapFeedback } from "./ui/tap";
 import { BRAND, iconHref } from "./lib/brand";
 import { isNativeApp } from "./lib/platform";
 import "./index.css";
@@ -16,6 +17,9 @@ import "./ui/motion.css";
 
 // O teclado do aparelho: fechar uma folha devolve o cursor ao campo em edicao.
 trackTextFields();
+
+// Todo botao responde ao toque com a onda que nasce no dedo.
+installTapFeedback();
 
 const rootElement = document.getElementById("root");
 if (!rootElement) {

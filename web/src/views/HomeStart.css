@@ -63,7 +63,7 @@
 }
 
 .hs__stat-label {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 500;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -82,7 +82,7 @@
 }
 
 .hs__stat-value small {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
   color: var(--dy-text-muted);
 }

@@ -155,9 +155,9 @@ body {
   background: var(--color-bg);
   color: var(--color-text);
   font-family: var(--font-sans);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
-  line-height: 1.32;
+  line-height: 1.4;
   font-optical-sizing: auto;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -230,7 +230,7 @@ select {
 }
 .first-run-position {
   margin: 10px 0 0;
-  font-size: 17px;
+  font-size: 18px;
   font-weight: 450;
   line-height: 1.5;
   max-width: 33ch;
@@ -240,7 +240,7 @@ select {
   display: block;
   margin-top: 6px;
   text-align: center;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 450;
   letter-spacing: 0;
   color: var(--ink-soft);
@@ -248,7 +248,7 @@ select {
 
 .first-run-hint {
   margin: 8px 0 0;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.4;
   color: var(--ink-soft);
 }
@@ -272,7 +272,7 @@ select {
   padding: 12px 14px 13px;
 }
 .first-run-plabel {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.04em;
   color: var(--ink-soft);
@@ -283,7 +283,7 @@ select {
 }
 .first-run-mono {
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 400;
   opacity: 0.85;
 }
@@ -306,20 +306,20 @@ select {
   justify-content: center;
 }
 .first-run-note-name {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   letter-spacing: -0.005em;
 }
 .first-run-note-dur {
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--ink-soft);
   margin-left: 2px;
 }
 .first-run-note-when {
   margin-left: auto;
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--ink-soft);
 }
 .first-run-wave-row {
@@ -346,7 +346,7 @@ select {
 .first-run-wave-time {
   flex: none;
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 11px;
   color: var(--ink-soft);
   letter-spacing: -0.01em;
 }
@@ -358,13 +358,13 @@ select {
 }
 .first-run-trill time {
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--ink-soft);
   padding-top: 1px;
 }
 .first-run-trill p {
   margin: 0;
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 1.45;
 }
 .first-run-ent {
@@ -403,7 +403,7 @@ select {
   border-top: 1px solid color-mix(in srgb, var(--line) 65%, transparent);
 }
 .first-run-alabel {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--ink-soft);
 }
 .first-run-chips {
@@ -419,14 +419,14 @@ select {
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   background: var(--paper-2);
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 1.5;
   white-space: nowrap;
 }
 .first-run-chip b {
   font-family: var(--font-mono);
   font-weight: 500;
-  font-size: 10px;
+  font-size: 11px;
   color: var(--ink-soft);
 }
 .first-run-more {
@@ -455,7 +455,7 @@ select {
 }
 .first-run-num {
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--ink-soft);
 }
 
@@ -483,7 +483,7 @@ select {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 10px;
+  font-size: 11px;
   color: var(--ink-soft);
 }
 .first-run-dot {
@@ -526,7 +526,7 @@ select {
   gap: 10px;
   border-radius: var(--radius);
   border: 1px solid transparent;
-  font-size: 14.5px;
+  font-size: 15px;
   font-weight: 550;
   letter-spacing: -0.005em;
   transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
@@ -567,7 +567,7 @@ select {
 }
 .first-run-soon {
   flex: none;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--ink-soft);
   border: 1px solid var(--line);
   border-radius: var(--dy-radius-control);
@@ -579,7 +579,7 @@ select {
   align-items: center;
   gap: 12px;
   margin: 22px 0 14px;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--ink-soft);
 }
 .first-run-rule::before,
@@ -592,13 +592,13 @@ select {
 
 .first-run-error {
   margin: 10px 0 0;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.55;
   color: var(--danger);
 }
 
 .first-run-linkbtn {
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--ink-soft);
   padding: 0;
   text-decoration: none;
@@ -628,7 +628,7 @@ select {
 .first-run-own {
   display: inline-block;
   margin-top: 26px;
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 .first-run-thinking {
@@ -636,7 +636,7 @@ select {
   align-items: center;
   gap: 10px;
   min-height: 44px;
-  font-size: 13.5px;
+  font-size: 14px;
   color: var(--ink-soft);
 }
 .first-run-spinner {
@@ -666,7 +666,7 @@ select {
 }
 .first-run-path {
   font-family: var(--font-mono);
-  font-size: 13px;
+  font-size: 14px;
   letter-spacing: -0.01em;
 }
 .first-run-state {
@@ -674,7 +674,7 @@ select {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--ok);
   white-space: nowrap;
 }
@@ -738,5 +738,5 @@ select {
 }
 
 .first-run-legal .first-run-linkbtn {
-  font-size: 11.5px;
+  font-size: 12px;
 }

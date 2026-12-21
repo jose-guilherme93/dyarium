@@ -92,7 +92,7 @@
   border-radius: var(--dy-chip-radius);
   background: transparent;
   color: var(--dy-text-muted);
-  font: 500 10.5px/1 var(--dy-font-sans);
+  font: 500 11px/1 var(--dy-font-sans);
   display: inline-flex;
   align-items: center;
   gap: var(--dy-space-4);
@@ -127,7 +127,7 @@ button.ws-chip {
 
 .ws-chip--row {
   height: var(--dy-chip-small);
-  font-size: 10px;
+  font-size: 11px;
   padding: 0 var(--dy-space-6);
 }
 
@@ -137,7 +137,7 @@ button.ws-chip {
   height: 28px;
   padding: 0 10px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .ws-viewbar {
@@ -166,7 +166,7 @@ button.ws-chip {
   border-radius: 5px;
   background: transparent;
   color: var(--dy-text-muted);
-  font-size: 11px;
+  font-size: 12px;
   cursor: pointer;
 }
 
@@ -198,7 +198,7 @@ button.ws-chip {
   border-radius: var(--dy-radius-control);
   background: transparent;
   color: var(--dy-text);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .ws-search-field:focus {
@@ -218,7 +218,7 @@ button.ws-chip {
   border-radius: var(--dy-radius-control);
   background: transparent;
   color: var(--dy-text);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
@@ -286,7 +286,7 @@ button.ws-chip {
   justify-content: space-between;
   padding: 2px 4px var(--dy-space-6);
   color: var(--dy-text-muted);
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
 }
@@ -295,7 +295,7 @@ button.ws-chip {
   border: 0;
   background: transparent;
   color: var(--dy-text-muted);
-  font-size: 10px;
+  font-size: 11px;
   cursor: pointer;
 }
 
@@ -324,7 +324,7 @@ button.ws-chip {
   border-radius: var(--dy-radius-control);
   background: transparent;
   color: var(--dy-text);
-  font-size: 11px;
+  font-size: 12px;
   text-align: left;
   cursor: pointer;
 }
@@ -351,7 +351,7 @@ button.ws-chip {
   border: 1px solid var(--dy-line);
   border-radius: var(--dy-radius-control);
   background: var(--dy-primary-soft);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .ws-selbar b {
@@ -367,6 +367,13 @@ button.ws-chip {
 .ws-list {
   margin-top: 12px;
   border-top: 1px solid var(--dy-line);
+}
+
+/* Fim da janela da lista: mais uma pagina de linhas a pedido (ou ao rolar). */
+.ws-more {
+  display: flex;
+  justify-content: center;
+  padding: var(--dy-space-12) 0;
 }
 
 .ws-lrow {
@@ -489,7 +496,7 @@ button.ws-chip {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-weight: 600;
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .ws-row-preview {
@@ -499,7 +506,7 @@ button.ws-chip {
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--dy-text-muted);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 /* Sem preview (nota vazia), o chip do caderno segue encostado a direita. */
@@ -517,7 +524,7 @@ button.ws-chip {
 .ws-row-tags .ws-chip {
   height: var(--dy-chip-small);
   padding: 0 var(--dy-space-6);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .ws-row-date {
@@ -534,7 +541,7 @@ button.ws-chip {
 .ws-mono {
   font-family: var(--dy-font-mono);
   font-variant-numeric: tabular-nums;
-  font-size: 10.5px;
+  font-size: 11px;
 }
 
 .ws-row-more {
@@ -595,7 +602,7 @@ button.ws-chip {
   border-bottom: 1px solid var(--dy-line);
   background: var(--dy-surface-alt);
   color: var(--dy-text-muted);
-  font: 500 9.5px/1 var(--dy-font-sans);
+  font: 500 10px/1 var(--dy-font-sans);
   letter-spacing: 0.1em;
   text-transform: uppercase;
   text-align: left;
@@ -616,7 +623,7 @@ button.ws-chip {
   height: 36px;
   padding: 0 10px;
   border-bottom: 1px solid var(--dy-line);
-  font-size: 12px;
+  font-size: 13px;
   white-space: nowrap;
 }
 
@@ -641,7 +648,7 @@ button.ws-chip {
   text-overflow: ellipsis;
   vertical-align: bottom;
   font-weight: 600;
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 .ws-tablewrap td .ws-mark {
@@ -651,7 +658,7 @@ button.ws-chip {
 
 .ws-tablewrap .ws-num {
   font-family: var(--dy-font-mono);
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--dy-text-muted);
   text-align: right;
 }
@@ -684,7 +691,7 @@ button.ws-chip {
 
 .ws-col-head h4 {
   margin: 0;
-  font: 500 10px/1 var(--dy-font-sans);
+  font: 500 11px/1 var(--dy-font-sans);
   letter-spacing: 0.12em;
   text-transform: uppercase;
 }
@@ -711,7 +718,7 @@ button.ws-chip {
 }
 
 .ws-card-title {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   line-height: 1.3;
 }
@@ -722,7 +729,7 @@ button.ws-chip {
   justify-content: space-between;
   gap: var(--dy-space-4);
   color: var(--dy-text-muted);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .ws-calwrap {
@@ -750,7 +757,7 @@ button.ws-chip {
   place-items: center;
   background: var(--dy-surface-alt);
   color: var(--dy-text-muted);
-  font-size: 9.5px;
+  font-size: 10px;
   letter-spacing: 0.1em;
   text-transform: uppercase;
 }
@@ -765,7 +772,7 @@ button.ws-chip {
   background: var(--dy-surface);
   color: var(--dy-text);
   text-align: left;
-  font: 10px var(--dy-font-mono);
+  font: 11px var(--dy-font-mono);
   cursor: pointer;
 }
 
@@ -812,14 +819,14 @@ button.ws-chip {
 
 .ws-month {
   margin: 0 0 var(--dy-space-6);
-  font: 600 15px/1.2 var(--dy-font-sans);
+  font: 600 16px/1.2 var(--dy-font-sans);
   letter-spacing: -0.005em;
 }
 
 .ws-daylabel {
   margin: 0 0 var(--dy-space-6);
   color: var(--dy-text-muted);
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
 }
@@ -830,7 +837,7 @@ button.ws-chip {
   gap: var(--dy-space-6);
   height: 34px;
   border-bottom: 1px solid var(--dy-line);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .ws-dnote-title {
@@ -908,7 +915,7 @@ button.ws-chip {
   }
 
   .ws-row-date {
-    font-size: 10px;
+    font-size: 11px;
   }
 }
 
@@ -921,7 +928,7 @@ button.ws-chip {
   align-items: center;
   gap: var(--dy-space-4);
   color: var(--dy-text-muted);
-  font-size: 12px;
+  font-size: 13px;
   white-space: nowrap;
   overflow: hidden;
 }
@@ -940,7 +947,7 @@ button.ws-chip {
   border-radius: var(--dy-radius-control);
   background: transparent;
   color: var(--dy-text-muted);
-  font-size: 12px;
+  font-size: 13px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -961,7 +968,7 @@ button.ws-chip {
   white-space: nowrap;
   color: var(--dy-text);
   font-weight: 600;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .ws-crumb-sep {
@@ -977,7 +984,7 @@ button.ws-chip {
   flex-direction: column;
   gap: var(--dy-space-6);
   color: var(--dy-text-muted);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .ws-help-list kbd {
@@ -987,7 +994,7 @@ button.ws-chip {
   padding: 1px 4px;
   border: 1px solid var(--dy-line);
   border-radius: var(--dy-radius-control);
-  font: 10px var(--dy-font-mono);
+  font: 11px var(--dy-font-mono);
   text-align: center;
 }
 

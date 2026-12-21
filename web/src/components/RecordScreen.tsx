@@ -8,6 +8,14 @@ import {
 } from "../local/deviceTranscribe";
 import DyariumRecorder from "../native/recorder";
 import { formatDuration } from "../lib/format";
+import {
+  RECORDING_QUALITIES,
+  readRecordingQuality,
+  recordingOptions,
+  writeRecordingQuality,
+  type RecordingQuality,
+  type RecordingQualityId,
+} from "../lib/recordingQuality";
 import { Icon } from "../ui";
 import { useToast } from "./Toasts";
 
@@ -40,6 +48,16 @@ export function RecordScreen({ entryId, onDone, onClose }: RecordScreenProps) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [stamp, setStamp] = useState(() => new Date());
+  const [quality, setQuality] = useState<RecordingQuality>(readRecordingQuality);
+  const [qualityOpen, setQualityOpen] = useState(false);
+
+  const chooseQuality = (id: RecordingQualityId) => {
+    const next = RECORDING_QUALITIES.find((item) => item.id === id);
+    if (!next) return;
+    writeRecordingQuality(id);
+    setQuality(next);
+    setQualityOpen(false);
+  };
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const levels = useRef<number[]>([]);
@@ -155,7 +173,7 @@ export function RecordScreen({ entryId, onDone, onClose }: RecordScreenProps) {
     setError("");
     try {
       if (native) {
-        await DyariumRecorder.start();
+        await DyariumRecorder.start(recordingOptions(quality));
         await DyariumRecorder.addListener("level", (e: { level: number; elapsedMs: number }) => {
           if (!paused) pushLevel(e.level);
           setElapsed(e.elapsedMs);
@@ -163,7 +181,12 @@ export function RecordScreen({ entryId, onDone, onClose }: RecordScreenProps) {
         });
         await DyariumRecorder.startMeter();
       } else {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            sampleRate: quality.sampleRate,
+            channelCount: quality.channels,
+          },
+        });
         streamRef.current = stream;
         const ctx = new AudioContext();
         const src = ctx.createMediaStreamSource(stream);
@@ -172,7 +195,7 @@ export function RecordScreen({ entryId, onDone, onClose }: RecordScreenProps) {
         src.connect(an);
         analyserRef.current = an;
         chunks.current = [];
-        const rec = new MediaRecorder(stream);
+        const rec = new MediaRecorder(stream, { audioBitsPerSecond: quality.bitrate });
         rec.ondataavailable = (ev) => {
           if (ev.data.size > 0) chunks.current.push(ev.data);
         };
@@ -300,6 +323,16 @@ export function RecordScreen({ entryId, onDone, onClose }: RecordScreenProps) {
         </button>
         <span className="record-label">{entryId ? "Gravando na nota" : "Nova gravação"}</span>
         <span className="record-top-spacer" />
+        <button
+          type="button"
+          className="record-quality"
+          onClick={() => setQualityOpen(true)}
+          aria-haspopup="dialog"
+          aria-label="Qualidade do áudio"
+        >
+          <Icon name="sort" size={16} />
+          <span>{quality.label}</span>
+        </button>
       </div>
 
       <div className="record-center">
@@ -331,6 +364,42 @@ export function RecordScreen({ entryId, onDone, onClose }: RecordScreenProps) {
           <Icon name="stop" size={24} />
         </button>
       </div>
+
+      {qualityOpen ? (
+        <div
+          className="record-menu-backdrop"
+          role="presentation"
+          onPointerDown={(event) => {
+            if (event.target === event.currentTarget) setQualityOpen(false);
+          }}
+        >
+          <div
+            className="record-menu"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Qualidade do áudio"
+          >
+            <div className="record-menu-handle" aria-hidden="true" />
+            <div className="record-menu-head">
+              <span className="record-menu-title dy-title">Qualidade do áudio</span>
+            </div>
+            {RECORDING_QUALITIES.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                role="radio"
+                aria-checked={item.id === quality.id}
+                className="record-menu-row"
+                onClick={() => chooseQuality(item.id)}
+              >
+                <span className="record-menu-label dy-body">{item.label}</span>
+                <span className="record-menu-detail dy-mono">{item.detail}</span>
+                {item.id === quality.id ? <Icon name="check" size={14} /> : null}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

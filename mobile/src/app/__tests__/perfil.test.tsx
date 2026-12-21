@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
 
-import { designColors, designFont, designRow } from '@/theme/design';
+import { designColors, designFont, designRow, designType } from '@/theme/design';
 
 import PerfilScreen from '../perfil';
 
@@ -109,7 +109,7 @@ describe('tela de perfil, identidade', () => {
       fontSize: number;
     };
     expect(email.fontFamily).toBe(designFont.monoStack);
-    expect(email.fontSize).toBe(11.5);
+    expect(email.fontSize).toBe(designType.mono.size);
 
     expect(screen.queryByText('Sessão vencida')).toBeNull();
     expect(screen.queryByText('Não conectado')).toBeNull();

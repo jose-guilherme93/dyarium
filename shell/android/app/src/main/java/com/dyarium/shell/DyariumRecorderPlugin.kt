@@ -59,6 +59,13 @@ class DyariumRecorderPlugin : Plugin() {
         val intent = Intent(ctx, RecordingService::class.java)
         intent.action = RecordingService.ACTION_START
         intent.putExtra(RecordingService.EXTRA_FILE, file.absolutePath)
+        // Qualidade escolhida no web: taxa, canais e captura crua quando pedida.
+        intent.putExtra(RecordingService.EXTRA_RATE, call.getInt("sampleRate", RecordingService.DEFAULT_RATE))
+        intent.putExtra(RecordingService.EXTRA_CHANNELS, call.getInt("channels", 1))
+        intent.putExtra(
+            RecordingService.EXTRA_UNPROCESSED,
+            call.getString("source") == "unprocessed",
+        )
         try {
             ctx.startForegroundService(intent)
         } catch (e: Exception) {
@@ -106,7 +113,8 @@ class DyariumRecorderPlugin : Plugin() {
                 ret.put("path", rel)
                 ret.put("size", file.length())
                 ret.put("durationMs", RecordingService.elapsedMs())
-                ret.put("sampleRate", RecordingService.SAMPLE_RATE)
+                ret.put("sampleRate", RecordingService.activeSampleRate)
+                ret.put("channels", RecordingService.activeChannels)
             } else {
                 ret.put("path", "")
                 ret.put("size", 0)

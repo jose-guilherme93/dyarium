@@ -48,12 +48,12 @@ Schibsted Grotesk em tudo, exceto leitura longa.
 | Papel | Tamanho / peso | Onde |
 |---|---|---|
 | saudação | 48 / 600, entrelinha 1.05 | só no início do web |
-| display | 21 / 600 | título de tela, título de livro |
-| título | 17 / 600 | nome de nota aberta, cabeçalho de seção |
-| corpo | 13 / 500 | texto de nota, rótulo de lista |
-| rótulo | 10 / 500, caixa alta, 0.12em | cabeçalho de coluna, chip, botão |
-| mono | 11.5 / 500, tabular | data, hora, duração, contagem |
-| leitura | 15 / 400 serifada, entrelinha 1.45, medida 44ch | corpo de livro e leitura longa |
+| display | 22 / 600 | título de tela, título de livro |
+| título | 18 / 600 | nome de nota aberta, cabeçalho de seção |
+| corpo | 14 / 500 | texto de nota, rótulo de lista |
+| rótulo | 10.5 / 500, caixa alta, 0.1em | cabeçalho de coluna, chip, botão |
+| mono | 12 / 500, tabular | data, hora, duração, contagem |
+| leitura | 16 / 400 serifada, entrelinha 1.5, medida 44ch | corpo de livro e leitura longa |
 
 Peso 700 não existe. Só a saudação (48) e o relógio (40) passam de 21, e a
 saudação nunca aparece no telefone: o telefone abre em Recentes.
@@ -76,23 +76,23 @@ enviando, enviada, falhou. A marca de forma continua valendo; o rótulo é curto
 
 ## Forma e densidade
 
-- Raio 6 em controle, 7 em superfície e cartão. Toda peça tem hairline de 1px.
+- Raio 8 em controle, 10 em superfície e cartão. Toda peça tem hairline de 1px.
 - Chip de tag e de estado é a exceção circular da casa: raio 999 e altura
   18–20. Também são circulares, por função, o disco de gravação e o FAB.
 - A elevação vem de degrau tonal (`surface` → `surface-alt` → `surface-raised`),
   nunca de sombra difusa.
 - Foco é contorno de 1px com offset de 2px.
 - Grade de espaço 2/4/6/8/12/16/24/32.
-- Web no desktop trabalha com linha densa de 26 e alvo de ponteiro de 26; a linha
-  da lista é 40, com nome 13/600, prévia 12 e data mono 11.
+- Web no desktop trabalha com linha densa de 28 e alvo de ponteiro de 28; a linha
+  da lista é 44, com nome 14/600, prévia 13 e data mono 12.
 - No telefone a densidade é outra: linha da lista 56, densa 42, chip 30 e leitura
   17, escritos em `web/src/ui/mobile.css`. Esses valores são a densidade do
   telefone, não do desktop.
 - O cliente legado (`mobile/`) trabalha com linha de toque de 44; o desenho do
   ícone continua 14 ou 16.
 
-Medidas de layout (px, salvo indicação): página 420, medida 58ch, gutter 24,
-sidebar 292, barra do app 44, barra de edição 38, painel 340, aba 26 (44 no
+Medidas de layout (px, salvo indicação): página 420, medida 58ch, gutter 28,
+sidebar 304, barra do app 46, barra de edição 40, painel 340, aba 28 (44 no
 telefone), página dupla de livro 520, telefone 324. O trilho de 34 é permanente
 no desktop; em 900 px ou menos ele sai de cena e a sidebar vira gaveta.
 
@@ -108,7 +108,8 @@ no desktop; em 900 px ou menos ele sai de cena e a sidebar vira gaveta.
 | aviso | 60 | toast e aviso de fila |
 | dica | 70 | tooltip |
 
-Movimento só para estado: 120ms no curto e 200ms no painel e no base, curva
+Movimento só para estado: 120ms no curto, 200ms no painel e no base e 280ms na
+troca de tela, curva
 `cubic-bezier(0.2, 0, 0, 1)`. Hover sobe um degrau tonal, clareia a borda e o
 item acende; o clique encolhe para 0.97; cartões e botões sobem 1px. A ficha
 desliza e some dentro do espaço reservado, o medidor de compreensão cresce até o
@@ -118,11 +119,14 @@ atrase a leitura. Aviso fica 6s na tela e nunca cobre ação.
 
 ## Navegação
 
-Abrir uma tela empurra a atual para a esquerda e a nova entra da direita; voltar
-faz o caminho inverso, como no WhatsApp. A View Transitions API anima só o corpo
-da tela (`.workspace-stack`); barra superior, abas e dock ficam parados. A troca
-é de 240 ms, curva `cubic-bezier(0.2, 0, 0, 1)`, e sem a API (ou com
-`prefers-reduced-motion`) a tela troca direto. O helper é `web/src/ui/navigate.ts`
+No telefone, abrir uma tela empurra a atual para a esquerda e a nova entra da
+direita; voltar faz o caminho inverso, como no WhatsApp. A View Transitions API
+anima só o corpo da tela (`.workspace-stack`); barra superior, abas e dock ficam
+parados. A troca é de 280 ms com paralaxe de 30% na tela que sai, curva
+`cubic-bezier(0.22, 0.61, 0.36, 1)`; sem a API, entra um deslocamento curto de
+12% com fade, e com `prefers-reduced-motion` a tela troca direto. No desktop não
+há deslize: a troca é um fade curto, porque empurrar a página de lado numa
+janela larga parece defeito. O helper é `web/src/ui/navigate.ts`
 e a direção vem do gesto: abrir nota, capítulo ou visão é `forward`; recentes,
 caderno, tag e voltar é `back`. As abas do rodapé usam `forward` ao entrar numa
 visão (a nova tela vem da direita) e `back` ao voltar para Recentes; a troca de
@@ -200,8 +204,10 @@ a forma resolve sozinha para quem não distingue verde de vermelho.
 
 ### Linha
 
-Web: 40 de altura (56 no telefone), nome 13/600, prévia 12 e data em mono 11, com
-o menu da nota (`⋯`) sempre visível, nunca escondido atrás do hover. Cliente
+Web: 44 de altura (56 no telefone), nome 14/600, prévia 13 e data em mono 12, com
+o menu da nota (`⋯`) sempre visível, nunca escondido atrás do hover. A lista
+monta 40 linhas por vez e carrega mais ao rolar; o acervo inteiro nunca vira DOM
+de uma vez. Cliente
 legado, home: cartão de raio 7, sem marca à esquerda; título 13/600, data 9 mono
 no canto superior direito, primeira linha 12, meta 9 mono e a tag micro no canto
 inferior direito. Card de 8 de respiro, 6 entre cartões. Cliente legado, demais

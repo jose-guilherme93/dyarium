@@ -129,7 +129,7 @@
   }
   .dy-select-meta {
     color: var(--dy-text-muted);
-    font-size: 12px;
+    font-size: 13px;
   }
 
   .dy-select-sheet .dy-select-options {
@@ -141,7 +141,7 @@
     margin: 0;
     padding: var(--dy-space-4) var(--dy-space-16) var(--dy-space-8);
     color: var(--dy-text-muted);
-    font-size: 12px;
+    font-size: 13px;
   }
   .dy-select-option {
     position: relative;
@@ -154,7 +154,7 @@
     background: none;
     color: var(--dy-text);
     font: inherit;
-    font-size: 15px;
+    font-size: 16px;
     text-align: left;
   }
   .dy-select-option > span:first-child {
@@ -165,7 +165,7 @@
   }
   .dy-select-option-meta {
     color: var(--dy-text-muted);
-    font-size: 12px;
+    font-size: 13px;
   }
   .dy-select-option[aria-checked="true"] {
     background: var(--dy-surface-raised);
@@ -200,7 +200,7 @@
   .entity-chip,
   .pjx-chip {
     min-height: 30px;
-    font-size: 13px;
+    font-size: 14px;
     padding-top: 5px;
     padding-bottom: 5px;
   }
@@ -209,7 +209,7 @@
   .context-menu-item,
   .menu-item {
     min-height: 46px;
-    font-size: 15px;
+    font-size: 16px;
   }
 
   /* Barra do celular: respeita a area de status e da respiro. */
@@ -234,7 +234,7 @@
   .tab,
   [role="tab"] {
     min-height: var(--dy-row-touch);
-    font-size: 14px;
+    font-size: 15px;
   }
   .ws-seg-btn {
     padding: 0 12px;
@@ -243,7 +243,7 @@
   /* Pill/chip de contagem e filtro (qualquer classe com "chip"). */
   [class*="chip"] {
     min-height: 28px;
-    font-size: 13px;
+    font-size: 14px;
   }
 
   /* Abas de nota no topo: alvo de toque. */
@@ -294,7 +294,7 @@
   .ws-row-title {
     display: block;
     max-width: 100%;
-    font-size: 15px;
+    font-size: 16px;
     line-height: 1.25;
   }
   .ws-row-preview {
@@ -304,7 +304,7 @@
     white-space: normal;
     overflow: hidden;
     margin-top: 2px;
-    font-size: 13px;
+    font-size: 14px;
     line-height: 1.3;
   }
   /* Data e tags ja aparecem dentro do cartao (hora ao lado do titulo, tags no
@@ -335,7 +335,7 @@
     padding-bottom: calc(var(--space) * 6 + var(--dy-safe-bottom));
   }
   .modal-card--closing {
-    animation: sheet-out 160ms cubic-bezier(0.4, 0, 1, 1) forwards;
+    animation: sheet-out var(--dy-motion-base) ease-in forwards;
   }
 }
 
@@ -381,7 +381,7 @@
     gap: 2px;
     min-height: 58px;
     padding: 8px 4px;
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 500;
     color: var(--color-muted);
     border: 0;
@@ -443,7 +443,7 @@
   .notification-pct {
     margin-left: var(--dy-space-6);
     font-family: var(--dy-font-mono);
-    font-size: 11px;
+    font-size: 12px;
     color: var(--dy-primary);
   }
 
@@ -479,13 +479,13 @@
   .modal-card,
   .conflict-sheet,
   .chapter-sheet {
-    animation: sheet-in 220ms var(--dy-motion-ease);
+    animation: sheet-in var(--dy-motion-base) var(--dy-motion-ease);
   }
 
   /* A lista entra de uma vez: a escada de atraso por linha fazia a tela
      parecer travada antes de comecar a animar. */
   .ws-lrow {
-    animation: dy-rise 160ms var(--dy-motion-ease) both;
+    animation: dy-rise var(--dy-motion-fast) var(--dy-motion-ease) both;
   }
 }
 
@@ -503,7 +503,7 @@
   color: var(--color-text);
   padding: calc(var(--dy-safe-top) + 8px) var(--dy-safe-right)
     calc(var(--dy-safe-bottom) + 8px) var(--dy-safe-left);
-  animation: sheet-in 220ms var(--dy-motion-ease);
+  animation: sheet-in var(--dy-motion-base) var(--dy-motion-ease);
 }
 
 .record-top {
@@ -526,11 +526,110 @@
 
 .record-label {
   color: var(--color-muted);
-  font-size: 14px;
+  font-size: 15px;
 }
 
 .record-top-spacer {
   flex: 1;
+}
+
+/* Qualidade da gravacao: um chip discreto no topo, aberto em folha. */
+.record-quality {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--dy-space-6);
+  height: var(--dy-control-lg);
+  padding: 0 var(--dy-control-pad-md);
+  border: 1px solid var(--color-border);
+  border-radius: var(--dy-radius-control);
+  background: transparent;
+  color: var(--color-text);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.record-quality:active {
+  background: var(--color-surface-2);
+}
+
+/* Menu da qualidade: folha acima da tela de gravacao (que e camada de dialogo),
+   com as mesmas pecas do sistema mas sem depender do layout de telefone. */
+.record-menu-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: var(--dy-overlay);
+  animation: fade-in var(--dy-motion-base) var(--dy-motion-ease);
+}
+
+.record-menu {
+  width: 100%;
+  max-width: 560px;
+  max-height: 80vh;
+  overflow-y: auto;
+  padding: 6px 0 calc(var(--dy-safe-bottom) + 8px);
+  background: var(--dy-surface);
+  border-top: 1px solid var(--dy-line);
+  border-radius: var(--dy-radius-surface) var(--dy-radius-surface) 0 0;
+  color: var(--dy-text);
+  animation: sheet-in var(--dy-motion-base) var(--dy-motion-ease);
+}
+
+.record-menu-handle {
+  width: 26px;
+  height: 2px;
+  margin: 4px auto 6px;
+  border-radius: 1px;
+  background: var(--dy-line);
+}
+
+.record-menu-head {
+  padding: 4px 16px 8px;
+}
+
+.record-menu-row {
+  display: flex;
+  align-items: center;
+  gap: var(--dy-space-8);
+  width: 100%;
+  min-height: var(--dy-row-touch);
+  padding: 0 16px;
+  border: 0;
+  background: none;
+  color: var(--dy-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.record-menu-row:active {
+  background: var(--dy-surface-alt);
+}
+
+.record-menu-row[aria-checked="true"] {
+  color: var(--dy-primary);
+}
+
+.record-menu-label {
+  flex: 1;
+}
+
+.record-menu-detail {
+  color: var(--dy-text-muted);
+}
+
+.record-menu-row[aria-checked="true"] .record-menu-detail {
+  color: inherit;
+  opacity: 0.8;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .record-menu-backdrop,
+  .record-menu {
+    animation: none;
+  }
 }
 
 .record-center {
@@ -554,7 +653,7 @@
 
 .record-date {
   font-family: var(--dy-font-mono);
-  font-size: 12px;
+  font-size: 13px;
   color: var(--color-muted);
 }
 
@@ -566,7 +665,7 @@
 
 .record-error {
   color: var(--color-danger);
-  font-size: 13px;
+  font-size: 14px;
   text-align: center;
 }
 
@@ -626,12 +725,12 @@
     align-items: flex-end;
     justify-content: center;
     background: var(--dy-overlay);
-    animation: fade-in var(--dy-motion-fast) var(--dy-motion-ease);
+    animation: fade-in var(--dy-motion-base) var(--dy-motion-ease);
   }
 
   .dy-sheet-backdrop--closing {
     pointer-events: none;
-    animation: fade-out var(--dy-motion-fast) var(--dy-motion-ease) forwards;
+    animation: fade-out var(--dy-motion-fast) ease-in forwards;
   }
 
   /* Casca: largura cheia, canto so em cima, conteudo rola dentro. */
@@ -707,7 +806,7 @@
   }
   .dy-sheet-backdrop .ws-tagpop .ws-tag {
     min-height: var(--dy-row-touch);
-    font-size: 15px;
+    font-size: 16px;
   }
 
   .dy-sheet-backdrop .dy-sheet.map-icon-popover {
@@ -755,13 +854,13 @@
   .dy-sheet-backdrop .context-menu-item {
     min-height: var(--dy-row-touch);
     padding: var(--dy-space-12) var(--dy-space-16);
-    font-size: 15px;
+    font-size: 16px;
   }
 
   /* --- sugestoes de tag: lista que acompanha o campo, sem tirar o foco --- */
   .dy-sheet-backdrop .tag-suggest li button {
     min-height: var(--dy-row-touch);
-    font-size: 15px;
+    font-size: 16px;
   }
 
   /* --- seletor de cadernos: topo, linhas e rodape fixo --- */
@@ -788,7 +887,7 @@
   .dy-sheet-backdrop .notebook-submenu button {
     min-height: var(--dy-row-touch);
     padding: 0 var(--dy-space-16);
-    font-size: 15px;
+    font-size: 16px;
   }
 
   /* --- seletor de emoji --- */
@@ -811,7 +910,7 @@
     height: auto;
     min-height: var(--dy-row-touch);
     padding: 0 var(--dy-space-16);
-    font-size: 15px;
+    font-size: 16px;
   }
 
   /* Toque: a linha acende no dedo (o encolhimento do botao vem de motion.css). */
@@ -876,7 +975,7 @@
   .dy-sheet-backdrop .dy-sheet > .transcript-menu .transcript-menu-item {
     min-height: var(--dy-row-touch);
     padding: var(--dy-space-12) var(--dy-space-16);
-    font-size: 15px;
+    font-size: 16px;
   }
 
   .dy-sheet-backdrop .dy-sheet > .transcript-menu .transcript-menu-sep {
@@ -952,7 +1051,7 @@
     padding: 0 var(--dy-space-6) 0 0;
     border-radius: var(--dy-radius-control);
     color: var(--dy-text);
-    font-size: 17px;
+    font-size: 18px;
     font-weight: 600;
     letter-spacing: -0.005em;
     text-align: left;
@@ -971,7 +1070,7 @@
 
   .mbar-count {
     font-family: var(--dy-font-mono);
-    font-size: 11.5px;
+    font-size: 12px;
     font-variant-numeric: tabular-nums;
     color: var(--dy-text-muted);
   }
@@ -998,7 +1097,7 @@
   .mbar-title {
     flex: 1;
     min-width: 0;
-    font-size: 17px;
+    font-size: 18px;
     font-weight: 600;
     letter-spacing: -0.005em;
     overflow: hidden;
@@ -1036,7 +1135,7 @@
     border-radius: 999px;
     background: var(--dy-surface-raised);
     color: var(--dy-text);
-    font-size: 12px;
+    font-size: 13px;
     font-weight: 600;
   }
 
@@ -1102,13 +1201,13 @@
   }
 
   .m-sheet-title {
-    font-size: 17px;
+    font-size: 18px;
     font-weight: 600;
   }
 
   .m-sheet-sub {
     font-family: var(--dy-font-mono);
-    font-size: 11.5px;
+    font-size: 12px;
     color: var(--dy-text-muted);
   }
 
@@ -1117,12 +1216,12 @@
     min-height: var(--dy-row-touch);
     padding: 0 var(--dy-space-4);
     color: var(--dy-text-muted);
-    font-size: 13px;
+    font-size: 14px;
   }
 
   .m-sheet-label {
     padding: var(--dy-space-12) var(--dy-space-16) var(--dy-space-4);
-    font-size: 10px;
+    font-size: 11px;
     font-weight: 500;
     letter-spacing: 0.12em;
     text-transform: uppercase;
@@ -1133,7 +1232,7 @@
     margin: 0;
     padding: var(--dy-space-8) var(--dy-space-16);
     color: var(--dy-text-muted);
-    font-size: 13px;
+    font-size: 14px;
   }
 
   .m-sheet-sep {
@@ -1150,7 +1249,7 @@
     min-height: var(--dy-row-touch);
     padding: var(--dy-space-8) var(--dy-space-16);
     color: var(--dy-text);
-    font-size: 15px;
+    font-size: 16px;
     text-align: left;
   }
 
@@ -1183,7 +1282,7 @@
 
   .m-row-value {
     font-family: var(--dy-font-mono);
-    font-size: 11.5px;
+    font-size: 12px;
     font-variant-numeric: tabular-nums;
     color: var(--dy-text-muted);
   }
@@ -1215,7 +1314,7 @@
     border: 1px solid var(--dy-line);
     border-radius: var(--dy-radius-control);
     color: var(--dy-text-muted);
-    font-size: 13px;
+    font-size: 14px;
   }
 
   .m-seg button[aria-pressed="true"] {
@@ -1342,14 +1441,14 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 15px;
+    font-size: 16px;
     line-height: 1.25;
   }
 
   .ws-row-when {
     display: inline;
     flex: none;
-    font-size: 11.5px;
+    font-size: 12px;
     color: var(--dy-text-muted);
     font-variant-numeric: tabular-nums;
   }
@@ -1361,7 +1460,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 13px;
+    font-size: 14px;
     line-height: 1.35;
   }
 
@@ -1452,11 +1551,11 @@
     min-height: 20px;
     padding: 0 var(--dy-space-6);
     border-radius: 999px;
-    font-size: 10px;
+    font-size: 11px;
   }
 
   .ws-row-pct {
-    font-size: 11.5px;
+    font-size: 12px;
     color: var(--dy-primary);
   }
 
@@ -1468,7 +1567,7 @@
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    font-size: 11.5px;
+    font-size: 12px;
     color: var(--dy-text-muted);
     font-variant-numeric: tabular-nums;
   }
@@ -1493,7 +1592,7 @@
     padding: var(--dy-space-24) 0;
     text-align: center;
     color: var(--dy-text-muted);
-    font-size: 13px;
+    font-size: 14px;
   }
 }
 
@@ -1597,7 +1696,7 @@
 
   .note-head-actions .editbar-label {
     display: block;
-    font-size: 10px;
+    font-size: 11px;
     line-height: 1;
     color: var(--dy-text-muted);
   }

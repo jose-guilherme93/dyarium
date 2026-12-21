@@ -5,7 +5,7 @@
 .cfg-page {
   max-width: 720px;
   font-family: var(--dy-font-sans);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
   line-height: 1.32;
   color: var(--dy-text);
@@ -74,7 +74,7 @@
 .cfg-saved {
   margin-left: auto;
   font-family: var(--dy-font-mono);
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--dy-text-muted);
   opacity: 0;
   transition: opacity var(--dy-motion-base) var(--dy-motion-ease);
@@ -121,10 +121,10 @@
 .cfg-tab svg { flex: none; opacity: 0.9; }
 
 /* ---------- blocos ---------- */
-.cfg-body { padding: var(--dy-space-8) 0 var(--dy-space-16); }
+.cfg-body { padding: var(--dy-space-12) 0 var(--dy-space-32); }
 
 .cfg-block {
-  padding: var(--dy-space-12) 0;
+  padding: var(--dy-space-16) 0;
   border-top: 1px solid var(--dy-line);
 }
 
@@ -135,7 +135,7 @@
   align-items: center;
   gap: var(--dy-space-6);
   margin: 0 0 var(--dy-space-8);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 500;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -145,7 +145,7 @@
 .cfg-label .n {
   margin-left: auto;
   font-family: var(--dy-font-mono);
-  font-size: 11.5px;
+  font-size: 12px;
   letter-spacing: 0.02em;
   text-transform: none;
   font-variant-numeric: tabular-nums;
@@ -159,7 +159,7 @@
   border: 0;
   background: none;
   color: var(--dy-primary);
-  font-size: 13px;
+  font-size: 14px;
   text-decoration: underline;
   text-decoration-thickness: 1px;
   text-underline-offset: 2px;
@@ -173,7 +173,7 @@
 .cfg-label .cfg-link {
   text-transform: none;
   letter-spacing: 0;
-  font-size: 13px;
+  font-size: 14px;
 }
 
 /* ---------- campos ---------- */
@@ -194,7 +194,7 @@
 
 .cfg-meta {
   font-family: var(--dy-font-mono);
-  font-size: 11.5px;
+  font-size: 12px;
   letter-spacing: 0.02em;
   font-variant-numeric: tabular-nums;
   color: var(--dy-text-muted);
@@ -202,7 +202,7 @@
 
 .cfg-sub {
   margin: var(--dy-space-12) 0 2px;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 500;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -298,7 +298,7 @@
 .cfg-page input[type="number"] {
   width: 72px;
   font-family: var(--dy-font-mono);
-  font-size: 11.5px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -432,7 +432,7 @@
   margin-left: auto;
   font-style: normal;
   font-family: var(--dy-font-mono);
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--dy-text-muted);
 }
 
@@ -452,7 +452,7 @@
 .cfg-row-head { min-height: 22px; border-bottom: 1px solid var(--dy-line); }
 
 .cfg-row-head span {
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--dy-text-muted);
@@ -475,7 +475,7 @@
 .cfg-model-row[data-on="1"] b { color: var(--dy-primary); }
 
 .cfg-pick-tag {
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--dy-primary);
@@ -487,7 +487,7 @@
 .cfg-row-num {
   text-align: right;
   font-family: var(--dy-font-mono);
-  font-size: 11.5px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
   color: var(--dy-text-muted);
   white-space: nowrap;
@@ -518,7 +518,7 @@
   border: 1px solid var(--dy-line);
   border-radius: var(--dy-radius-control);
   color: var(--dy-text-muted);
-  font-size: 10px;
+  font-size: 11px;
   cursor: pointer;
 }
 
@@ -555,7 +555,7 @@
   padding: 0 var(--dy-control-pad-sm);
   border: 1px solid var(--dy-line);
   border-radius: var(--dy-radius-control);
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .cfg-chip button {
@@ -574,7 +574,7 @@
 .cfg-page code,
 .cfg-page pre {
   font-family: var(--dy-font-mono);
-  font-size: 11.5px;
+  font-size: 12px;
   letter-spacing: 0.02em;
 }
 
@@ -611,7 +611,7 @@
 .cfg-projects-head { min-height: 22px; border-bottom: 1px solid var(--dy-line); }
 
 .cfg-projects-head span {
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--dy-text-muted);
@@ -653,7 +653,7 @@
 .cfg-unit { display: none; }
 
 .cfg-seg--sm { height: var(--dy-control-sm); }
-.cfg-seg--sm button { padding: 0 var(--dy-control-pad-sm); font-size: 12px; }
+.cfg-seg--sm button { padding: 0 var(--dy-control-pad-sm); font-size: 13px; }
 
 .cfg-project-menu { position: relative; justify-self: end; }
 
@@ -754,7 +754,7 @@
 /* ---------- novidades da versao ---------- */
 .cfg-news-title {
   margin: 0 0 var(--dy-space-4);
-  font-size: 17px;
+  font-size: 18px;
   font-weight: 600;
   letter-spacing: -0.005em;
   color: var(--dy-text);
@@ -763,7 +763,7 @@
 .cfg-news-version {
   margin: 0 0 var(--dy-space-12);
   font-family: var(--dy-font-mono);
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--dy-text-muted);
 }
 
@@ -778,7 +778,7 @@
 .cfg-news li {
   position: relative;
   padding-left: 14px;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.5;
   color: var(--dy-text);
 }
@@ -846,7 +846,7 @@
 /* ---------- telefone: linha de toque, controle cheio ---------- */
 @media (max-width: 900px) {
   .cfg-page {
-    font-size: 15px;
+    font-size: 16px;
   }
 
   /* "salvo" nao se anuncia; a tela ja mostra o efeito da escolha. */
@@ -863,7 +863,7 @@
   .cfg-name {
     width: auto;
     min-width: 104px;
-    font-size: 14px;
+    font-size: 15px;
   }
 
   .cfg-page input[type="text"],
@@ -879,7 +879,7 @@
   .cfg-btn {
     height: 44px;
     padding: 0 var(--dy-space-12);
-    font-size: 14px;
+    font-size: 15px;
   }
 
   .cfg-btn--quiet {
@@ -893,7 +893,7 @@
   }
 
   .cfg-label {
-    font-size: 11px;
+    font-size: 12px;
   }
 
   /* Interruptor com alvo de dedo; a caixa continua pequena. */
@@ -929,14 +929,14 @@
   .cfg-model-row .cfg-row-num {
     grid-column: 2;
     grid-row: 1;
-    font-size: 12px;
+    font-size: 13px;
   }
 
   .cfg-model-row .cfg-row-q {
     grid-column: 1 / -1;
     grid-row: 2;
     justify-content: flex-start;
-    font-size: 12px;
+    font-size: 13px;
   }
 
   .cfg-model-row .cfg-download {
@@ -950,7 +950,7 @@
   }
 
   .cfg-pick b {
-    font-size: 15px;
+    font-size: 16px;
   }
 }
 
@@ -958,11 +958,11 @@
   .cfg-sel-btn {
     height: 46px;
     padding: 0 var(--dy-space-12);
-    font-size: 15px;
+    font-size: 16px;
   }
 
   .cfg-sel-btn .cfg-meta {
-    font-size: 12px;
+    font-size: 13px;
   }
 
   /* Aba ativa com a cor do sistema, nao so um degrau de fundo. */
@@ -987,7 +987,7 @@
     width: var(--dy-row-touch);
     height: var(--dy-row-touch);
     border: 0;
-    font-size: 11px;
+    font-size: 12px;
   }
 
   .cfg-why summary::before {

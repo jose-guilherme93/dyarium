@@ -16,8 +16,11 @@ import { formatDateTime, formatShortDate, formatShortDateTime, formatDuration } 
 import type { Entry, Notebook, Tag } from "../types";
 import "./WorkspacePage.css";
 
-/** Posicao da lista por escopo: voltar de uma nota nao pode recomecar do topo. */
-const scrollMemory = new Map<string, number>();
+/** Posicao e janela da lista por escopo: voltar de uma nota nao pode recomecar do topo. */
+const scrollMemory = new Map<string, { top: number; limit: number }>();
+
+/** Linhas montadas por vez na lista. O resto entra conforme a rolagem. */
+const LIST_PAGE = 40;
 
 export type WorkspaceScope =
   | { kind: "notebook"; notebook: Notebook }
@@ -270,13 +273,33 @@ export function WorkspacePage({
         ? `tag:${scope.tag}`
         : "recents";
 
-  // Devolve a rolagem ao abrir a lista de novo (voltar de uma nota no meio dela).
+  // A lista desenha aos poucos: uma pagina por vez, como um app. O acervo
+  // inteiro pode ter milhares de notas; montar todas as linhas de uma vez era o
+  // que travava abrir e fechar uma nota.
+  const [listLimit, setListLimit] = useState(
+    () => scrollMemory.get(scrollKey)?.limit ?? LIST_PAGE,
+  );
+  const moreRef = useRef<HTMLDivElement | null>(null);
+
+  // Devolve a rolagem e a janela de linhas ao abrir a lista de novo (voltar de
+  // uma nota no meio dela). Dois quadros: o primeiro deixa o React aplicar a
+  // janela, o segundo rola ate o topo guardado.
   useEffect(() => {
     const element = pageRef.current;
-    if (!element) return;
-    const saved = scrollMemory.get(scrollKey) ?? 0;
-    if (saved > 0) element.scrollTop = saved;
-  }, [scrollKey, entries.length]);
+    const saved = scrollMemory.get(scrollKey);
+    setListLimit(saved?.limit ?? LIST_PAGE);
+    if (!element || !saved) return;
+    let inner = 0;
+    const outer = requestAnimationFrame(() => {
+      inner = requestAnimationFrame(() => {
+        element.scrollTop = saved.top;
+      });
+    });
+    return () => {
+      cancelAnimationFrame(outer);
+      cancelAnimationFrame(inner);
+    };
+  }, [scrollKey]);
 
   const [tableSort, setTableSort] = useState<{ col: TableCol; dir: 1 | -1 }>({
     col: "date",
@@ -382,6 +405,39 @@ export function WorkspacePage({
       return sort === "oldest" ? delta : -delta;
     });
   }, [scoped, archived, selectedTags, term, sort]);
+
+  // Filtro mudou: a janela volta ao inicio. Na montagem nao, para nao apagar a
+  // janela devolvida pela rolagem salva.
+  const tagsKey = selectedTags.join("\u0000");
+  const filterKey = `${term}\u0000${archived}\u0000${tagsKey}\u0000${sort}\u0000${view}`;
+  const lastFilter = useRef(filterKey);
+  useEffect(() => {
+    if (lastFilter.current === filterKey) return;
+    lastFilter.current = filterKey;
+    setListLimit(LIST_PAGE);
+  }, [filterKey]);
+
+  const shown = visible.slice(0, listLimit);
+  const hasMoreRows = visible.length > shown.length;
+
+  // Sentinela no fim da lista: chegou perto do fim, mais uma pagina aparece.
+  useEffect(() => {
+    const root = pageRef.current;
+    const target = moreRef.current;
+    if (!root || !target || !hasMoreRows || typeof IntersectionObserver === "undefined") {
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (items) => {
+        if (items.some((item) => item.isIntersecting)) {
+          setListLimit((current) => current + LIST_PAGE);
+        }
+      },
+      { root, rootMargin: "600px 0px" },
+    );
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [hasMoreRows, listLimit]);
 
   // A barra do app reflete o filtro atual (contagem, ordem, arquivadas, tags e
   // visao). O callback fica num ref para o efeito nao depender da identidade.
@@ -808,7 +864,7 @@ export function WorkspacePage({
               </tr>
             </thead>
             <tbody>
-              {tableRows.map((entry) => (
+              {tableRows.slice(0, listLimit).map((entry) => (
                 <tr key={entry.id} onClick={() => onOpenNote(entry.id)}>
                   <td>
                     <span className="ws-table-title">{noteTitle(entry)}</span>
@@ -824,6 +880,13 @@ export function WorkspacePage({
               ))}
             </tbody>
           </table>
+          {tableRows.length > listLimit ? (
+            <div className="ws-more" ref={moreRef}>
+              <button type="button" className="ws-link" onClick={() => setListLimit((n) => n + LIST_PAGE)}>
+                Mais
+              </button>
+            </div>
+          ) : null}
         </div>
       );
     }
@@ -981,7 +1044,14 @@ export function WorkspacePage({
 
     return (
       <div className="ws-list">
-        {visible.length === 0 ? <p className="ws-empty">{emptyLabel}</p> : visible.map(row)}
+        {visible.length === 0 ? <p className="ws-empty">{emptyLabel}</p> : shown.map(row)}
+        {hasMoreRows ? (
+          <div className="ws-more" ref={moreRef}>
+            <button type="button" className="ws-link" onClick={() => setListLimit((n) => n + LIST_PAGE)}>
+              Mais
+            </button>
+          </div>
+        ) : null}
       </div>
     );
   };
@@ -1039,7 +1109,7 @@ export function WorkspacePage({
       className={compact ? "ws-page ws-page--compact" : "ws-page"}
       ref={pageRef}
       onScroll={(event) => {
-        scrollMemory.set(scrollKey, event.currentTarget.scrollTop);
+        scrollMemory.set(scrollKey, { top: event.currentTarget.scrollTop, limit: listLimit });
       }}
     >
       {!compact ? (

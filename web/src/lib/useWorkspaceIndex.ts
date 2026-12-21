@@ -26,11 +26,18 @@ export interface WorkspaceIndex {
   lastNoteDate: string;
 }
 
+/** Tamanho de uma pagina do indice. O servidor ja pagina por cursor. */
+const PAGE = 200;
+
 /**
  * Indice unico do workspace: uma leitura de entradas e tags serve a arvore, a
  * pagina do caderno e as visoes. O cache aparece primeiro e a leitura completa
  * substitui depois, como na lista antiga. Falha nao vira lista vazia: a tela
  * guarda o ultimo retrato e o erro fica silencioso. Atualiza com `refreshKey`.
+ *
+ * A leitura vem em paginas: a primeira pinta a tela e as seguintes chegam em
+ * sequencia, cedendo o quadro entre uma e outra. Com milhares de notas o app
+ * abre com a primeira pagina em vez de esperar o acervo inteiro.
  */
 export function useWorkspaceIndex(refreshKey: number): WorkspaceIndex {
   const [entries, setEntries] = useState<Entry[]>([]);
@@ -47,7 +54,7 @@ export function useWorkspaceIndex(refreshKey: number): WorkspaceIndex {
       let cached: { entries: Entry[] } | null | undefined;
       try {
         cached = await api.listEntriesCached({
-          limit: 1000,
+          limit: PAGE,
           exclude_books: true,
           include_words: true,
         });
@@ -59,13 +66,33 @@ export function useWorkspaceIndex(refreshKey: number): WorkspaceIndex {
         // sem cache: a leitura completa decide
       }
 
+      const tagRead = api.listTags().catch(() => ({ tags: [] as Tag[] }));
+
       try {
-        const [result, tagResult] = await Promise.all([
-          api.listAllEntries({ exclude_books: true, include_words: true }),
-          api.listTags().catch(() => ({ tags: [] as Tag[] })),
-        ]);
+        let cursor: string | undefined;
+        let primeira = true;
+        do {
+          const result = await api.listEntries({
+            exclude_books: true,
+            include_words: true,
+            limit: PAGE,
+            cursor,
+          });
+          if (!vivo()) return;
+          const page = result.entries ?? [];
+          // A primeira pagina substitui o cache; as demais entram no fim. O
+          // valor e fixado agora: o updater pode rodar depois do laco avancar.
+          const substitui = primeira;
+          setEntries((before) => (substitui ? page : [...before, ...page]));
+          primeira = false;
+          cursor = result.next_cursor;
+          setLoading(false);
+          // Devolve o quadro entre paginas: a lista pinta enquanto o resto chega.
+          if (cursor) await new Promise((resolve) => setTimeout(resolve, 0));
+        } while (cursor);
+
+        const tagResult = await tagRead;
         if (!vivo()) return;
-        setEntries(result.entries ?? []);
         setTags(tagResult.tags ?? []);
         setError("");
       } catch (err) {

@@ -18,7 +18,7 @@ import { isTextField, restoreFocus } from "./keyboard";
 /** Mesmo limite do layout de telefone em `mobile.css`. */
 export const SHEET_QUERY = "(max-width: 900px)";
 /** Duracao da saida; combina com `.dy-sheet--closing` em `mobile.css`. */
-export const SHEET_EXIT_MS = 160;
+export const SHEET_EXIT_MS = 200;
 
 function isNarrow(): boolean {
   if (typeof window === "undefined" || typeof window.matchMedia !== "function") {

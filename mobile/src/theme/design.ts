@@ -91,31 +91,31 @@ export const designType = {
     letterSpacing: 0.01,
   },
   display: {
-    size: 21,
+    size: 22,
     weight: 600,
     lineHeight: 1.2,
     letterSpacing: -0.01,
   },
   title: {
-    size: 17,
+    size: 18,
     weight: 600,
     lineHeight: 1.3,
     letterSpacing: -0.005,
   },
   body: {
-    size: 13,
+    size: 14,
     weight: 500,
-    lineHeight: 1.32,
+    lineHeight: 1.4,
     letterSpacing: 0,
   },
   label: {
-    size: 10,
+    size: 10.5,
     weight: 500,
     lineHeight: 1.2,
-    letterSpacing: 0.12,
+    letterSpacing: 0.1,
   },
   mono: {
-    size: 11.5,
+    size: 12,
     weight: 500,
     lineHeight: 1.2,
     letterSpacing: 0.02,
@@ -134,8 +134,8 @@ export const designSpace = {
 } as const;
 
 export const designRadius = {
-  control: 6,
-  surface: 7,
+  control: 8,
+  surface: 10,
 } as const;
 
 export const designFocus = {
@@ -144,9 +144,9 @@ export const designFocus = {
 } as const;
 
 export const designControl = {
-  sm: 20,
-  md: 26,
-  lg: 30,
+  sm: 22,
+  md: 28,
+  lg: 32,
   padSm: 7,
   padMd: 9,
   padLg: 12,
@@ -160,8 +160,8 @@ export const designMeter = {
 
 export const designRow = {
   touch: 44,
-  dense: 26,
-  list: 40,
+  dense: 28,
+  list: 44,
 } as const;
 
 export const designChip = {
@@ -211,23 +211,23 @@ export const designIcon = {
 export const designReading = {
   family: 'Newsreader',
   stack: "\"Newsreader\", Georgia, serif",
-  size: 15,
+  size: 16,
   weight: 400,
-  lineHeight: 1.45,
+  lineHeight: 1.5,
   measure: 44,
 } as const;
 
 export const designLayout = {
   page: 420,
   measure: 58,
-  gutter: 24,
-  sidebar: 292,
+  gutter: 28,
+  sidebar: 304,
   rail: 34,
-  toolbar: 34,
-  appbar: 44,
-  editbar: 38,
+  toolbar: 36,
+  appbar: 46,
+  editbar: 40,
   aside: 340,
-  tab: 26,
+  tab: 28,
   spread: 520,
   phone: 324,
 } as const;
@@ -246,6 +246,8 @@ export const designMotion = {
   fast: 120,
   base: 200,
   drawer: 200,
+  page: 280,
+  pageEase: "cubic-bezier(0.22, 0.61, 0.36, 1)",
   ease: "cubic-bezier(0.2, 0, 0, 1)",
 } as const;
 

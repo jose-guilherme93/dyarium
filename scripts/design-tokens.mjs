@@ -126,7 +126,7 @@ for (const [section, keys] of [
   ['mark', ['size', 'stroke', 'tick']],
   ['layout', ['page', 'measure', 'gutter', 'sidebar', 'rail', 'toolbar', 'appbar', 'editbar', 'aside', 'tab', 'spread', 'phone']],
   ['layer', ['content', 'rail', 'toolbar', 'sheet', 'dialog', 'notice', 'tooltip']],
-  ['motion', ['fast', 'base', 'drawer']],
+  ['motion', ['fast', 'base', 'drawer', 'page']],
   ['notice', ['dwell']],
   ['wave', ['height', 'bar', 'gap', 'min', 'idle', 'played']],
   ['state', ['bar', 'disabled']],
@@ -278,6 +278,8 @@ function scaleBlock() {
   lines.push(`  --dy-motion-fast: ${tokens.motion.fast}ms;`);
   lines.push(`  --dy-motion-base: ${tokens.motion.base}ms;`);
   lines.push(`  --dy-motion-drawer: ${tokens.motion.drawer}ms;`);
+  lines.push(`  --dy-motion-page: ${tokens.motion.page}ms;`);
+  lines.push(`  --dy-motion-page-ease: ${tokens.motion.pageEase};`);
   lines.push(`  --dy-motion-ease: ${tokens.motion.ease};`);
   lines.push(`  --dy-notice-dwell: ${tokens.notice.dwell}ms;`);
   lines.push(`  --dy-wave-height: ${tokens.wave.height}px;`);
@@ -499,6 +501,8 @@ export const designMotion = {
   fast: ${tokens.motion.fast},
   base: ${tokens.motion.base},
   drawer: ${tokens.motion.drawer},
+  page: ${tokens.motion.page},
+  pageEase: ${JSON.stringify(tokens.motion.pageEase)},
   ease: ${JSON.stringify(tokens.motion.ease)},
 } as const;
 

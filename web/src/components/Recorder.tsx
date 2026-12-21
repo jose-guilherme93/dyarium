@@ -8,6 +8,7 @@ import {
 } from "../local/deviceTranscribe";
 import { formatDuration } from "../lib/format";
 import { hapticTap } from "../lib/haptics";
+import { readRecordingQuality, recordingOptions } from "../lib/recordingQuality";
 import { MicIcon } from "./icons";
 import { useToast } from "./Toasts";
 import DyariumRecorder from "../native/recorder";
@@ -126,9 +127,10 @@ export function Recorder({ onUploaded, entryId, autoStart }: RecorderProps) {
 
   const start = async () => {
     setError("");
+    const quality = readRecordingQuality();
     if (Capacitor.isNativePlatform()) {
       try {
-        const res = await DyariumRecorder.start();
+        const res = await DyariumRecorder.start(recordingOptions(quality));
         if (res.value) {
           nativeRef.current = true;
           hapticTap();
@@ -142,12 +144,14 @@ export function Recorder({ onUploaded, entryId, autoStart }: RecorderProps) {
       return;
     }
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { sampleRate: quality.sampleRate, channelCount: quality.channels },
+      });
       if (cancelledRef.current) {
         stream.getTracks().forEach((track) => track.stop());
         return;
       }
-      const recorder = new MediaRecorder(stream);
+      const recorder = new MediaRecorder(stream, { audioBitsPerSecond: quality.bitrate });
       streamRef.current = stream;
       chunksRef.current = [];
       recorder.ondataavailable = (event) => {

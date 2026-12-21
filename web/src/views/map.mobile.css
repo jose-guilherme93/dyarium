@@ -78,7 +78,7 @@
     background: var(--dy-surface);
     color: var(--dy-text);
     font: inherit;
-    font-size: 13px;
+    font-size: 14px;
     white-space: nowrap;
     cursor: pointer;
   }
@@ -125,7 +125,7 @@
     background: var(--dy-surface);
     color: var(--dy-text);
     font: inherit;
-    font-size: 13px;
+    font-size: 14px;
     cursor: pointer;
   }
 
