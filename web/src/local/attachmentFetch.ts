@@ -180,12 +180,15 @@ async function buscar(id: string, tentativa = 0): Promise<void> {
       return;
     }
     // Sem a marca deste navegador nao ha cofre para consultar, e pedir a pasta
-    // ao Drive criaria uma `Dyarium/` vazia por causa de uma imagem.
-    if (!driveMarked()) return;
+    // ao Drive criaria uma `Dyarium/` vazia por causa de uma imagem. Mas sair
+    // calado deixava o player vazio sem explicacao: o estado de erro e o que a
+    // tela desenha como "fora deste navegador" com "tentar de novo".
+    if (!driveMarked()) {
+      definir(id, { status: "error", reason: "cofre do Drive não conectado" });
+      return;
+    }
     if (driveSessionState() !== "connected") {
-      if (existente) {
-        definir(id, { status: "error", reason: "sessão do Drive vencida" });
-      }
+      definir(id, { status: "error", reason: "sessão do Drive vencida" });
       return;
     }
     definir(id, { status: "loading", reason: "" });

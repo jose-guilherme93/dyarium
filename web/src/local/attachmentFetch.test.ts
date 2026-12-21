@@ -262,6 +262,29 @@ describe("anexo sob demanda", () => {
     expect((idb.loja("attachments").get(id) as StoredAttachment).blob).toBeUndefined();
   });
 
+  it("sem cofre marcado o anexo falha com motivo acionavel em vez de ficar mudo", async () => {
+    // Depois de reconectar o Drive (ou abrir numa instalacao sem o cofre), o
+    // usuario precisa ver que a midia nao esta aqui e poder tentar de novo.
+    // Antes o estado ficava "idle" para sempre: player vazio, sem erro.
+    drive.marked = false;
+
+    await ensureAttachment("at_sem_cofre");
+
+    const estado = attachmentFetchState("at_sem_cofre");
+    expect(estado.status).toBe("error");
+    expect(estado.reason).toMatch(/cofre|Drive/i);
+  });
+
+  it("sem sessao do Drive e sem metadado o anexo tambem falha visivel", async () => {
+    drive.state = "off";
+
+    await ensureAttachment("at_sem_metadado");
+
+    const estado = attachmentFetchState("at_sem_metadado");
+    expect(estado.status).toBe("error");
+    expect(estado.reason).toMatch(/sessão/i);
+  });
+
   it("retry rele o cofre e acha na pasta o anexo que chegou depois", async () => {
     const cofre = await cofreComAnexos([[6, 6, 6]]);
     drive.root = cofre.pasta;

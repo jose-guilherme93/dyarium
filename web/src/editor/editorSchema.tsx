@@ -28,6 +28,7 @@ import { MoreIcon } from "../components/icons";
 import { useAttachmentFetch, useAttachmentUrl } from "../lib/useAttachment";
 import { useEscape } from "../lib/useEscape";
 import type { Audio, Segment } from "../types";
+import { audioViewState } from "./audioBlocks";
 import { AUDIO_PLACEHOLDER, DETAILS_PLACEHOLDER, audioPropSchema } from "./schema";
 
 // MediaContext gives the media blocks access to the audios (with transcript)
@@ -95,7 +96,12 @@ function NoteMention({ entryId, title }: { entryId: string; title: string }) {
 const audioBlock = createReactBlockSpec(
   { type: "audio", propSchema: audioPropSchema, content: "none" },
   {
-    render: (props) => <AudioBlockView attachmentId={props.block.props.attachmentId} />,
+    render: (props) => (
+      <AudioBlockView
+        attachmentId={props.block.props.attachmentId}
+        onRemove={() => props.editor.removeBlocks([props.block])}
+      />
+    ),
     // O bloco nao tem equivalente nativo em markdown. O paragrafo com o
     // marcador e trocado por `!audio[...]` em `blocksToNoteMarkdown`, na mesma
     // posicao em que o app mostra o audio.
@@ -103,23 +109,57 @@ const audioBlock = createReactBlockSpec(
   },
 );
 
-function AudioBlockView({ attachmentId }: { attachmentId: string }) {
+function AudioBlockView({
+  attachmentId,
+  onRemove,
+}: {
+  attachmentId: string;
+  onRemove: () => void;
+}) {
   const { audios, entryId, onDeleteAudio, onTranscribeAudio, transcribing, liveSegments } =
     useContext(MediaContext);
   const audio = audios.get(attachmentId);
-  if (!audio) {
-    return <div className="doc-audio doc-audio--pending">Áudio sendo processado...</div>;
+  const state = audioViewState(attachmentId, audios);
+  if (state.kind === "known" && audio) {
+    return (
+      <div className="doc-audio">
+        <AudioTrack
+          audio={audio}
+          entryId={entryId}
+          onDelete={onDeleteAudio ? () => onDeleteAudio(attachmentId) : undefined}
+          onTranscribe={onTranscribeAudio}
+          transcribing={transcribing}
+          liveSegments={liveSegments}
+        />
+      </div>
+    );
+  }
+  if (state.kind === "orphan") {
+    // A ficha da nota nao trouxe este audio, mas o id e de anexo de verdade: o
+    // player tenta baixar o byte do cofre e mostra o erro com "tentar de novo"
+    // quando ele nao vem. Sem isto o bloco ficava "sendo processado" para sempre.
+    return (
+      <div className="doc-audio">
+        <AudioTrack
+          audio={{
+            id: state.id,
+            content_type: "",
+            size_bytes: 0,
+            duration_seconds: 0,
+            created_at: "",
+          }}
+          entryId={entryId}
+          onDelete={onDeleteAudio ? () => onDeleteAudio(state.id) : undefined}
+        />
+      </div>
+    );
   }
   return (
-    <div className="doc-audio">
-      <AudioTrack
-        audio={audio}
-        entryId={entryId}
-        onDelete={onDeleteAudio ? () => onDeleteAudio(attachmentId) : undefined}
-        onTranscribe={onTranscribeAudio}
-        transcribing={transcribing}
-        liveSegments={liveSegments}
-      />
+    <div className="doc-audio doc-audio--pending" role="status">
+      <span>{state.kind === "unsent" ? "Áudio não enviado deste aparelho" : "Áudio sem anexo"}</span>
+      <button type="button" className="button button--ghost button--small" onClick={onRemove}>
+        Remover
+      </button>
     </div>
   );
 }
