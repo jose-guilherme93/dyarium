@@ -89,6 +89,7 @@ import {
   restoreVaultFromDrive,
   syncVaultToDrive,
   vaultSummary,
+  writeVaultSnapshots,
 } from "./vaultCloud";
 import { runVaultSync } from "./folderSync";
 
@@ -285,6 +286,34 @@ describe("cofre no Google Drive", () => {
     expect(pasta.arquivos.get(KEY_FILE)).toBe(chaveAntes);
     expect(pasta.arquivos.get(BACKUP_FILE)).toBe(backupAntes);
     expect(pasta.arquivos.get(STATE_FILE)).toBe(stateAntes);
+  });
+
+  it("re-selar preserva o que outro cliente gravou no retrato", async () => {
+    const pasta = pastaEmMemoria();
+    const id = await novaNota("audio", "");
+    await escreverCofreCompleto(pasta);
+    const chave = await vaultKeyFromCode(await ensureVaultCode());
+
+    // Outro cliente (o app) gravou o marcador do audio numa nota que aqui esta
+    // vazia, e uma nota que este navegador nao tem.
+    const retrato = await openSnapshot(pasta.arquivos.get(STATE_FILE)!, chave);
+    const remoto = {
+      ...retrato,
+      notes: [
+        ...retrato.notes.map((nota) =>
+          nota.id === id ? { ...nota, text: "!audio[attachment:a1]" } : nota,
+        ),
+        { ...retrato.notes[0], id: "so-no-remoto", text: "nota de outro cliente" },
+      ],
+    };
+    pasta.arquivos.set(STATE_FILE, await sealSnapshot(remoto, chave));
+
+    await writeVaultSnapshots(pasta);
+
+    const depois = await openSnapshot(pasta.arquivos.get(STATE_FILE)!, chave);
+    expect(depois.notes.find((nota) => nota.id === id)?.text).toBe("!audio[attachment:a1]");
+    // Nao ressuscita nem inventa nota: o banco local decide quem esta no cofre.
+    expect(depois.notes.some((nota) => nota.id === "so-no-remoto")).toBe(false);
   });
 
   it("restore adota o codigo do key.txt e aplica o retrato do Drive", async () => {

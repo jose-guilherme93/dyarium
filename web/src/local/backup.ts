@@ -21,6 +21,7 @@ import {
   upsertRecording,
   type ChapterFields,
 } from "../../../mobile/src/core/repo";
+import { preserveSnapshotContent } from "../../../mobile/src/core/vaultSnapshot";
 import type {
   Recording,
   TranscriptOrigin,
@@ -460,7 +461,28 @@ export async function applySnapshot(
     }
     const existente = await getRecording(note.id);
     if (existente && new Date(existente.updatedAt) >= new Date(note.updatedAt)) {
-      skipped += 1;
+      // Nao sobrescreve o local mais novo, mas corpo vazio nao pode esconder o
+      // que so o retrato tem (o audio gravado no outro cliente): a uniao
+      // preserva a prosa local e devolve as midias ausentes. Titulo e data
+      // continuam os do local.
+      const unido = preserveSnapshotContent(
+        [
+          {
+            id: existente.id,
+            title: existente.title,
+            recordedAt: existente.recordedAt,
+            updatedAt: existente.updatedAt,
+            text: existente.text,
+          },
+        ],
+        [note],
+      )[0];
+      if ((unido.text ?? "") !== (existente.text ?? "")) {
+        await updateRecordingNote(note.id, { text: unido.text });
+        updated += 1;
+      } else {
+        skipped += 1;
+      }
     } else {
       await upsertRecording(recordingFromNote(note, existente));
       if (typeof note.text === "string") {

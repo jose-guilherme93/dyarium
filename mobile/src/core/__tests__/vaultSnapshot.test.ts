@@ -7,6 +7,8 @@ import {
   notesSnapshotNoteFromState,
   parseVaultSnapshot,
   parseVaultState,
+  preserveSnapshotContent,
+  preserveStateContent,
   recordingFromSnapshotNote,
   shouldRestoreNote,
   snapshotFromRecordings,
@@ -329,6 +331,23 @@ function state(extra: Record<string, unknown> = {}): string {
 }
 
 describe('retrato do cofre (state.enc v2)', () => {
+  it('o v1 tambem nao deixa texto vazio apagar o corpo', () => {
+    const merged = mergeSnapshotNotes(
+      [snapshotNote({ text: 'corpo', updatedAt: '2026-11-22T00:00:00.000Z' })],
+      [snapshotNote({ text: '', updatedAt: '2026-11-23T00:00:00.000Z' })],
+    );
+    expect(merged[0].text).toBe('corpo');
+  });
+
+  it('preservar conteudo do v1 completa o local vazio sem mudar quem esta no retrato', () => {
+    const preservadas = preserveSnapshotContent(
+      [snapshotNote({ id: 'n1', text: '' })],
+      [snapshotNote({ id: 'n1', text: 'corpo do drive' }), snapshotNote({ id: 'n2' })],
+    );
+    expect(preservadas.map((note) => note.id)).toEqual(['n1']);
+    expect(preservadas[0].text).toBe('corpo do drive');
+  });
+
   it('le notas, cadernos, analises e ajustes do web', () => {
     const parsed = parseVaultState(
       state({
@@ -438,6 +457,77 @@ describe('retrato do cofre (state.enc v2)', () => {
     expect(merged[0].transcript).toBe('fala do aparelho');
     expect(merged[0].hasTranscript).toBe(true);
     expect(merged[0].transcriptStatus).toBe('ready');
+  });
+
+  it('texto vazio mais novo nao apaga o corpo do outro lado', () => {
+    // Um cliente que abriu a nota antes de o corpo chegar salva vazio com
+    // updatedAt novo; o marcador do audio e o unico registro da gravacao.
+    const merged = mergeStateNotes(
+      [stateNote({ text: '!audio[attachment:a1]{d=12}', updatedAt: '2026-11-22T00:00:00.000Z' })],
+      [stateNote({ text: '', updatedAt: '2026-11-23T00:00:00.000Z' })],
+    );
+    expect(merged[0].text).toBe('!audio[attachment:a1]{d=12}');
+  });
+
+  it('edicao de prosa nao perde o audio que so o outro lado tem', () => {
+    const merged = mergeStateNotes(
+      [
+        stateNote({
+          text: '!audio[attachment:a1]{d=12}\nprosa antiga',
+          updatedAt: '2026-11-22T00:00:00.000Z',
+        }),
+      ],
+      [stateNote({ text: 'prosa nova', updatedAt: '2026-11-23T00:00:00.000Z' })],
+    );
+    expect(merged[0].text).toBe('prosa nova\n\n!audio[attachment:a1]{d=12}\n');
+  });
+
+  it('imagem do outro lado tambem volta quando o texto novo nao a tem', () => {
+    const merged = mergeStateNotes(
+      [stateNote({ text: '![foto](attachment:img1){w=50}', updatedAt: '2026-11-22T00:00:00.000Z' })],
+      [stateNote({ text: 'texto', updatedAt: '2026-11-23T00:00:00.000Z' })],
+    );
+    expect(merged[0].text).toBe('texto\n\n![foto](attachment:img1){w=50}\n');
+  });
+
+  it('o mesmo audio nos dois lados entra uma vez so', () => {
+    const merged = mergeStateNotes(
+      [stateNote({ text: '!audio[attachment:a1]', updatedAt: '2026-11-22T00:00:00.000Z' })],
+      [
+        stateNote({
+          text: '!audio[attachment:a1]{d=12}\ntexto',
+          updatedAt: '2026-11-23T00:00:00.000Z',
+        }),
+      ],
+    );
+    expect((merged[0].text ?? '').match(/!audio\[/g)).toHaveLength(1);
+  });
+
+  it('preservar conteudo nao acrescenta nota que so existe no retrato', () => {
+    // Re-selar o cofre a partir do banco local nao pode ressuscitar nota
+    // apagada aqui nem inventar nota que este navegador nunca viu.
+    const preservadas = preserveStateContent(
+      [stateNote({ id: 'n1', text: '' })],
+      [stateNote({ id: 'n1', text: '!audio[attachment:a1]' }), stateNote({ id: 'n2' })],
+    );
+    expect(preservadas.map((note) => note.id)).toEqual(['n1']);
+    expect(preservadas[0].text).toBe('!audio[attachment:a1]');
+  });
+
+  it('preservar conteudo nao perde a midia que o local nao tem', () => {
+    const preservadas = preserveStateContent(
+      [stateNote({ text: 'prosa' })],
+      [stateNote({ text: '!audio[attachment:a1]' })],
+    );
+    expect(preservadas[0].text).toBe('prosa\n\n!audio[attachment:a1]\n');
+  });
+
+  it('preservar conteudo mantem a prosa local quando as duas existem', () => {
+    const preservadas = preserveStateContent(
+      [stateNote({ text: 'local' })],
+      [stateNote({ text: 'remoto' })],
+    );
+    expect(preservadas[0].text).toBe('local');
   });
 
   it('une cadernos por id com o updated_at mais novo', () => {

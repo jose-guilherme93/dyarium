@@ -503,6 +503,32 @@ describe("backup do cofre", () => {
     expect((await getRecording(nota.id))?.transcript).toBeUndefined();
   });
 
+  it("retrato antigo ainda devolve o audio quando a nota local esta vazia", async () => {
+    // O local e mais novo (abriu e salvou sem o corpo), mas vazio: o audio que
+    // so o retrato tem nao pode ficar escondido para sempre.
+    const nota = await local.createEntry({ title: "Gravacao" });
+    await local.saveNote(nota.id, "");
+
+    const resultado = await applySnapshot({
+      version: 1,
+      vaultId: "v",
+      createdAt: "2025-01-01T00:00:00Z",
+      notes: [
+        {
+          id: nota.id,
+          title: "Gravacao antiga",
+          recordedAt: "2025-01-01T00:00:00Z",
+          updatedAt: "2025-01-01T00:00:00Z",
+          text: "!audio[attachment:a1]{d=12}",
+        },
+      ],
+    });
+
+    expect(resultado).toMatchObject({ updated: 1, skipped: 0 });
+    expect((await getRecording(nota.id))?.text).toContain("!audio[attachment:a1]");
+    expect((await local.getEntry(nota.id))?.title).toBe("Gravacao");
+  });
+
   it("une o retrato e o banco por id: o mais novo vence e ids diferentes coexistem", async () => {
     const soLocal = await local.createEntry({ id: "nota-a", title: "A local" });
     const comum = await local.createEntry({ id: "nota-b", title: "B local" });

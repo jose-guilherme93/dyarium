@@ -40,6 +40,11 @@ import { ATTACHMENTS_STORE, COVERS_STORE, storeGet, storeList, storeSetMany } fr
 import { saveAttachmentBlob, type StoredAttachment } from "./attachments";
 import { saveCoverBlob, type StoredCover } from "./covers";
 import { getRecording, upsertRecording } from "../../../mobile/src/core/repo";
+import {
+  preserveSnapshotContent,
+  preserveStateContent,
+  type VaultStateNote,
+} from "../../../mobile/src/core/vaultSnapshot";
 import { DEFAULT_NOTEBOOK_ID } from "../../../mobile/src/core/notebooks";
 import type { Recording } from "../../../mobile/src/core/types";
 import {
@@ -173,9 +178,45 @@ export async function writeVaultSnapshots(folder: VaultFolderLike): Promise<void
   const chave = await vaultKeyFromCode(codigo);
   const vaultId = await vaultIdFromCode(codigo);
   await escrever(folder, KEY_FILE, formatRecoveryCode(codigo));
+  // O retrato que ja esta na pasta pode ter o que este navegador nao tem (o
+  // audio ou a transcricao que outro cliente sincronizou). Re-selar so a partir
+  // do banco local apagava isso do cofre; a uniao preserva o conteudo das notas
+  // que existem dos dois lados, sem mudar quem esta no retrato.
+  const v1 = await buildNotesSnapshot(vaultId);
+  const remotoV1 = await lerRetrato(
+    await folder.getFileHandle(BACKUP_FILE).catch(() => null),
+    chave,
+  );
+  if (remotoV1) v1.notes = preserveSnapshotContent(v1.notes, remotoV1.notes);
   // O v1 e o arquivo de compatibilidade com o app; o v2 e o estado do web.
-  await escrever(folder, BACKUP_FILE, await sealSnapshot(await buildNotesSnapshot(vaultId), chave));
-  await escrever(folder, STATE_FILE, await sealSnapshot(await buildSnapshot(vaultId), chave));
+  await escrever(folder, BACKUP_FILE, await sealSnapshot(v1, chave));
+  const v2 = await buildSnapshot(vaultId);
+  const remotoV2 = await lerRetrato(
+    await folder.getFileHandle(STATE_FILE).catch(() => null),
+    chave,
+  );
+  if (remotoV2) {
+    v2.notes = preserveStateContent(
+      v2.notes as VaultStateNote[],
+      remotoV2.notes as VaultStateNote[],
+    );
+  }
+  await escrever(folder, STATE_FILE, await sealSnapshot(v2, chave));
+}
+
+/** Le um retrato selado; arquivo ausente, vazio ou ilegivel vira null. */
+async function lerRetrato(
+  handle: FileHandleLike | null,
+  chave: CryptoKey,
+): Promise<VaultSnapshot | null> {
+  if (!handle) return null;
+  try {
+    const sealed = new Uint8Array(await (await handle.getFile()).arrayBuffer());
+    return sealed.length === 0 ? null : await openSnapshot(sealed, chave);
+  } catch (causa) {
+    console.warn("[drive] retrato ilegivel", causa);
+    return null;
+  }
 }
 
 /**
@@ -420,18 +461,8 @@ export async function restoreVaultFromDrive(
   // O `state.enc` manda quando tem nota. O `backup.enc` v1 ainda entra quando
   // lista mais notas que o v2: um sync antigo num navegador sem banco reescrevia
   // o `state.enc` vazio e o v1 continuava com o cofre inteiro.
-  const lerRetrato = async (handle: FileHandleLike | null): Promise<VaultSnapshot | null> => {
-    if (!handle) return null;
-    try {
-      const sealed = new Uint8Array(await (await handle.getFile()).arrayBuffer());
-      return sealed.length === 0 ? null : await openSnapshot(sealed, chave);
-    } catch (causa) {
-      console.warn("[drive] retrato ilegivel", causa);
-      return null;
-    }
-  };
-  const estado = await lerRetrato(stateHandle);
-  const backup = await lerRetrato(backupHandle);
+  const estado = await lerRetrato(stateHandle, chave);
+  const backup = await lerRetrato(backupHandle, chave);
   const retratos = [estado];
   if (backup && (!estado || backup.notes.length > estado.notes.length)) {
     retratos.push(backup);

@@ -612,9 +612,60 @@ export function mergeSnapshotNotes(
   for (const note of remote) byId.set(note.id, note);
   for (const note of local) {
     const other = byId.get(note.id);
-    if (!other || time(note.updatedAt) >= time(other.updatedAt)) byId.set(note.id, note);
+    if (!other) {
+      byId.set(note.id, note);
+      continue;
+    }
+    const chosen = time(note.updatedAt) >= time(other.updatedAt) ? note : other;
+    byId.set(note.id, keepStateText(chosen, chosen === note ? other : note));
   }
   return [...byId.values()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+}
+
+/**
+ * Linhas de midia do corpo (`!audio[...]{d=..}` e `![..](..){w=..}`): o que
+ * aponta para um anexo, que nenhum cliente consegue recriar sozinho.
+ */
+const MEDIA_LINE = /^(!audio\[[^\]\s]+\](?:\{[^}]*\})?|!\[[^\]]*\]\([^)\s]+\)(?:\{[^}]*\})?)\s*$/;
+
+function mediaLines(text: string | undefined): string[] {
+  const linhas: string[] = [];
+  for (const linha of (text ?? '').split('\n')) {
+    const achado = MEDIA_LINE.exec(linha.trim());
+    if (achado) linhas.push(achado[1]);
+  }
+  return linhas;
+}
+
+/** O anexo que a linha referencia, para o mesmo audio nao contar duas vezes. */
+function mediaRef(linha: string): string {
+  const audio = /^!audio\[([^\]\s]+)\]/.exec(linha);
+  if (audio) return `audio:${audio[1]}`;
+  const imagem = /^!\[[^\]]*\]\(([^)\s]+)\)/.exec(linha);
+  return imagem ? `imagem:${imagem[1]}` : linha;
+}
+
+/**
+ * O texto tambem e uniao, nunca downgrade: texto vazio nao vence texto
+ * preenchido, e as midias do lado perdedor que faltam no vencedor voltam ao
+ * fim do corpo.
+ *
+ * O `updatedAt` sozinho nao basta: relogio adiantado, ou um cliente que abriu
+ * a nota antes de o corpo chegar, salvava vazio por cima e a nota sumia do
+ * outro lado; o marcador do audio e o unico registro da gravacao. A troca:
+ * remover um bloco de midia de proposito volta na proxima uniao, como anexo
+ * ausente com o botao de remover de novo.
+ */
+function keepStateText<T extends { text?: string }>(chosen: T, other: T): T {
+  const escolhido = chosen.text ?? '';
+  const outro = other.text ?? '';
+  if (outro.trim() === '') return chosen;
+  if (escolhido.trim() === '') return { ...chosen, text: other.text };
+  const existentes = new Set(mediaLines(escolhido).map(mediaRef));
+  const faltando = mediaLines(outro).filter((linha) => !existentes.has(mediaRef(linha)));
+  if (faltando.length === 0) return chosen;
+  const separador = escolhido.endsWith('\n') ? '' : '\n';
+  return { ...chosen, text: `${escolhido}${separador}\n${faltando.join('\n')}\n` };
 }
 
 /** A mesma uniao do v1, para as notas do `state.enc`. */
@@ -674,12 +725,42 @@ export function mergeStateNotes(
       continue;
     }
     const chosen = time(note.updatedAt) >= time(other.updatedAt) ? note : other;
-    byId.set(note.id, keepStateTranscript(chosen, chosen === note ? other : note));
+    const perdedora = chosen === note ? other : note;
+    byId.set(note.id, keepStateText(keepStateTranscript(chosen, perdedora), perdedora));
   }
   return [...byId.values()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
-/** Cadernos: mesmo criterio, pelo `updated_at`; id diferente coexiste. */
+/**
+ * Preserva o conteudo das notas que existem nos dois lados, sem acrescentar nem
+ * remover nota. Quem re-sela o retrato no Drive a partir do banco local usa isto
+ * antes de escrever: a nota que este cliente tem decide quem esta no cofre (nota
+ * apagada nao volta), mas o texto/midia/transcricao que outro cliente gravou nao
+ * pode ser reduzido por uma escrita daqui.
+ */
+export function preserveStateContent(
+  local: readonly VaultStateNote[],
+  remote: readonly VaultStateNote[],
+): VaultStateNote[] {
+  const porId = new Map(remote.map((nota) => [nota.id, nota]));
+  return local.map((nota) => {
+    const outra = porId.get(nota.id);
+    return outra ? keepStateText(keepStateTranscript(nota, outra), outra) : nota;
+  });
+}
+
+/** O mesmo para o retrato v1 (`backup.enc`), que nao tem transcricao. */
+export function preserveSnapshotContent(
+  local: readonly VaultSnapshotNote[],
+  remote: readonly VaultSnapshotNote[],
+): VaultSnapshotNote[] {
+  const porId = new Map(remote.map((nota) => [nota.id, nota]));
+  return local.map((nota) => {
+    const outra = porId.get(nota.id);
+    return outra ? keepStateText(nota, outra) : nota;
+  });
+}
+
 export function mergeStateNotebooks(
   local: readonly VaultStateNotebook[],
   remote: readonly VaultStateNotebook[],
