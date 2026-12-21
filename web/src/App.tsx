@@ -2937,18 +2937,6 @@ export function App() {
             <span className="m-row-label">Lixeira</span>
             <Icon name="chevron" size={14} />
           </button>
-          <button
-            type="button"
-            className="m-row"
-            onClick={() => {
-              setMobileSheet(null);
-              openView("settings");
-            }}
-          >
-            <Icon name="gear" size={16} />
-            <span className="m-row-label">Configurações</span>
-            <Icon name="chevron" size={14} />
-          </button>
         </div>
       </Sheet>
 
